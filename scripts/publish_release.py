@@ -9,8 +9,11 @@ import time
 
 
 def gh(*args, payload=None, check=True):
-    return subprocess.run(["gh",*args],input=json.dumps(payload) if payload else None,
-                          text=True,capture_output=True,check=check)
+    result = subprocess.run(["gh",*args],input=json.dumps(payload) if payload else None,
+                            text=True,capture_output=True)
+    if check and result.returncode:
+        raise RuntimeError(result.stderr.strip() or result.stdout.strip())
+    return result
 
 
 def request(path):
@@ -22,7 +25,13 @@ def sync_tap(repo, tag, recipe):
     path=f"repos/{repo}/contents/Casks/cusage.rb"
     for _ in range(3):
         # Dispatching an older tag must never downgrade the tap.
-        if request(f"repos/{repo}/releases/latest")["tag_name"] != tag:
+        latest = gh("api", f"repos/{repo}/releases/latest", check=False)
+        if latest.returncode and "404" in latest.stderr:
+            time.sleep(2)
+            continue
+        if latest.returncode:
+            raise RuntimeError(latest.stderr)
+        if json.loads(latest.stdout)["tag_name"] != tag:
             return
         found=gh("api",path,"--method","GET","-f",f"ref={branch}",check=False)
         payload={"branch":branch, "message":f"Update Homebrew cask for {tag}",
@@ -57,8 +66,9 @@ def main():
     if view.returncode==0 and not json.loads(view.stdout)["isDraft"]:
         # A previous attempt may have published successfully before updating the tap.
         # Use the public immutable recipe, not a potentially different new build.
-        public=gh("release","download",tag,"--repo",repo,"-p","cusage.rb","-O","-").stdout
-        sync_tap(repo,tag,public.encode())
+        if "-" not in tag:
+            public=gh("release","download",tag,"--repo",repo,"-p","cusage.rb","-O","-").stdout
+            sync_tap(repo,tag,public.encode())
         return
     if view.returncode!=0:
         options=["--prerelease"] if "-" in tag else []

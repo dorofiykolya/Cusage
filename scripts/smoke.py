@@ -56,4 +56,41 @@ with tempfile.TemporaryDirectory(prefix="cusage-smoke-") as folder:
     manifest=json.loads((path/"manifest.json").read_text(encoding="utf-8"))
     assert (path/manifest["background"]["service_worker"]).exists()
     assert "cookies" not in manifest["permissions"]
+    project = Path(folder) / "shared project 'é' $(literal)"
+    project.mkdir()
+    for account_id in (work, personal):
+        run("code", "workspace", account_id, str(project))
+        assert run("code", "workspace", account_id) == str(project)
+    assert account()["workspace_dir"] == str(project)
+    if os.name == "posix":
+        # Exercise the real CLI without a Claude installation or credentials.
+        fake = Path(folder) / "bin" / "claude"
+        fake.parent.mkdir()
+        fake.write_text("""#!/bin/sh
+set -eu
+if [ "$1" = auth ] && [ "$2" = status ]; then
+    [ -f "$CLAUDE_CONFIG_DIR/test-login" ] || { echo '{"loggedIn":false}'; exit 1; }
+    printf '{"loggedIn":true,"authMethod":"claude.ai","email":"%s@example.test"}' "${TEST_ID:-$CUSAGE_TEST_ACCOUNT}"
+elif [ "$1" = auth ] && [ "$2" = login ]; then
+    touch "$CLAUDE_CONFIG_DIR/test-login"
+else
+    printf '%s\\n' "$PWD" "$CLAUDE_CONFIG_DIR" "$1"
+fi
+""", encoding="utf-8")
+        fake.chmod(0o755)
+        env.update(PATH=str(fake.parent) + os.pathsep + env["PATH"], CUSAGE_GUI_CODE="1")
+        for account_id in (work, personal):
+            env["CUSAGE_TEST_ACCOUNT"] = account_id
+            lines = run("code", "run", account_id, "quoted $argument").splitlines()
+            assert Path(lines[0]).samefile(project)
+            assert Path(lines[1]).samefile(Path(folder) / "claude-code" / account_id)
+            assert lines[2] == "quoted $argument"
+        env["TEST_ID"] = "different"
+        wrong = subprocess.run([cli, "code", "run", personal, "probe"], env=env, capture_output=True)
+        assert wrong.returncode and not wrong.stdout
+    run("code", "workspace", personal, "--clear")
+    assert not run("code", "workspace", personal) and account()["workspace_dir"] == str(project)
+    project.rmdir()
+    missing = subprocess.run([cli, "code", "run", work], env=env, capture_output=True)
+    assert missing.returncode
     print("PASS: framed native host, snapshots, identity, billing, CLI, concurrent writes and embedded extension")

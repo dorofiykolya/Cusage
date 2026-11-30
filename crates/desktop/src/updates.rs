@@ -3,38 +3,66 @@ use std::fs::{File, OpenOptions};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
-use tauri::{utils::config::BundleType, AppHandle, Manager, State, Url};
+#[cfg(target_os = "linux")]
+use tauri::Manager;
+use tauri::{utils::config::BundleType, AppHandle, State, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 const RELEASES: &str = "https://github.com/dorofiykolya/Cusage/releases/latest";
 
 /// Some package formats use the system package manager. An unbundled development
 /// executable also must never hand its directory to a platform installer.
+fn mac_bundle(exe: &Path) -> Option<&Path> {
+    let macos = exe.parent()?;
+    let root = macos.parent()?.parent()?;
+    (root.extension().is_some_and(|ext| ext == "app") && root.join("Contents/MacOS") == macos)
+        .then_some(root)
+}
+
 fn install_mode(bundle: Option<BundleType>, exe: &Path, appimage: bool) -> &'static str {
+    if exe.with_file_name("cusage-chocolatey").is_file() {
+        return "chocolatey";
+    }
+    if exe.with_file_name("cusage-portable").is_file() {
+        return "portable";
+    }
     match bundle {
         Some(BundleType::Msi | BundleType::Nsis) => "self",
         Some(BundleType::AppImage) if appimage => "self",
-        Some(BundleType::App | BundleType::Dmg)
-            if exe
-                .parent()
-                .and_then(Path::parent)
-                .and_then(Path::parent)
-                .is_some_and(|root| {
-                    root.extension().is_some_and(|ext| ext == "app")
-                        && root.join("Contents/MacOS").as_path() == exe.parent().unwrap_or(exe)
-                }) =>
-        {
-            "self"
-        }
+        Some(BundleType::App | BundleType::Dmg) if mac_bundle(exe).is_some() => "self",
         Some(BundleType::Deb) => "deb",
         Some(BundleType::Rpm | BundleType::Pacman) => "manager",
         _ => "portable",
     }
 }
 
-fn mode(app: &AppHandle) -> &'static str {
+#[cfg(target_os = "macos")]
+fn homebrew_owns(bundle: &Path) -> bool {
+    use std::path::PathBuf;
+    let Ok(real) = bundle.canonicalize() else {
+        return false;
+    };
+    let prefixes = std::env::var_os("HOMEBREW_PREFIX")
+        .map(PathBuf::from)
+        .into_iter()
+        .chain([PathBuf::from("/opt/homebrew"), PathBuf::from("/usr/local")]);
+    // Homebrew links each staged Caskroom/<name>/<version>/*.app to its installed location.
+    prefixes.into_iter().any(|prefix| {
+        std::fs::read_dir(prefix.join("Caskroom/cusage")).is_ok_and(|entries| {
+            entries.flatten().any(|entry| {
+                entry
+                    .path()
+                    .join("Cusage.app")
+                    .canonicalize()
+                    .is_ok_and(|app| app == real)
+            })
+        })
+    })
+}
+
+fn mode(_app: &AppHandle) -> &'static str {
     #[cfg(target_os = "linux")]
-    let appimage = app
+    let appimage = _app
         .env()
         .appimage
         .as_ref()
@@ -42,6 +70,10 @@ fn mode(app: &AppHandle) -> &'static str {
     #[cfg(not(target_os = "linux"))]
     let appimage = false;
     let executable = std::env::current_exe().unwrap_or_default();
+    #[cfg(target_os = "macos")]
+    if mac_bundle(&executable).is_some_and(homebrew_owns) {
+        return "homebrew";
+    }
     install_mode(tauri::utils::platform::bundle_type(), &executable, appimage)
 }
 
@@ -275,8 +307,10 @@ pub async fn updater_action(
 ) -> Result<Snapshot, String> {
     let current = {
         let mut s = state.lock();
-        s.view.mode = mode(&app);
-        s.view.current = app.package_info().version.to_string();
+        if s.view.current.is_empty() {
+            s.view.mode = mode(&app);
+            s.view.current = app.package_info().version.to_string();
+        }
         s.view.clone()
     };
     if action == "releases" {
@@ -380,5 +414,65 @@ mod tests {
             serde_json::from_str(include_str!("../tauri.release.conf.json")).unwrap();
         assert_eq!(bundles["bundle"]["createUpdaterArtifacts"], true);
         assert_eq!(bundles["bundle"]["externalBin"][0], "binaries/cusage");
+    }
+
+    #[test]
+    fn signed_packages_bind_version_and_payload_and_fail_closed_offline() {
+        // Disposable signer generated for this fixture. The application release key stays separate.
+        const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDg2QUUxQkFBQ0ZCQ0E4NEEKUldSS3FMelBxaHV1aGw5azdLNVlPV2xqTnlKYUw5OHBTUGc3QXBEczdMcmdEa01KT09TM0lVcEcK";
+        const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSS3FMelBxaHV1aHFqcmt0RkZQM3dNZUMrdEZyY1VoSDZITk9XUmMxZm8vUHp6L0g4SVhzellDYVNJUS9MTXJsZk9Jcmxqa1p6TjVZd1NRV0owOXN5RWZ2TXhmNmU4aFFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDgxMDY1CWZpbGU6cGF5bG9hZAl2ZXJzaW9uOjIuMC4wCitDUThXelVSSjRuRkNTdVUwRzdlZUVvR3ZxNGh3cnFsOVNoNGZQTFR3cDVDTnByU0lxaFFwVW5uNThxcWNTaUUvSnEyQ2lGTkZna0paQWVlaFUvSEN3PT0K";
+        const BYTES: &[u8] = b"Cusage updater test fixture";
+        let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+        context.config_mut().plugins.0.insert("updater".into(), serde_json::json!({
+            "pubkey": KEY, "requireSignedVersion": true,
+            "endpoints":["https://github.com/dorofiykolya/Cusage/releases/latest/download/latest.json"]
+        }));
+        let app = tauri::test::mock_builder()
+            .plugin(tauri_plugin_updater::Builder::new().build())
+            .build(context)
+            .unwrap();
+        let updater = app.updater_builder().target("fixture").build().unwrap();
+        let manifest = |version: &str, signature: &str| {
+            serde_json::json!({
+                "version":version, "platforms":{"fixture":{"url":"https://github.com/dorofiykolya/Cusage/releases/download/v2.0.0/example", "signature":signature}}
+            })
+        };
+        assert!(updater
+            .restore_update(manifest("0.0.1", SIGNATURE))
+            .unwrap()
+            .is_none());
+        let valid = updater
+            .restore_update(manifest("2.0.0", SIGNATURE))
+            .unwrap()
+            .unwrap();
+        assert!(valid.verify(BYTES).is_ok());
+        assert!(valid.verify(b"modified artifact").is_err());
+        let mismatch = updater
+            .restore_update(manifest("3.0.0", SIGNATURE))
+            .unwrap()
+            .unwrap();
+        assert!(matches!(
+            mismatch.verify(BYTES),
+            Err(tauri_plugin_updater::Error::SignedVersionMismatch { .. })
+        ));
+        let unsigned = updater
+            .restore_update(manifest("2.0.0", ""))
+            .unwrap()
+            .unwrap();
+        assert!(unsigned.verify(BYTES).is_err());
+        let socket = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let url = format!("https://{}", socket.local_addr().unwrap())
+            .parse()
+            .unwrap();
+        drop(socket);
+        let offline = app
+            .updater_builder()
+            .endpoints(vec![url])
+            .unwrap()
+            .no_proxy()
+            .timeout(Duration::from_secs(2))
+            .build()
+            .unwrap();
+        assert!(tauri::async_runtime::block_on(offline.check()).is_err());
     }
 }

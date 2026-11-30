@@ -23,7 +23,7 @@
   function dirty() {
     const inputs = document.querySelectorAll('#workspace form input:not([type=search]), [data-ws-directory]');
     return [...inputs].some((input) => input.value !== input.defaultValue)
-      || !!document.querySelector('[data-ws-busy], #workspace form [type=submit]:disabled, #workspace [data-action]:disabled');
+      || !!document.querySelector('[data-ws-busy], [data-workspace-busy], #workspace form [type=submit]:disabled, #workspace [data-action]:disabled');
   }
 
   function render() {
@@ -44,7 +44,7 @@
     button.setAttribute('aria-label', offered ? t.title + '. ' + t[stage].replace('{v}', version) : t.title);
     $('#updates-version').textContent = state.current ? t.version + ' · ' + state.current : '';
     $('#updates-intro').textContent = managed ? (t[mode] || t.manager) : t.intro;
-    const command = ({chocolatey:'choco upgrade cusage', homebrew:'brew upgrade --cask cusage'})[mode];
+    const command = ({chocolatey:'choco upgrade cusage --source="$PWD"', homebrew:'brew upgrade --cask cusage'})[mode];
     $('#updates-package-command').hidden = !command;
     $('#updates-package-command').textContent = command || '';
     $('#updates-preference').hidden = managed;

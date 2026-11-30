@@ -50,14 +50,16 @@
     if (refreshRunning) await refreshRunning;
     await refresh();
   }
+  const pending = new Set();
   document.addEventListener('click', async event => {
     const trigger = event.target.closest?.('[data-ws-action]');
     if (!trigger || trigger.disabled) return;
     const section = trigger.closest('[data-ws-section]');
-    if (section.querySelector('[data-ws-busy]')) return;
-    trigger.dataset.wsBusy = '';
-    trigger.disabled = true;
     const id = section.dataset.wsSection;
+    if (pending.has(id)) return;
+    pending.add(id);
+    document.body.dataset.wsBusy = '';
+    trigger.disabled = true;
     const input = section.querySelector('[data-ws-directory]');
     const action = trigger.dataset.wsAction;
     clearError();
@@ -89,7 +91,8 @@
     } catch (error) {
       showError(error);
     } finally {
-      delete trigger.dataset.wsBusy;
+      pending.delete(id);
+      if (!pending.size) delete document.body.dataset.wsBusy;
       trigger.disabled = false;
     }
   });

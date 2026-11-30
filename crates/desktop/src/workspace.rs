@@ -47,7 +47,7 @@ pub fn perform(action: &str, params: &Value, cli: &Path) -> Result<Value> {
             if open_desktop() {
                 return Ok(json!({"target":"desktop"}));
             }
-            open::that("https://claude.ai/new")
+            open::that_detached("https://claude.ai/new")
                 .context("Could not open Claude in the default browser")?;
             Ok(json!({"target":"web"}))
         }
@@ -71,18 +71,45 @@ pub fn perform(action: &str, params: &Value, cli: &Path) -> Result<Value> {
 #[cfg(target_os = "macos")]
 fn open_desktop() -> bool {
     Command::new("/usr/bin/open")
-        .args(["-b", "com.anthropic.claudefordesktop"])
+        .args([
+            "-b",
+            "com.anthropic.claudefordesktop",
+            "claude://claude.ai/new",
+        ])
         .output()
         .is_ok_and(|o| o.status.success())
 }
 
 #[cfg(windows)]
 fn open_desktop() -> bool {
-    use winreg::{enums::HKEY_CLASSES_ROOT, RegKey};
-    RegKey::predef(HKEY_CLASSES_ROOT)
-        .open_subkey("claude")
-        .is_ok()
-        && open::that("claude://").is_ok()
+    use windows_sys::Win32::System::Com::{
+        CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
+    };
+    use windows_sys::Win32::UI::{
+        Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW},
+        WindowsAndMessaging::SW_SHOWNORMAL,
+    };
+    let url: Vec<u16> = "claude://claude.ai/new"
+        .encode_utf16()
+        .chain(Some(0))
+        .collect();
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC,
+        lpFile: url.as_ptr(),
+        nShow: SW_SHOWNORMAL,
+        ..Default::default()
+    };
+    // The shell resolves both MSIX and traditional handlers. The URL remains alive
+    // throughout this synchronous dispatch; no process handle is requested.
+    unsafe {
+        let com = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
+        let opened = ShellExecuteExW(&mut info) != 0;
+        if com >= 0 {
+            CoUninitialize();
+        }
+        opened
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -100,6 +127,20 @@ fn reap(mut child: std::process::Child) {
 #[cfg(target_os = "macos")]
 fn shell_arg(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn terminal_script_preserves_literal_paths() {
+    for value in ["a'b", " /tmp/$(exit 42) \";exit 1\n'目錄"] {
+        let command = format!("printf '%s' {}", shell_arg(value));
+        let output = Command::new("/bin/sh")
+            .args(["-c", &command])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        assert_eq!(output.stdout, value.as_bytes());
+    }
 }
 
 #[cfg(target_os = "macos")]

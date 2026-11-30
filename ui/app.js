@@ -8,8 +8,8 @@ function dateFormat() {
   if (!dateFormats.has(lang())) dateFormats.set(lang(), new Intl.DateTimeFormat(lang(), {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit', year:'numeric'}));
   return dateFormats.get(lang());
 }
-function unit(value, name) {
-  return new Intl.NumberFormat(lang(), {style:'unit', unit:name, unitDisplay:'short'}).format(value);
+function unit(value, name, display = 'short') {
+  return new Intl.NumberFormat(lang(), {style:'unit', unit:name, unitDisplay:display}).format(value);
 }
 function percent(value) {
   return new Intl.NumberFormat(lang(), {style:'percent', maximumFractionDigits:1}).format(value / 100);
@@ -69,7 +69,7 @@ function accountSnippet(account) {
   const windows = visibleWindows(account);
   const five = windows.find((w) => w.key === 'five_hour' && usable(w));
   const week = windows.find((w) => w.key === 'seven_day' && usable(w));
-  const values = [five && `${unit(5,'hour')} ${remaining(five)}`, week && `${unit(7,'day')} ${remaining(week)}`].filter(Boolean);
+  const values = [five && `${unit(5,'hour','narrow')} ${remaining(five)}`, week && `${unit(7,'day','narrow')} ${remaining(week)}`].filter(Boolean);
   if (values.length) return t('sidebarRemaining',{values:values.join(' / ')});
   return lastSeen(account) ? t('checked',{time:age(lastSeen(account))}) : t('waiting');
 }
@@ -88,7 +88,7 @@ function renderAccounts() {
   const markup = rows.map((a) => {
     const selected = page !== 'add' && a.id === selectedId;
     const initial = [...a.name.trim()][0]?.toLocaleUpperCase(lang()) || '•';
-    return `<button type="button" class="account" data-select="${html(a.id)}" ${selected ? 'aria-current="page"' : ''}><span aria-hidden="true" class="avatar">${html(initial)}</span><span class="account-text"><strong>${html(a.name)}</strong><small>${html(accountSnippet(a))}</small></span></button>`;
+    return `<button type="button" class="account" data-select="${html(a.id)}" title="${html(a.name)} · ${html(accountSnippet(a))}" ${selected ? 'aria-current="page"' : ''}><span aria-hidden="true" class="avatar">${html(initial)}</span><span class="account-text"><strong>${html(a.name)}</strong><small>${html(accountSnippet(a))}</small></span></button>`;
   }).join('');
   updateHtml($('#accounts'), markup || `<p class="rail-note">${term ? t('noMatch') : t('emptyList')}</p>`);
 }
@@ -161,10 +161,10 @@ function overview(a) {
     billingRows = `<div class="detail-row"><h3>${t('billing')}</h3><div><p class="value">${html(billing?.detail || t('noBilling'))}</p>${observed(billing)}</div></div>`;
   }
   return `<section class="section">
-    ${CusageWorkspaces.overview(a)}
     <h2 class="section-title">${t('limits')}</h2>
     ${windows.length ? `<div class="windows">${windows.map(meter).join('')}</div>` : blank}
   </section>
+  ${CusageWorkspaces.overview(a)}
   <section class="section">
     <h2 class="section-title">${t('resets')}</h2>
     <div class="detail-list">
@@ -385,11 +385,13 @@ $('#content').addEventListener('click', async (event) => {
 
 window.addEventListener('cusage-languagechange', () => {
   const draft = $('#account-name')?.value;
+  const directory = $('#workspace-directory')?.value;
   clearError();
   $('#toast').hidden = true;
   if (loaded) {
     render(true);
     if (draft !== undefined && $('#account-name')) $('#account-name').value = draft;
+    if (directory !== undefined && $('#workspace-directory')) $('#workspace-directory').value = directory;
   }
 });
 refresh();

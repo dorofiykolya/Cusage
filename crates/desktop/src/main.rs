@@ -16,8 +16,11 @@ fn companion() -> Result<PathBuf> {
     });
     ensure!(path.is_file(), "Поруч із застосунком бракує cusage. Розпакуйте весь архів або виконайте cargo build --release --workspace");
     #[cfg(target_os = "linux")]
-    if std::env::var_os("APPIMAGE").is_some() && std::env::var_os("APPDIR")
-        .and_then(|d| std::fs::canonicalize(d).ok()).is_some_and(|d| path.starts_with(d)) {
+    if std::env::var_os("APPIMAGE").is_some()
+        && std::env::var_os("APPDIR")
+            .and_then(|d| std::fs::canonicalize(d).ok())
+            .is_some_and(|d| path.starts_with(d))
+    {
         return stable_appimage_cli(&path);
     }
     Ok(path)
@@ -34,7 +37,8 @@ fn stable_appimage_cli(bundled: &Path) -> Result<PathBuf> {
     if std::fs::read(&path).ok().as_ref() != Some(&bytes) {
         let mut file = tempfile::NamedTempFile::new_in(&bin)?;
         file.write_all(&bytes)?;
-        file.as_file().set_permissions(std::fs::Permissions::from_mode(0o755))?;
+        file.as_file()
+            .set_permissions(std::fs::Permissions::from_mode(0o755))?;
         file.persist(&path)?;
     }
     Ok(path)
@@ -62,7 +66,11 @@ fn perform(action: &str, p: &Value) -> Result<Value> {
             .with_context(|| format!("Бракує параметра {key}"))
     };
     match action {
-        "workspace_pick" | "workspace_save" | "workspace_open_default" | "workspace_open_code" | "workspace_login" => workspace::perform(action,p,&companion()?),
+        "workspace_pick"
+        | "workspace_save"
+        | "workspace_open_default"
+        | "workspace_open_code"
+        | "workspace_login" => workspace::perform(action, p, &companion()?),
         "cli_info" | "enable_cli" => terminal::info(&companion()?, action == "enable_cli"),
         "get_language" => Ok(json!(core::language::preferred())),
         "set_language" => {
@@ -124,7 +132,11 @@ fn set_theme(window: tauri::Window, mode: &str) -> std::result::Result<(), Strin
 
 fn main() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_updater::Builder::new().pubkey(include_str!("../updater.pub").trim()).build())
+        .plugin(
+            tauri_plugin_updater::Builder::new()
+                .pubkey(include_str!("../updater.pub").trim())
+                .build(),
+        )
         .manage(updates::UpdateState::default())
         .setup(|_| {
             #[cfg(target_os = "linux")]
@@ -141,7 +153,11 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![dispatch, set_theme, updates::updater_action])
+        .invoke_handler(tauri::generate_handler![
+            dispatch,
+            set_theme,
+            updates::updater_action
+        ])
         .run(tauri::generate_context!())
         .expect("Cusage window could not start");
 }

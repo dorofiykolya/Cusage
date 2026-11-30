@@ -4,6 +4,8 @@ A local dashboard and CLI for people who use several Claude subscriptions. See w
 
 **[Download Cusage](https://github.com/dorofiykolya/Cusage/releases/latest)** · [Український посібник](docs/uk.md) · [Report an issue](https://github.com/dorofiykolya/Cusage/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 
+![Cusage in dark mode showing two usage windows for a sample account](docs/images/dashboard.png)
+
 ## Install
 
 | Platform | Download from the release | Getting started |
@@ -58,6 +60,7 @@ The same workflow is available from a terminal, including the VS Code integrated
 ```sh
 cusage add Work
 cusage list
+cusage code workspace work "/absolute/path/to/project"
 cusage code login work
 cusage code run work
 cusage show work --json
@@ -68,7 +71,7 @@ Use the ID printed by `add`. Display names can change. `cusage --help` lists com
 
 ## Updates and local data
 
-The desktop app checks GitHub Releases for newer versions. Supported installations download signed updates and offer to apply them. See **Updates** in the GUI for the controls available to your installation. A release upgrades the GUI and its bundled CLI together. For a Debian package, download the new `.deb` and run `sudo apt install ./filename.deb`. For a local Chocolatey installation, download the new `.nupkg` and run `choco upgrade cusage --source="$PWD"`. The Homebrew tap tracks the latest stable release.
+The desktop app checks GitHub Releases at startup and every six hours. On supported installations, enable automatic updates in **Updates** to download signed releases and install them after two minutes of inactivity. Unsaved forms pause installation. You can also check, download and install a release manually. See **Updates** in the GUI for the controls available to your installation. A release upgrades the GUI and its bundled CLI together. For a Debian package, download the new `.deb` and run `sudo apt install ./filename.deb`. For a local Chocolatey installation, download the new `.nupkg` and run `choco upgrade cusage --source="$PWD"`. The Homebrew tap tracks the latest stable release.
 
 Cusage stores observations, account links and preferences in the operating system’s per-user data directory. The GUI and CLI read the same SQLite database. The extension sends recognized usage and billing fields to the local CLI via browser native messaging. Claude handles authentication in its own clients. The dashboard needs no Cusage account or hosted database. `CUSAGE_DATA_DIR` selects a different absolute data directory for development. The browser’s native host, GUI and CLI need the same setting.
 

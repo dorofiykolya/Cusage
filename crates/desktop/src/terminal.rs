@@ -26,7 +26,12 @@ fn resolves(cli: &Path) -> Option<bool> {
                     continue;
                 }
             }
-            return Some(fs::canonicalize(file).ok()? == expected);
+            let found = fs::canonicalize(file).ok()?;
+            #[cfg(windows)]
+            if platform::chocolatey_shim(&expected, &found) {
+                return Some(true);
+            }
+            return Some(found == expected);
         }
     }
     None
@@ -182,6 +187,7 @@ mod platform {
 mod platform {
     use super::*;
     use std::io::ErrorKind;
+    use std::path::PathBuf;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE,
     };
@@ -190,6 +196,19 @@ mod platform {
         types::{FromRegValue, ToRegValue},
         RegKey,
     };
+
+    pub(super) fn chocolatey_shim(cli: &Path, found: &Path) -> bool {
+        if !cli.with_file_name("cusage-chocolatey").is_file() {
+            return false;
+        }
+        let Some(root) = env::var_os("ChocolateyInstall").map(PathBuf::from) else {
+            return false;
+        };
+        let installed = root.join("lib/cusage/tools/cusage.exe");
+        let shim = root.join("bin/cusage.exe");
+        fs::canonicalize(installed).as_deref().ok() == Some(cli)
+            && fs::canonicalize(shim).as_deref().ok() == Some(found)
+    }
 
     fn windows_path(path: &Path) -> String {
         let s = path.to_string_lossy();

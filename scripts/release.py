@@ -83,6 +83,7 @@ def verify_installer(target, bundle, release, v):
     platform = TARGETS[target][0]
     if platform == "macos":
         app = bundle / "macos/Cusage.app"
+        subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
         run_cli(app / "Contents/MacOS/cusage", v)
         with tarfile.open(one(bundle/"macos", "*.app.tar.gz")) as archive:
             if not any(m.name.endswith("/Contents/MacOS/cusage") and m.mode & 0o111
@@ -97,8 +98,10 @@ def verify_installer(target, bundle, release, v):
             if not (root/"usr/bin/cusage-desktop").is_file():
                 raise ValueError("Debian desktop binary missing")
             appimage = one(bundle/"appimage", "*.AppImage")
+            extract_env = os.environ.copy()
+            extract_env.pop("APPIMAGE_EXTRACT_AND_RUN", None)
             subprocess.run([str(appimage), "--appimage-extract"], cwd=root,
-                           check=True, stdout=subprocess.DEVNULL)
+                           env=extract_env, check=True, stdout=subprocess.DEVNULL)
             run_cli(root/"squashfs-root/usr/bin/cusage", v)
             if not (root/"squashfs-root/usr/bin/cusage-desktop").is_file():
                 raise ValueError("AppImage desktop binary missing")
@@ -131,7 +134,8 @@ def chocolatey(out, stage_dir, v, repo):
             f"Built from https://github.com/{repo}/tree/v{v}\nSHA-256\n" + "\n".join(hashes) + "\n")
         spec = pkg / "cusage.nuspec"
         spec.write_text(render("chocolatey/cusage.nuspec.in", VERSION=v, REPO=repo), encoding="utf-8")
-        subprocess.run(["choco", "pack", str(spec), "--output-directory", str(out)], cwd=pkg, check=True)
+        subprocess.run(["choco", "pack", str(spec)], cwd=pkg, check=True)
+        shutil.copy2(one(pkg, "*.nupkg"), out/f"cusage.{v}.nupkg")
 
 
 def collect(target, tag, repo, out):
@@ -187,8 +191,14 @@ def index(tag, repo, out):
         for os_name, arch, platform, suffix in TARGETS.values():
             artifact = out/f"Cusage-{v}-{os_name}-{arch}{suffix}"
             signature = Path(str(artifact)+".sig").read_text().strip()
-            sig.write_bytes(minisign_text(signature))
+            raw = minisign_text(signature)
+            sig.write_bytes(raw)
             subprocess.run(["minisign","-Vm",str(artifact),"-p",str(pub),"-x",str(sig)],check=True)
+            lines = raw.decode("utf-8").splitlines()
+            if len(lines) != 4 or not lines[2].startswith("trusted comment: ") or (
+                f"version:{v}" not in lines[2].split("\t")
+            ):
+                raise ValueError(f"Signed version does not match {tag} for {artifact.name}")
             manifest["platforms"][platform] = {
                 "url": f"https://github.com/{repo}/releases/download/{tag}/{artifact.name}",
                 "signature": signature,

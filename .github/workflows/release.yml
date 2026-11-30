@@ -79,6 +79,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: '-'
         run: npx --yes --package @tauri-apps/cli@2.13.0 tauri build --ci --config tauri.release.conf.json --target "$TARGET" --bundles "$BUNDLES" -- --locked
       - name: Verify installed CLI, collect bundles and package-manager assets
         run: python scripts/release.py collect "$TARGET" "$RELEASE_TAG" "$GITHUB_REPOSITORY" dist/release
