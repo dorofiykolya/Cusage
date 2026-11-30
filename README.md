@@ -29,7 +29,7 @@ brew install --cask dorofiykolya/cusage/cusage
 choco install cusage --source="$PWD" --yes
 ```
 
-The release also includes portable archives and a `SHA256SUMS` file. On Linux, the portable binaries and Debian package require GTK 3 and WebKitGTK 4.1. On distributions with restricted FUSE support, use the Debian package where available. Builds currently ship without Apple notarization or a Windows publisher certificate. The operating system may ask you to review the download before opening it.
+The release also includes portable archives and a `SHA256SUMS` file. On Linux, the portable binaries and Debian package require GTK 3 and WebKitGTK 4.1. On distributions with restricted FUSE support, use the Debian package where available. Builds currently ship without Apple notarization or a Windows publisher certificate. The operating system may ask you to review the download before opening it. [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445)
 
 ## Connect your accounts
 
