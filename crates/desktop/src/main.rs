@@ -1,0 +1,147 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+mod terminal;
+mod updates;
+mod workspace;
+use anyhow::{bail, ensure, Context, Result};
+use cusage_core as core;
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+
+fn companion() -> Result<PathBuf> {
+    let exe = std::env::current_exe()?;
+    let path = exe.with_file_name(if cfg!(windows) {
+        "cusage.exe"
+    } else {
+        "cusage"
+    });
+    ensure!(path.is_file(), "Поруч із застосунком бракує cusage. Розпакуйте весь архів або виконайте cargo build --release --workspace");
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("APPIMAGE").is_some() && std::env::var_os("APPDIR")
+        .and_then(|d| std::fs::canonicalize(d).ok()).is_some_and(|d| path.starts_with(d)) {
+        return stable_appimage_cli(&path);
+    }
+    Ok(path)
+}
+
+#[cfg(target_os = "linux")]
+fn stable_appimage_cli(bundled: &Path) -> Result<PathBuf> {
+    use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
+    let bin = core::data_dir()?.join("bin");
+    std::fs::create_dir_all(&bin)?;
+    let path = bin.join("cusage");
+    let bytes = std::fs::read(bundled)?;
+    if std::fs::read(&path).ok().as_ref() != Some(&bytes) {
+        let mut file = tempfile::NamedTempFile::new_in(&bin)?;
+        file.write_all(&bytes)?;
+        file.as_file().set_permissions(std::fs::Permissions::from_mode(0o755))?;
+        file.persist(&path)?;
+    }
+    Ok(path)
+}
+
+fn command_prefix(cli: &Path) -> String {
+    let s = cli.display().to_string();
+    #[cfg(windows)]
+    {
+        format!(
+            "& '{}'",
+            s.strip_prefix(r"\\?\").unwrap_or(&s).replace('\'', "''")
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        format!("'{}'", s.replace('\'', "'\\''"))
+    }
+}
+
+fn perform(action: &str, p: &Value) -> Result<Value> {
+    let field = |key: &str| {
+        p.get(key)
+            .and_then(Value::as_str)
+            .with_context(|| format!("Бракує параметра {key}"))
+    };
+    match action {
+        "workspace_pick" | "workspace_save" | "workspace_open_default" | "workspace_open_code" | "workspace_login" => workspace::perform(action,p,&companion()?),
+        "cli_info" | "enable_cli" => terminal::info(&companion()?, action == "enable_cli"),
+        "get_language" => Ok(json!(core::language::preferred())),
+        "set_language" => {
+            core::language::save(field("language")?)?;
+            Ok(Value::Null)
+        }
+        "list" => Ok(serde_json::to_value(core::list_accounts()?)?),
+        "add" => Ok(serde_json::to_value(core::add_account(field("name")?)?)?),
+        "rename" => {
+            core::rename_account(field("id")?, field("name")?)?;
+            Ok(Value::Null)
+        }
+        "setup_browser" => {
+            let dir = core::integration::export_extension()?;
+            core::browser::register_browser_host_at(&companion()?)?;
+            Ok(json!({"path":dir}))
+        }
+        "open_extension" => {
+            open::that_detached(core::integration::export_extension()?)?;
+            Ok(Value::Null)
+        }
+        "open_usage" => {
+            open::that_detached("https://claude.ai/settings/usage")?;
+            Ok(Value::Null)
+        }
+        "setup_code" => {
+            let id = field("id")?;
+            let cli = companion()?;
+            let dir = core::code::setup(id, &cli)?;
+            let prefix = command_prefix(&cli);
+            Ok(
+                json!({"path":dir,"command":format!("{prefix} code login {id}\n{prefix} code run {id}")}),
+            )
+        }
+        _ => bail!("Невідома команда"),
+    }
+}
+
+#[tauri::command]
+async fn dispatch(action: String, params: Value) -> std::result::Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        perform(&action, &params).map_err(|e| {
+            core::language::localize_error(&format!("{e:#}"), &core::language::preferred())
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+fn set_theme(window: tauri::Window, mode: &str) -> std::result::Result<(), String> {
+    let theme = match mode {
+        "system" => None,
+        "dark" => Some(tauri::Theme::Dark),
+        "light" => Some(tauri::Theme::Light),
+        _ => return Err("Невідома тема".into()),
+    };
+    window.set_theme(theme).map_err(|e| e.to_string())
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().pubkey(include_str!("../updater.pub").trim()).build())
+        .manage(updates::UpdateState::default())
+        .setup(|_| {
+            #[cfg(target_os = "linux")]
+            if std::env::var_os("APPIMAGE").is_some() {
+                companion()?;
+            }
+            // Keep an already paired unpacked extension at the path Chromium knows.
+            if core::integration::extension_dir()
+                .is_ok_and(|dir| dir.join("manifest.json").is_file())
+            {
+                if let Err(error) = core::integration::export_extension() {
+                    eprintln!("Cusage: {error:#}");
+                }
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![dispatch, set_theme, updates::updater_action])
+        .run(tauri::generate_context!())
+        .expect("Cusage window could not start");
+}

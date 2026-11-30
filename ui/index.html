@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Cusage — ліміти акаунтів</title>
+  <script src="./theme.js"></script>
+  <script src="./locales.js"></script>
+  <script src="./language.js"></script>
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./workspaces.js"></script>
+  <script defer src="./app.js"></script>
+  <script defer src="./help-locales.js"></script>
+  <script defer src="./cli-help.js"></script>
+  <script defer src="./update-locales.js"></script>
+  <script defer src="./updates.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="rail" data-tr-aria-label="accountList" aria-label="Список акаунтів">
+      <header class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Cusage</span></header>
+      <div class="rail-heading"><h2 data-i18n="accounts">Акаунти</h2><button id="add" data-tr-title="add" data-tr-aria-label="add" class="square plus" type="button" title="Додати акаунт" aria-label="Додати акаунт">+</button></div>
+      <label class="search"><span class="magnify" aria-hidden="true"></span><input id="search" data-tr-aria-label="search" data-tr-placeholder="search" type="search" placeholder="Пошук акаунта" aria-label="Пошук акаунта" autocomplete="off"></label>
+      <nav id="accounts" data-tr-aria-label="accountList" aria-label="Акаунти Claude"></nav>
+      <button id="open-cli-help" type="button" class="rail-help" aria-haspopup="dialog"><span aria-hidden="true" class="terminal-mark">›_</span><span id="cli-link-label">Довідка CLI</span></button>
+      <button id="open-updates" type="button" class="rail-help" aria-haspopup="dialog"><span aria-hidden="true" class="update-mark">↻</span><span id="updates-link-label">Оновлення</span><i class="update-dot" hidden></i></button>
+      <label class="theme-control language-control" for="language-choice"><span data-i18n="language">Мова</span>
+        <select id="language-choice" data-tr-aria-label="language" aria-label="Мова">
+          <option lang="en" value="en">English</option><option lang="es" value="es">Español</option>
+          <option lang="pt" value="pt">Português</option><option lang="it" value="it">Italiano</option>
+          <option lang="de" value="de">Deutsch</option><option lang="uk" value="uk">Українська</option>
+          <option lang="fr" value="fr">Français</option>
+        </select>
+      </label>
+      <label class="theme-control" for="theme-choice"><span data-i18n="theme">Тема</span>
+        <select id="theme-choice" data-tr-aria-label="theme" aria-label="Тема оформлення">
+          <option data-i18n="system" value="system">Системна</option>
+          <option data-i18n="light" value="light">Світла</option>
+          <option data-i18n="dark" value="dark">Темна</option>
+        </select>
+      </label>
+      <p class="rail-foot"><span class="disk" aria-hidden="true"></span><span data-i18n="database">Локальна база</span></p>
+    </aside>
+    <main id="workspace" tabindex="-1">
+      <div id="trail" class="trail"><span data-i18n="accounts">Акаунти</span></div>
+      <div id="error" class="error" role="alert" hidden></div>
+      <div id="content"><p class="muted" data-i18n="loading">Завантаження акаунтів…</p></div>
+    </main>
+  </div>
+  <dialog id="cli-help" aria-labelledby="cli-title">
+    <header class="cli-head">
+      <h2 id="cli-title">Довідка CLI</h2>
+      <form method="dialog"><button type="submit" class="cli-close" aria-label="Закрити довідку" autofocus>Закрити</button></form>
+    </header>
+    <div class="cli-scroll">
+      <p class="cli-intro">Команда <code>cusage</code> входить до застосунку. Вона працює з тими самими акаунтами й лімітами навіть після закриття графічного вікна.</p>
+      <div id="cli-guide"></div>
+    </div>
+    <p id="cli-feedback" class="cli-feedback" role="status"></p>
+  </dialog>
+  <dialog id="updates-panel" aria-labelledby="updates-title">
+    <header class="cli-head"><h2 id="updates-title">Оновлення</h2><form method="dialog"><button type="submit" id="updates-close" class="cli-close" autofocus>Закрити</button></form></header>
+    <div class="cli-scroll updates-body">
+      <p class="muted" id="updates-version"></p>
+      <p id="updates-intro"></p>
+      <code id="updates-package-command" hidden></code>
+      <section id="updates-live" aria-live="polite"><strong id="updates-state"></strong><small class="muted" id="updates-checked"></small></section>
+      <progress id="updates-progress" hidden></progress>
+      <details id="updates-details" hidden><summary></summary><pre></pre></details>
+      <p id="updates-guard" class="muted" hidden></p>
+      <div class="actions"><button id="updates-primary" class="btn primary" type="button" hidden></button><button id="updates-releases" class="btn" type="button"></button></div>
+      <div id="updates-preference" hidden><label for="updates-auto"><input type="checkbox" id="updates-auto" aria-describedby="updates-policy"> <span id="updates-auto-label"></span></label><p id="updates-policy" class="muted"></p></div>
+    </div>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

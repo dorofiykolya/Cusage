@@ -1,0 +1,73 @@
+:root {
+  color-scheme: light;
+  --canvas: #fcfcff;
+  --ink: #262544;
+  --muted: #62627a;
+  --control: #ffffff;
+  --border: #878499;
+  --hover: #eeebfa;
+  --accent: #5641ae;
+  --accent-hover: #44338f;
+  --on-accent: #ffffff;
+  --link: #44338f;
+  --focus: #7457ce;
+  --disabled: #eae8f0;
+  --disabled-ink: #666275;
+  font: 14px/1.45 system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--canvas);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --canvas: #1c1b26;
+    --ink: #f2f0fc;
+    --muted: #c0bbd0;
+    --control: #292734;
+    --border: #79758b;
+    --hover: #393548;
+    --accent: #b9a6ff;
+    --accent-hover: #cbbcff;
+    --on-accent: #251844;
+    --link: #c9b9ff;
+    --focus: #d4c7ff;
+    --disabled: #302e3a;
+    --disabled-ink: #ada8ba;
+  }
+}
+body { margin: 0; width: 340px; }
+main { padding: 18px; }
+h1 { margin: 0 0 12px; font-size: 23px; }
+h2 { margin: 8px 0 0; font-size: 16px; }
+p { margin: 7px 0 12px; }
+label { display: block; margin: 12px 0 5px; font-weight: 600; }
+select, button {
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--control);
+  color: var(--ink);
+  font: inherit;
+}
+select { width: 100%; }
+select option { background: var(--control); color: var(--ink); }
+input { accent-color: var(--accent); }
+button { cursor: pointer; }
+button:hover:enabled, select:hover:enabled { background: var(--hover); }
+.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.primary:hover:enabled { background: var(--accent-hover); border-color: var(--accent-hover); }
+.link { padding: 3px 0; border: 0; background: transparent; color: var(--link); text-decoration: underline; }
+.link:hover:enabled { background: transparent; text-decoration-thickness: 2px; }
+button:disabled, select:disabled {
+  background: var(--disabled);
+  color: var(--disabled-ink);
+  border-color: var(--border);
+  opacity: 1;
+  cursor: default;
+}
+:where(button, select, input):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.check { font-weight: 400; }
+output { display: block; white-space: pre-line; overflow-wrap: anywhere; }
+#notice { margin-top: 10px; }
+.muted { color: var(--muted); font-size: 12px; }

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cusage</title>
+<link rel="stylesheet" href="popup.css">
+<main>
+  <h1>Cusage</h1>
+  <section id="setup" hidden>
+    <p data-i18n="intro"></p>
+    <label for="account" data-i18n="account"></label><select id="account"></select>
+    <div class="actions"><button id="usage" data-i18n="open_usage"></button><button id="identify" data-i18n="verify_email"></button></div>
+    <output id="identity"></output>
+    <label class="check"><input id="billingEnabled" type="checkbox" checked> <span data-i18n="include_billing"></span></label>
+    <p class="muted" data-i18n="interval"></p>
+    <button class="primary" id="connect" data-i18n="connect" disabled></button>
+  </section>
+  <section id="connected" hidden>
+    <h2 id="name"></h2><p id="email"></p>
+    <div class="actions"><button id="openUsage" data-i18n="open_usage"></button><button id="openBilling" data-i18n="open_billing"></button></div>
+    <div class="actions"><button class="primary" id="refresh" data-i18n="refresh"></button><button id="toggle"></button></div>
+    <button class="link" id="disconnect" data-i18n="disconnect"></button>
+  </section>
+  <output id="notice" aria-live="polite"></output>
+</main>
+<script src="popup.js"></script>
+</html>

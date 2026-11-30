@@ -1,0 +1,418 @@
+use anyhow::{ensure, Result};
+use chrono::{Local, TimeZone};
+use clap::error::ErrorKind;
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
+mod locale;
+use cusage_core::{self as core, Account};
+use locale::{Catalog, LANGUAGES};
+use std::io::{self, IsTerminal, Write};
+use std::path::Path;
+use std::time::Duration;
+
+#[derive(Parser)]
+#[command(version, arg_required_else_help = true)]
+struct Cli {
+    #[arg(long, global = true, value_parser = LANGUAGES)]
+    lang: Option<String>,
+    #[command(subcommand)]
+    command: Cmd,
+}
+#[derive(Subcommand)]
+enum Cmd {
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    Show {
+        id: String,
+        #[arg(long)]
+        json: bool,
+    },
+    Watch {
+        id: Option<String>,
+        #[arg(long, default_value_t=5, value_parser=clap::value_parser!(u64).range(1..=3600))]
+        interval: u64,
+    },
+    Add {
+        name: String,
+    },
+    Rename {
+        id: String,
+        name: String,
+    },
+    Browser {
+        #[command(subcommand)]
+        command: BrowserCmd,
+    },
+    Code {
+        #[command(subcommand)]
+        command: CodeCmd,
+    },
+    #[command(hide = true)]
+    NativeHost,
+}
+#[derive(Subcommand)]
+enum BrowserCmd {
+    Setup,
+    Path,
+}
+#[derive(Subcommand)]
+enum CodeCmd {
+    Setup {
+        id: String,
+    },
+    Login {
+        id: String,
+    },
+    Run {
+        id: String,
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    Workspace {
+        id: String,
+        path: Option<std::path::PathBuf>,
+        #[arg(long, conflicts_with = "path")]
+        clear: bool,
+    },
+    #[command(hide = true)]
+    Statusline {
+        id: String,
+    },
+}
+
+fn stamp(time: i64) -> String {
+    Local
+        .timestamp_opt(time, 0)
+        .single()
+        .map(|t| t.format("%Y-%m-%d %H:%M").to_string())
+        .unwrap_or_else(|| "—".into())
+}
+fn countdown(time: i64, now: i64, l: &Catalog) -> String {
+    let minutes = ((time - now).max(0) + 59) / 60;
+    if minutes >= 1440 {
+        format!(
+            "{} {} {} {}",
+            minutes / 1440,
+            l.text("day"),
+            minutes % 1440 / 60,
+            l.text("hour")
+        )
+    } else if minutes >= 60 {
+        format!(
+            "{} {} {} {}",
+            minutes / 60,
+            l.text("hour"),
+            minutes % 60,
+            l.text("minute")
+        )
+    } else {
+        format!("{minutes} {}", l.text("minute"))
+    }
+}
+fn remaining(w: &core::Window, now: i64, l: &Catalog) -> String {
+    if w.reset_at.is_some_and(|end| end <= now) {
+        return l.text("pending").into();
+    }
+    format!("{:.0}%", 100.0 - w.used_percent)
+}
+fn table(accounts: &[Account], l: &Catalog) -> String {
+    if accounts.is_empty() {
+        return l.text("empty").into();
+    }
+    let now = core::now();
+    let mut rows = vec![vec![
+        l.text("account").into(),
+        "ID".into(),
+        format!("{}¹", l.text("five_hour")),
+        format!("{}¹", l.text("seven_day")),
+        l.text("next_reset").into(),
+        l.text("observed").into(),
+    ]];
+    for a in accounts {
+        let quota = |key: &str| {
+            a.windows
+                .iter()
+                .find(|w| w.key == key)
+                .map(|w| remaining(w, now, l))
+                .unwrap_or_else(|| "—".into())
+        };
+        let next = a
+            .windows
+            .iter()
+            .filter_map(|w| w.reset_at)
+            .filter(|t| *t > now)
+            .min()
+            .map(|t| countdown(t, now, l))
+            .unwrap_or_else(|| "—".into());
+        rows.push(vec![
+            a.name.clone(),
+            a.id.clone(),
+            quota("five_hour"),
+            quota("seven_day"),
+            next,
+            a.sources
+                .values()
+                .max()
+                .map(|t| stamp(*t))
+                .unwrap_or_else(|| "—".into()),
+        ]);
+    }
+    let widths: Vec<usize> = (0..rows[0].len())
+        .map(|i| rows.iter().map(|r| r[i].chars().count()).max().unwrap_or(0))
+        .collect();
+    let mut lines: Vec<String> = rows
+        .iter()
+        .map(|r| {
+            r.iter()
+                .enumerate()
+                .map(|(i, v)| format!("{v:<width$}", width = widths[i]))
+                .collect::<Vec<_>>()
+                .join("  ")
+                .trim_end()
+                .into()
+        })
+        .collect();
+    lines.push(format!("\n¹ {}", l.text("footnote")));
+    lines.join("\n")
+}
+fn details(a: &Account, l: &Catalog) -> String {
+    let now = core::now();
+    let mut lines = vec![format!("{}  [{}]", a.name, a.id), String::new()];
+    for w in &a.windows {
+        let reset = match w.reset_at {
+            Some(at) if at > now => {
+                format!("{} ({} {})", stamp(at), l.text("in"), countdown(at, now, l))
+            }
+            Some(at) => format!("{} · {}", stamp(at), l.text("pending")),
+            None => w
+                .reset_text
+                .clone()
+                .unwrap_or_else(|| l.text("unknown_time").into()),
+        };
+        let label = match w.key.as_str() {
+            "five_hour" | "seven_day" => l.text(&w.key),
+            _ => &w.label,
+        };
+        let source = match w.source.as_str() {
+            "code" => "Claude Code",
+            "browser" => l.text("browser_source"),
+            _ => &w.source,
+        };
+        lines.push(format!(
+            "{label}   {}: {}   ·   {reset}   ·   {source} {}",
+            l.text("remaining"),
+            remaining(w, now, l),
+            stamp(w.observed_at)
+        ));
+    }
+    if a.windows.is_empty() {
+        lines.push(l.text("no_limits").into());
+    }
+    lines.push(String::new());
+    let bonus = a
+        .bonus
+        .as_ref()
+        .map(|b| {
+            let state = if b.expires_at.is_some_and(|e| e <= now) {
+                "expired"
+            } else if b.available {
+                "available"
+            } else {
+                "unavailable"
+            };
+            let mut parts = vec![l.text(state).to_owned()];
+            if let Some(e) = b.expires_at {
+                parts.push(format!("{} {}", l.text("until"), stamp(e)));
+            }
+            if let Some(detail) = &b.detail {
+                parts.push(detail.clone());
+            }
+            parts.push(format!("{} {}", l.text("observed"), stamp(b.observed_at)));
+            parts.join(" · ")
+        })
+        .unwrap_or_else(|| l.text("unconfirmed").into());
+    lines.push(format!("{}   {bonus}", l.text("bonus")));
+    let billing = a
+        .billing
+        .as_ref()
+        .map(|b| {
+            format!(
+                "{} · {} {}",
+                b.detail,
+                l.text("observed"),
+                stamp(b.observed_at)
+            )
+        })
+        .unwrap_or_else(|| l.text("no_data").into());
+    lines.push(format!("{}   {billing}", l.text("billing")));
+    lines.join("\n")
+}
+
+fn run(command: Cmd, l: &Catalog) -> Result<()> {
+    let exe = std::env::current_exe()?;
+    match command {
+        Cmd::List { json } => {
+            let a = core::list_accounts()?;
+            println!(
+                "{}",
+                if json {
+                    serde_json::to_string_pretty(&a)?
+                } else {
+                    table(&a, l)
+                }
+            );
+        }
+        Cmd::Show { id, json } => {
+            let a = core::get_account(&id)?;
+            println!(
+                "{}",
+                if json {
+                    serde_json::to_string_pretty(&a)?
+                } else {
+                    details(&a, l)
+                }
+            );
+        }
+        Cmd::Watch { id, interval } => loop {
+            let view = if let Some(id) = &id {
+                details(&core::get_account(id)?, l)
+            } else {
+                table(&core::list_accounts()?, l)
+            };
+            if io::stdout().is_terminal() {
+                print!("\x1b[2J\x1b[H");
+            }
+            println!("{view}");
+            io::stdout().flush()?;
+            std::thread::sleep(Duration::from_secs(interval));
+        },
+        Cmd::Add { name } => println!("{}", core::add_account(&name)?.id),
+        Cmd::Rename { id, name } => core::rename_account(&id, &name)?,
+        Cmd::Browser { command } => match command {
+            BrowserCmd::Setup => {
+                let dir = core::integration::export_extension()?;
+                core::browser::register_browser_host()?;
+                println!(
+                    "{}\n{}\n{}",
+                    l.text("extension_setup"),
+                    dir.display(),
+                    l.text("extension_pair")
+                );
+            }
+            BrowserCmd::Path => println!("{}", core::integration::export_extension()?.display()),
+        },
+        Cmd::Code { command } => match command {
+            CodeCmd::Setup { id } => setup_code(&id, &exe, l)?,
+            CodeCmd::Login { id } => {
+                core::code::setup(&id, &exe)?;
+                core::code::login(&id)?;
+            }
+            CodeCmd::Run { id, args } => {
+                core::code::setup(&id, &exe)?;
+                core::code::run(&id, &args)?;
+            }
+            CodeCmd::Workspace { id, path, clear } => {
+                if let Some(path) = path {
+                    let absolute = std::path::absolute(path)?;
+                    core::workspace::set_directory(&id, Some(&absolute))?;
+                } else if clear {
+                    core::workspace::set_directory(&id, None)?;
+                } else if let Some(path) = core::get_account(&id)?.workspace_dir {
+                    println!("{path}");
+                }
+            }
+            CodeCmd::Statusline { id } => core::code::statusline(&id)?,
+        },
+        Cmd::NativeHost => core::browser::run_native_host()?,
+    }
+    Ok(())
+}
+fn setup_code(id: &str, exe: &Path, l: &Catalog) -> Result<()> {
+    let path = core::code::setup(id, exe)?;
+    ensure!(path.is_dir(), "{}", l.text("profile_error"));
+    println!(
+        "{}\ncusage code login {id}\ncusage code run {id}",
+        path.display()
+    );
+    Ok(())
+}
+fn print_error(err: anyhow::Error, lang: &str) -> ! {
+    let message = core::language::localize_error(&format!("{err:#}"), lang);
+    eprintln!("cusage: {message}");
+    std::process::exit(1);
+}
+
+fn main() {
+    let args: Vec<_> = std::env::args_os().collect();
+    if args
+        .get(1)
+        .is_some_and(|arg| arg == core::browser::EXTENSION_ORIGIN)
+    {
+        if let Err(e) = core::browser::run_native_host() {
+            print_error(e, &core::language::current());
+        }
+        return;
+    }
+    let default_language = core::language::current();
+    let requested = locale::requested_language(&args);
+    let lang = requested.as_deref().unwrap_or(&default_language);
+    let catalog = Catalog::new(lang);
+    let matches = catalog
+        .command(Cli::command(), "root")
+        .try_get_matches_from(&args);
+    let cli = match matches.and_then(|m| Cli::from_arg_matches(&m)) {
+        Ok(cli) => cli,
+        Err(err) => {
+            let text = match err.kind() {
+                ErrorKind::DisplayHelp | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => {
+                    catalog.help_text(&err.to_string())
+                }
+                ErrorKind::DisplayVersion => err.to_string(),
+                _ => format!("cusage: {}\n", catalog.error_text(&err)),
+            };
+            if err.use_stderr() {
+                eprint!("{text}");
+            } else {
+                print!("{text}");
+            }
+            std::process::exit(err.exit_code());
+        }
+    };
+    // A trailing Claude Code argument can look like a Cusage option. For
+    // successful parses, Clap's global option is the authoritative selection.
+    let effective = cli.lang.as_deref().unwrap_or(&default_language);
+    let l = if effective == lang {
+        catalog
+    } else {
+        Catalog::new(effective)
+    };
+    if let Err(err) = run(cli.command, &l) {
+        print_error(err, effective);
+    }
+}
+
+#[cfg(test)]
+mod display_tests {
+    use super::*;
+    #[test]
+    fn human_output_localizes_labels_and_keeps_account_data() {
+        let a = Account {
+            name: "My Workspace".into(),
+            id: "work-main".into(),
+            ..Default::default()
+        };
+        for lang in LANGUAGES {
+            let l = Catalog::new(lang);
+            let listed = table(std::slice::from_ref(&a), &l);
+            assert!(listed.contains(l.text("next_reset")) && listed.contains("work-main"));
+            let detail = details(&a, &l);
+            assert!(detail.contains(l.text("no_limits")) && detail.contains(l.text("billing")));
+            assert!(detail.contains("My Workspace  [work-main]"));
+            assert_eq!(
+                countdown(3660, 0, &l),
+                format!("1 {} 1 {}", l.text("hour"), l.text("minute"))
+            );
+        }
+    }
+}

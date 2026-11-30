@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><body>
+<nav><button data-testid="user-menu-button" aria-expanded="false" aria-controls="myaccount" onclick="this.setAttribute('aria-expanded',this.getAttribute('aria-expanded') !== 'true');document.getElementById('myaccount').hidden=!document.getElementById('myaccount').hidden">AM</button>
+<div role="menu" id="myaccount" hidden><div>alex@example.test</div><div>Settings</div></div></nav>
+<main><h1>Plan usage limits</h1>
+<section><h2>Current session</h2><p>Resets in 2 hr 15 min</p><span>38% used</span></section>
+<section><h2>Weekly limits</h2>
+<div><div><strong>All models</strong><p>Resets <time datetime="2026-12-04T08:00:00Z">Fri 8:00 AM</time></p></div><span>79% remaining</span></div>
+<div><strong>Fable only</strong><p>Resets Fri 8:00 AM</p><div role="progressbar" aria-valuenow="16" aria-valuemin="0" aria-valuemax="100"></div></div>
+</section>
+<section id="offer"><h2>Limit resets</h2><p>1 weekly reset available</p>
+<p>Expires <time datetime="2026-12-05T09:30:00Z">December 5, 2026 at 09:30 UTC</time></p>
+<button onclick="document.body.dataset.redeemed='true'">Reset for free</button></section>
+<section><h2>Usage credits</h2><p>90% used</p></section></main></body></html>

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Cusage",
+  "identifier": "app.cusage.desktop",
+  "version": "0.1.0",
+  "build": { "frontendDist": "../../ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{"label":"main","title":"Cusage","width":1080,"height":745,"minWidth":590,"minHeight":500}],
+    "security": { "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost" }
+  },
+  "plugins": {"updater": {
+    "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM1Mjg4MkE3NjQ2NTAzQkEKUldTNkEyVmtwNElvTlE5QS82MmRweGs5QlBCNzlzQkZIQ3ozSkVkSVYvZVdqSC9SQ3FWYjZrbGQK",
+    "endpoints": ["https://github.com/dorofiykolya/Cusage/releases/latest/download/latest.json"],
+    "requireSignedVersion": true, "allowDowngrades": false, "windows": {"installMode":"passive"}
+  }},
+  "bundle": {"active": true, "icon": ["icons/icon.png","icons/icon.ico","icons/icon.icns"], "category": "Utility"}
+}

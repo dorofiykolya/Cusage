@@ -1,0 +1,98 @@
+const get = id => document.getElementById(id);
+let detectedEmail = "", current;
+let language = "en", messages;
+const supported = new Set(["en", "es", "pt", "it", "de", "uk", "fr"]);
+function message(key) {
+  return messages?.[key]?.message || chrome.i18n.getMessage(key);
+}
+function format(record) {
+  const text = message(record?.key) || message("unavailable");
+  if (record?.at) {
+    return text + " " + new Intl.DateTimeFormat(language, {hour:"2-digit", minute:"2-digit"}).format(record.at);
+  }
+  return record?.detail ? text + " " + record.detail : text;
+}
+function status(binding) {
+  const record = binding.status;
+  if (record?.reports) {
+    return Object.entries(record.reports).map(([page,result]) => message(page + "_label") + " — " + format(result)).join("\n");
+  }
+  // Older versions stored pretranslated reports. Fresh sync replaces them with structured values.
+  return format(record?.key ? record : {key:binding.paused ? "paused" : "connected"});
+}
+async function chooseLanguage() {
+  const browser = chrome.i18n.getUILanguage().split(/[-_]/)[0].toLowerCase();
+  const {language:preferred} = await call("language").catch(() => ({}));
+  language = supported.has(preferred) ? preferred : supported.has(browser) ? browser : "en";
+  const response = await fetch(chrome.runtime.getURL("_locales/" + language + "/messages.json"));
+  if (response.ok) messages = await response.json();
+  document.documentElement.lang = language;
+  for (const node of document.querySelectorAll("[data-i18n]")) {
+    node.textContent = message(node.dataset.i18n);
+  }
+}
+async function call(op, fields = {}) {
+  const resp = await chrome.runtime.sendMessage({op,...fields});
+  if (!resp?.ok) throw new Error(format(resp?.issue || {key:"unavailable",detail:resp?.error}));
+  return resp.result;
+}
+function notice(text) { get("notice").textContent = text; }
+async function render() {
+  const {binding,accounts} = await call("state");
+  current = binding;
+  get("setup").hidden = Boolean(binding);
+  get("connected").hidden = !binding;
+  if (binding) {
+    get("name").textContent = binding.name;
+    get("email").textContent = binding.email;
+    get("openBilling").hidden = !binding.billing;
+    get("toggle").textContent = message(binding.paused ? "resume" : "pause");
+    get("refresh").disabled = binding.paused;
+    notice(status(binding));
+  } else {
+    get("account").replaceChildren(...accounts.map(a => new Option(a.name,a.id)));
+    get("connect").disabled = !detectedEmail || !accounts.length;
+    notice(accounts.length ? "" : message("add_first"));
+  }
+}
+function action(id, task) {
+  get(id).addEventListener("click",async () => {
+    const button = get(id);
+    button.disabled = true;
+    notice(message("wait"));
+    try { await task(); }
+    catch (e) { notice(e.message); }
+    finally { if (id !== "connect") button.disabled = id === "refresh" && current?.paused; }
+  });
+}
+for (const [id,page] of [["usage","usage"],["openUsage","usage"],["openBilling","billing"]]) {
+  action(id,async () => { await call("open",{page}); window.close(); });
+}
+action("identify",async () => {
+  detectedEmail = "";
+  get("identity").textContent = "";
+  get("connect").disabled = true;
+  const {email} = await call("identify");
+  detectedEmail = email;
+  get("identity").textContent = "Claude · " + email;
+  get("connect").disabled = !get("account").value;
+  notice(message("confirm_email"));
+});
+action("connect",async () => {
+  try {
+    await call("connect",{id:get("account").value,email:detectedEmail,billing:get("billingEnabled").checked});
+    await render();
+  } catch (e) {
+    get("connect").disabled = !detectedEmail;
+    throw e;
+  }
+});
+action("toggle",async () => { await call(current.paused ? "resume" : "pause"); await render(); });
+action("refresh",async () => { await call("refresh"); await render(); });
+action("disconnect",async () => {
+  await call("disconnect");
+  detectedEmail = "";
+  get("identity").textContent = "";
+  await render();
+});
+chooseLanguage().then(() => { notice(message("connecting")); return render(); }).catch(e => notice(e.message));

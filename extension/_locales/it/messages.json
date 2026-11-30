@@ -1,0 +1,125 @@
+{
+  "description": {
+    "message": "Sincronizza i limiti e i rinnovi di Claude con Cusage su questo computer."
+  },
+  "intro": {
+    "message": "Collega questo profilo del browser a un account locale."
+  },
+  "account": {
+    "message": "Account Cusage"
+  },
+  "open_usage": {
+    "message": "Apri Usage"
+  },
+  "open_billing": {
+    "message": "Apri Billing"
+  },
+  "verify_email": {
+    "message": "Verifica email"
+  },
+  "include_billing": {
+    "message": "Leggi anche Settings → Billing"
+  },
+  "interval": {
+    "message": "Le schede delle impostazioni si aggiornano ogni 5 minuti mentre il browser è aperto."
+  },
+  "connect": {
+    "message": "Collega profilo"
+  },
+  "refresh": {
+    "message": "Aggiorna ora"
+  },
+  "pause": {
+    "message": "Sospendi"
+  },
+  "resume": {
+    "message": "Riprendi"
+  },
+  "disconnect": {
+    "message": "Scollega profilo"
+  },
+  "connecting": {
+    "message": "Connessione…"
+  },
+  "wait": {
+    "message": "Attendi…"
+  },
+  "unavailable": {
+    "message": "L’estensione non è al momento disponibile."
+  },
+  "add_first": {
+    "message": "Aggiungi prima un account in Cusage o dalla CLI."
+  },
+  "confirm_email": {
+    "message": "Verifica che questa email appartenga all’account locale selezionato."
+  },
+  "native_offline": {
+    "message": "Impossibile raggiungere la CLI locale. Attiva il collegamento al browser in Cusage e verifica il percorso della CLI."
+  },
+  "storage_failed": {
+    "message": "Impossibile aggiornare il database locale."
+  },
+  "missing": {
+    "message": "La scheda delle impostazioni è chiusa. Aprila da Cusage."
+  },
+  "wrong_page": {
+    "message": "Accedi a claude.ai e riapri la scheda delle impostazioni da Cusage."
+  },
+  "workspace": {
+    "message": "Più spazi di lavoro condividono questa email. Seleziona lo spazio personale e verifica che sia indicato come attivo, oppure usa un’altra email."
+  },
+  "identity": {
+    "message": "Impossibile verificare l’email nel menu dell’account Claude. Verifica di aver effettuato l’accesso e apri il menu del profilo."
+  },
+  "layout": {
+    "message": "Impossibile leggere questi campi. Imposta Claude in inglese e verifica che il piano includa questa sezione."
+  },
+  "loading": {
+    "message": "La pagina si sta ancora caricando. Controlla la scheda delle impostazioni e riprova."
+  },
+  "switched": {
+    "message": "L’email della sessione è cambiata. La sincronizzazione è sospesa. Torna all’account originale o scollega il profilo."
+  },
+  "updated": {
+    "message": "Aggiornato"
+  },
+  "unknown_page": {
+    "message": "Pagina delle impostazioni sconosciuta."
+  },
+  "disconnect_first": {
+    "message": "Scollega prima il profilo attuale."
+  },
+  "choose_account": {
+    "message": "Seleziona un account locale esistente."
+  },
+  "changed": {
+    "message": "L’email è cambiata o non è disponibile. Ripeti la verifica."
+  },
+  "connected": {
+    "message": "Profilo collegato. In attesa dei dati di utilizzo di Claude."
+  },
+  "connect_first": {
+    "message": "Collega prima il profilo."
+  },
+  "resume_first": {
+    "message": "Riprendi prima la sincronizzazione."
+  },
+  "paused": {
+    "message": "Sincronizzazione sospesa."
+  },
+  "resumed": {
+    "message": "Sincronizzazione ripresa."
+  },
+  "unknown_action": {
+    "message": "Azione sconosciuta."
+  },
+  "tab_error": {
+    "message": "Impossibile leggere la scheda delle impostazioni."
+  },
+  "usage_label": {
+    "message": "Utilizzo"
+  },
+  "billing_label": {
+    "message": "Fatturazione"
+  }
+}

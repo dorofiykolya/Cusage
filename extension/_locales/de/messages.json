@@ -1,0 +1,125 @@
+{
+  "description": {
+    "message": "Übertrage Claude-Kontingente und Verlängerungsdaten an Cusage auf diesem Computer."
+  },
+  "intro": {
+    "message": "Verbinde dieses Browserprofil mit einem lokalen Konto."
+  },
+  "account": {
+    "message": "Cusage-Konto"
+  },
+  "open_usage": {
+    "message": "Usage öffnen"
+  },
+  "open_billing": {
+    "message": "Billing öffnen"
+  },
+  "verify_email": {
+    "message": "E-Mail prüfen"
+  },
+  "include_billing": {
+    "message": "Auch Settings → Billing auslesen"
+  },
+  "interval": {
+    "message": "Die Einstellungstabs werden bei geöffnetem Browser alle 5 Minuten aktualisiert."
+  },
+  "connect": {
+    "message": "Profil verbinden"
+  },
+  "refresh": {
+    "message": "Jetzt aktualisieren"
+  },
+  "pause": {
+    "message": "Pausieren"
+  },
+  "resume": {
+    "message": "Fortsetzen"
+  },
+  "disconnect": {
+    "message": "Profil trennen"
+  },
+  "connecting": {
+    "message": "Verbindung wird hergestellt…"
+  },
+  "wait": {
+    "message": "Bitte warten…"
+  },
+  "unavailable": {
+    "message": "Die Erweiterung ist vorübergehend nicht verfügbar."
+  },
+  "add_first": {
+    "message": "Füge zuerst ein Konto in Cusage oder über die CLI hinzu."
+  },
+  "confirm_email": {
+    "message": "Prüfe, ob diese E-Mail-Adresse zum ausgewählten lokalen Konto gehört."
+  },
+  "native_offline": {
+    "message": "Die lokale CLI ist nicht erreichbar. Aktiviere die Browserverbindung in Cusage und prüfe den Pfad zur CLI."
+  },
+  "storage_failed": {
+    "message": "Die lokale Datenbank konnte nicht aktualisiert werden."
+  },
+  "missing": {
+    "message": "Der Einstellungstab ist geschlossen. Öffne ihn in Cusage."
+  },
+  "wrong_page": {
+    "message": "Melde dich bei claude.ai an und öffne den Einstellungstab erneut über Cusage."
+  },
+  "workspace": {
+    "message": "Mehrere Arbeitsbereiche verwenden diese E-Mail-Adresse. Wähle deinen persönlichen Arbeitsbereich aus und prüfe, ob er als aktiv markiert ist, oder verwende eine andere Adresse."
+  },
+  "identity": {
+    "message": "Die E-Mail-Adresse ließ sich im Claude-Kontomenü nicht bestätigen. Prüfe deine Anmeldung und öffne das Profilmenü."
+  },
+  "layout": {
+    "message": "Die Felder konnten nicht ausgelesen werden. Stelle Claude auf Englisch und prüfe, ob dein Tarif diesen Bereich enthält."
+  },
+  "loading": {
+    "message": "Die Seite wird noch geladen. Prüfe den Einstellungstab und versuche es erneut."
+  },
+  "switched": {
+    "message": "Die angemeldete E-Mail-Adresse hat sich geändert. Die Synchronisierung wurde pausiert. Wechsle zum ursprünglichen Konto oder trenne das Profil."
+  },
+  "updated": {
+    "message": "Aktualisiert"
+  },
+  "unknown_page": {
+    "message": "Unbekannte Einstellungsseite."
+  },
+  "disconnect_first": {
+    "message": "Trenne zuerst das aktuelle Profil."
+  },
+  "choose_account": {
+    "message": "Wähle ein vorhandenes lokales Konto."
+  },
+  "changed": {
+    "message": "Die E-Mail-Adresse hat sich geändert oder ist nicht verfügbar. Prüfe sie erneut."
+  },
+  "connected": {
+    "message": "Profil verbunden. Die Nutzungsdaten von Claude werden erwartet."
+  },
+  "connect_first": {
+    "message": "Verbinde zuerst das Profil."
+  },
+  "resume_first": {
+    "message": "Setze zuerst die Synchronisierung fort."
+  },
+  "paused": {
+    "message": "Synchronisierung pausiert."
+  },
+  "resumed": {
+    "message": "Synchronisierung fortgesetzt."
+  },
+  "unknown_action": {
+    "message": "Unbekannte Aktion."
+  },
+  "tab_error": {
+    "message": "Der Einstellungstab konnte nicht ausgelesen werden."
+  },
+  "usage_label": {
+    "message": "Nutzung"
+  },
+  "billing_label": {
+    "message": "Abrechnung"
+  }
+}

@@ -1,0 +1,188 @@
+const HOST = "org.claudeuse.monitor";
+const TAG = "#claudeuse-monitor";
+const ALARM = "read-settings";
+const intervalMinutes = 5;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const settingsUrl = page => "https://claude.ai/settings/" + page + TAG;
+const state = async () => (await chrome.storage.local.get("binding")).binding;
+const save = binding => chrome.storage.local.set({binding});
+// Persist message keys so previously recorded results follow later language changes.
+function issue(key, detail) {
+  return detail ? {key, detail} : {key};
+}
+function fail(key, detail) {
+  return Object.assign(new Error(key), {issue:issue(key, detail)});
+}
+const native = async message => {
+  let reply;
+  try { reply = await chrome.runtime.sendNativeMessage(HOST, message); }
+  catch (e) { throw fail("native_offline", e.message); }
+  if (!reply?.ok) throw fail("storage_failed", reply?.error);
+  return reply.result;
+};
+
+async function managedTab(page, create, focus = false) {
+  const sessionKey = "managed_" + page;
+  const cachedId = (await chrome.storage.session.get(sessionKey))[sessionKey];
+  let tab = cachedId == null ? null : await chrome.tabs.get(cachedId).catch(() => null);
+  // A known tab can be at the official sign-in flow. Wait for the user, without
+  // opening another one every five minutes or navigating a repurposed tab.
+  if (tab && tab.url !== settingsUrl(page)) {
+    if (!focus) return tab;
+    tab = null;
+  }
+  if (!tab) tab = (await chrome.tabs.query({url:"https://claude.ai/settings/" + page + "*"}))
+    .find(t => t.url === settingsUrl(page) && !t.incognito);
+  if (!tab && create) tab = await chrome.tabs.create({url:settingsUrl(page),active:focus});
+  else if (tab && focus) await chrome.tabs.update(tab.id, {active:true});
+  if (tab?.id !== undefined && tab.id !== cachedId) await chrome.storage.session.set({[sessionKey]:tab.id});
+  return tab;
+}
+
+async function inspect(page, {create = false, reload = false} = {}) {
+  const tab = await managedTab(page, create);
+  if (!tab) return {problem:"missing"};
+  if (reload) {
+    // Navigate to this safe settings URL only. Never reload a tab that navigated elsewhere.
+    if ((await chrome.tabs.get(tab.id)).url !== settingsUrl(page)) return {problem:"wrong_page"};
+    await chrome.tabs.reload(tab.id);
+  }
+  let last = {problem:"loading"};
+  // A settings page may first render its shell and then its authenticated account menu.
+  for (let attempt = 0; attempt < 10; attempt++) {
+    if (attempt || reload || create) await sleep(attempt < 3 ? 250 : 600);
+    const current = await chrome.tabs.get(tab.id);
+    if (current.url !== settingsUrl(page)) return {problem:"wrong_page"};
+    if (current.status !== "complete") continue;
+    try {
+      await chrome.scripting.executeScript({target:{tabId:tab.id},files:["parser.js"]});
+      const [capture] = await chrome.scripting.executeScript({
+        target:{tabId:tab.id}, func: p => globalThis.claudeUseReadSettings(p), args:[page]
+      });
+      last = capture?.result || {problem:"loading"};
+      if (!last.problem) break;
+    } catch { last = {problem:"loading"}; }
+  }
+  return last;
+}
+
+async function sync(binding, reload) {
+  const reports = {};
+  const pages = binding.billing ? ["usage","billing"] : ["usage"];
+  const reads = await Promise.all(pages.map(async page => {
+    try { return await inspect(page,{create:true,reload}); } catch (e) { return {problem:"error",error:e.message}; }
+  }));
+  if (reads.some(read => read.problem === "workspace" || (read.email && read.email !== binding.email))) {
+    binding.paused = true;
+    binding.status = issue(reads.some(read => read.problem === "workspace") ? "workspace" : "switched");
+    await chrome.alarms.clear(ALARM);
+  } else {
+    for (const [i,page] of pages.entries()) {
+      const read = reads[i];
+      if (read.problem || !read.email || !read.data) reports[page] = read.error ? issue("tab_error", read.error) : issue(read.problem || "identity");
+      else {
+        try {
+          await native({op:"ingest",id:binding.id,email:read.email,data:read.data});
+          reports[page] = {key:"updated", at:Date.now()};
+        } catch (e) { reports[page] = e.issue || issue("storage_failed", e.message); }
+      }
+    }
+    binding.status = {reports};
+  }
+  await save(binding);
+}
+
+async function schedule(binding) {
+  if (!binding || binding.paused) await chrome.alarms.clear(ALARM);
+  else if (!await chrome.alarms.get(ALARM)) chrome.alarms.create(ALARM,{periodInMinutes:intervalMinutes});
+}
+
+// Keep pause/disconnect and background refresh ordered, including during a native write.
+let operations = Promise.resolve();
+function serial(task) {
+  const work = operations.then(task);
+  operations = work.catch(() => {});
+  return work;
+}
+
+async function command(msg) {
+  let binding = await state();
+  switch (msg.op) {
+    case "language": {
+      try { return await native({op:"language"}); }
+      catch { return {}; }
+    }
+    case "state": {
+      if (binding) return {binding};
+      const {accounts} = await native({op:"list"});
+      return {accounts};
+    }
+    case "open":
+      if (!["usage","billing"].includes(msg.page)) throw fail("unknown_page");
+      await managedTab(msg.page,true,true);
+      return {};
+    case "identify": {
+      const read = await inspect("usage");
+      if (!read.email) throw fail(read.problem || "identity");
+      return {email:read.email};
+    }
+    case "connect": {
+      if (binding) throw fail("disconnect_first");
+      const {accounts} = await native({op:"list"});
+      const account = accounts.find(a => a.id === msg.id);
+      if (!account) throw fail("choose_account");
+      const read = await inspect("usage");
+      if (!read.email || read.email !== msg.email) throw fail("changed");
+      await native({op:"bind",id:account.id,email:read.email});
+      binding = {id:account.id, name:account.name, email:read.email, billing:msg.billing === true, paused:false,
+        status:issue("connected")};
+      if (binding.billing) await managedTab("billing",true);
+      await save(binding);
+      await schedule(binding);
+      await sync(binding,false);
+      return {binding};
+    }
+    case "disconnect":
+      await chrome.alarms.clear(ALARM);
+      await chrome.storage.local.remove("binding");
+      await chrome.storage.session.remove(["managed_usage","managed_billing"]);
+      return {};
+    case "pause":
+    case "resume":
+    case "refresh":
+      if (!binding) throw fail("connect_first");
+      if (msg.op === "refresh" && binding.paused) throw fail("resume_first");
+      if (msg.op !== "refresh") {
+        binding.paused = msg.op === "pause";
+        binding.status = issue(binding.paused ? "paused" : "resumed");
+        await save(binding);
+        await schedule(binding);
+      }
+      if (msg.op !== "pause") await sync(binding,true);
+      return {binding};
+    default:
+      throw fail("unknown_action");
+  }
+}
+
+chrome.runtime.onMessage.addListener((message,sender,respond) => {
+  if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL("popup.html") || sender.tab) return false;
+  serial(() => command(message)).then(result => respond({ok:true,result})).catch(e => respond({ok:false,issue:e.issue || issue("unavailable", e.message)}));
+  return true;
+});
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === ALARM) serial(async () => {
+    const binding = await state();
+    if (binding && !binding.paused) await sync(binding,true);
+  });
+});
+chrome.runtime.onStartup.addListener(() => serial(async () => {
+  const binding = await state();
+  await schedule(binding);
+  if (binding && !binding.paused) {
+    await managedTab("usage",true);
+    if (binding.billing) await managedTab("billing",true);
+    await sync(binding,true);
+  }
+}));
+chrome.runtime.onInstalled.addListener(() => serial(async () => schedule(await state())));

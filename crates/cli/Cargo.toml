@@ -1,0 +1,12 @@
+[package]
+name = "cusage"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde_json.workspace = true
+cusage-core.workspace = true
+clap = { version = "4", features = ["derive", "string"] }
+chrono = "0.4"

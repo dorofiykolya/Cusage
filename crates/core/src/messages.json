@@ -1,0 +1,794 @@
+{
+  "Unsupported language": [
+    "Unsupported language",
+    "Idioma no compatible",
+    "Idioma não compatível",
+    "Lingua non supportata",
+    "Nicht unterstützte Sprache",
+    "Мова не підтримується",
+    "Langue non prise en charge"
+  ],
+  "used": [
+    "used",
+    "usado",
+    "usado",
+    "utilizzato",
+    "verbraucht",
+    "використано",
+    "utilisé"
+  ],
+  "5 hours": [
+    "5 hours",
+    "5 horas",
+    "5 horas",
+    "5 ore",
+    "5 Stunden",
+    "5 годин",
+    "5 heures"
+  ],
+  "7 days": [
+    "7 days",
+    "7 días",
+    "7 dias",
+    "7 giorni",
+    "7 Tage",
+    "7 днів",
+    "7 jours"
+  ],
+  "CUSAGE_DATA_DIR має бути абсолютним шляхом": [
+    "CUSAGE_DATA_DIR must be an absolute path",
+    "CUSAGE_DATA_DIR debe ser una ruta absoluta",
+    "CUSAGE_DATA_DIR deve ser um caminho absoluto",
+    "CUSAGE_DATA_DIR deve essere un percorso assoluto",
+    "CUSAGE_DATA_DIR muss ein absoluter Pfad sein",
+    "CUSAGE_DATA_DIR має бути абсолютним шляхом",
+    "CUSAGE_DATA_DIR doit être un chemin absolu"
+  ],
+  "Не вдалося визначити теку даних": [
+    "Could not locate the data folder",
+    "No se pudo localizar la carpeta de datos",
+    "Não foi possível localizar a pasta de dados",
+    "Impossibile individuare la cartella dei dati",
+    "Der Datenordner konnte nicht ermittelt werden",
+    "Не вдалося визначити теку даних",
+    "Le dossier des données est introuvable"
+  ],
+  "Не вдалося відкрити локальну базу Cusage": [
+    "Could not open the local Cusage database",
+    "No se pudo abrir la base de datos local de Cusage",
+    "Não foi possível abrir o banco de dados local do Cusage",
+    "Impossibile aprire il database locale di Cusage",
+    "Die lokale Cusage-Datenbank konnte nicht geöffnet werden",
+    "Не вдалося відкрити локальну базу Cusage",
+    "Impossible d’ouvrir la base de données locale de Cusage"
+  ],
+  "Введіть назву довжиною від 1 до 80 символів": [
+    "Enter a name between 1 and 80 characters",
+    "Introduce un nombre de entre 1 y 80 caracteres",
+    "Digite um nome de 1 a 80 caracteres",
+    "Inserisci un nome da 1 a 80 caratteri",
+    "Gib einen Namen mit 1 bis 80 Zeichen ein",
+    "Введіть назву довжиною від 1 до 80 символів",
+    "Saisissez un nom de 1 à 80 caractères"
+  ],
+  "Акаунт {value} не знайдено": [
+    "Account {value} was not found",
+    "No se encontró la cuenta {value}",
+    "A conta {value} não foi encontrada",
+    "Account {value} non trovato",
+    "Konto {value} wurde nicht gefunden",
+    "Акаунт {value} не знайдено",
+    "Compte {value} introuvable"
+  ],
+  "Не вдалося підтвердити email акаунта в Claude": [
+    "Could not verify the Claude account email",
+    "No se pudo verificar el correo de la cuenta de Claude",
+    "Não foi possível verificar o e-mail da conta do Claude",
+    "Impossibile verificare l’indirizzo e-mail dell’account Claude",
+    "Die E-Mail-Adresse des Claude-Kontos konnte nicht bestätigt werden",
+    "Не вдалося підтвердити email акаунта в Claude",
+    "Impossible de vérifier l’adresse e-mail du compte Claude"
+  ],
+  "До цього запису вже прив’язано інший акаунт Claude. Оберіть відповідний профіль або додайте окремий запис.": [
+    "A different Claude account is already linked to this entry. Choose the matching profile or add a separate account.",
+    "Ya hay otra cuenta de Claude vinculada a este registro. Elige el perfil correspondiente o añade otra cuenta.",
+    "Outra conta do Claude já está vinculada a este registro. Selecione o perfil correspondente ou adicione outra conta.",
+    "A questa voce è già collegato un altro account Claude. Scegli il profilo corrispondente o aggiungi un account separato.",
+    "Dieser Eintrag ist bereits mit einem anderen Claude-Konto verknüpft. Wähle das passende Profil oder füge ein separates Konto hinzu.",
+    "До цього запису вже прив’язано інший акаунт Claude. Оберіть відповідний профіль або додайте окремий запис.",
+    "Un autre compte Claude est déjà lié à cette entrée. Choisissez le profil correspondant ou ajoutez un compte distinct."
+  ],
+  "Невідоме джерело": [
+    "Unknown data source",
+    "Fuente de datos desconocida",
+    "Fonte de dados desconhecida",
+    "Fonte dati sconosciuta",
+    "Unbekannte Datenquelle",
+    "Невідоме джерело",
+    "Source de données inconnue"
+  ],
+  "Джерело не передало показників": [
+    "The source sent no measurements",
+    "La fuente no envió datos de uso",
+    "A fonte não enviou dados de uso",
+    "La fonte non ha inviato dati di utilizzo",
+    "Die Quelle hat keine Nutzungsdaten gesendet",
+    "Джерело не передало показників",
+    "La source n’a envoyé aucune mesure"
+  ],
+  "Забагато лімітів": [
+    "Too many limits",
+    "Demasiados límites",
+    "Limites em excesso",
+    "Troppi limiti",
+    "Zu viele Limits",
+    "Забагато лімітів",
+    "Trop de limites"
+  ],
+  "Некоректний ліміт": [
+    "Invalid limit",
+    "Límite no válido",
+    "Limite inválido",
+    "Limite non valido",
+    "Ungültiges Limit",
+    "Некоректний ліміт",
+    "Limite non valide"
+  ],
+  "Невідомий розділ у локальній базі": [
+    "Unknown section in the local database",
+    "Sección desconocida en la base de datos local",
+    "Seção desconhecida no banco de dados local",
+    "Sezione sconosciuta nel database locale",
+    "Unbekannter Abschnitt in der lokalen Datenbank",
+    "Невідомий розділ у локальній базі",
+    "Section inconnue dans la base de données locale"
+  ],
+  "Не вдалося записати {value}": [
+    "Could not write {value}",
+    "No se pudo escribir en {value}",
+    "Não foi possível gravar em {value}",
+    "Impossibile scrivere in {value}",
+    "Schreiben fehlgeschlagen für {value}",
+    "Не вдалося записати {value}",
+    "Impossible d’écrire dans {value}"
+  ],
+  "Invalid account ID": [
+    "Invalid account ID",
+    "ID de cuenta no válido",
+    "ID de conta inválido",
+    "ID account non valido",
+    "Ungültige Konto-ID",
+    "Некоректний ID акаунта",
+    "Identifiant de compte non valide"
+  ],
+  "Invalid account email": [
+    "Invalid account email",
+    "Correo de cuenta no válido",
+    "E-mail da conta inválido",
+    "Indirizzo e-mail dell’account non valido",
+    "Ungültige E-Mail-Adresse des Kontos",
+    "Некоректна електронна адреса акаунта",
+    "Adresse e-mail du compte non valide"
+  ],
+  "Invalid native message": [
+    "Invalid native message",
+    "Mensaje no válido del módulo local",
+    "Mensagem inválida do módulo local",
+    "Messaggio non valido dal modulo locale",
+    "Ungültige Nachricht des lokalen Moduls",
+    "Некоректне повідомлення локального модуля",
+    "Message du module local non valide"
+  ],
+  "Too many usage windows": [
+    "Too many usage windows",
+    "Demasiados periodos de uso",
+    "Períodos de uso em excesso",
+    "Troppi periodi di utilizzo",
+    "Zu viele Nutzungszeiträume",
+    "Забагато періодів використання",
+    "Trop de périodes d’utilisation"
+  ],
+  "Empty browser snapshot": [
+    "Empty browser snapshot",
+    "El navegador envió datos vacíos",
+    "O navegador enviou dados vazios",
+    "Il browser ha inviato dati vuoti",
+    "Der Browser hat einen leeren Datensatz gesendet",
+    "Браузер передав порожній набір даних",
+    "Le navigateur a envoyé des données vides"
+  ],
+  "Invalid or duplicate usage window": [
+    "Invalid or duplicate usage window",
+    "Periodo de uso no válido o duplicado",
+    "Período de uso inválido ou duplicado",
+    "Periodo di utilizzo non valido o duplicato",
+    "Ungültiger oder doppelter Nutzungszeitraum",
+    "Некоректний або повторний період використання",
+    "Période d’utilisation non valide ou en double"
+  ],
+  "Invalid usage value": [
+    "Invalid usage value",
+    "Valor de uso no válido",
+    "Valor de uso inválido",
+    "Valore di utilizzo non valido",
+    "Ungültiger Nutzungswert",
+    "Некоректний показник використання",
+    "Valeur d’utilisation non valide"
+  ],
+  "Invalid reset time": [
+    "Invalid reset time",
+    "Hora de restablecimiento no válida",
+    "Horário de redefinição inválido",
+    "Orario di ripristino non valido",
+    "Ungültige Rücksetzzeit",
+    "Некоректний час скидання",
+    "Heure de réinitialisation non valide"
+  ],
+  "Invalid limit reset": [
+    "Invalid limit reset",
+    "Restablecimiento de límite no válido",
+    "Redefinição de limite inválida",
+    "Ripristino del limite non valido",
+    "Ungültige Limitrücksetzung",
+    "Некоректні дані про скидання ліміту",
+    "Réinitialisation de limite non valide"
+  ],
+  "Invalid billing detail": [
+    "Invalid billing detail",
+    "Dato de facturación no válido",
+    "Dado de cobrança inválido",
+    "Dato di fatturazione non valido",
+    "Ungültige Abrechnungsangabe",
+    "Некоректні платіжні дані",
+    "Donnée de facturation non valide"
+  ],
+  "Invalid billing summary": [
+    "Invalid billing summary",
+    "Resumen de facturación no válido",
+    "Resumo de cobrança inválido",
+    "Riepilogo di fatturazione non valido",
+    "Ungültige Abrechnungsübersicht",
+    "Некоректне зведення про оплату",
+    "Récapitulatif de facturation non valide"
+  ],
+  "Invalid native message size": [
+    "Invalid native message size",
+    "Tamaño de mensaje no válido para el módulo local",
+    "Tamanho de mensagem inválido para o módulo local",
+    "Dimensione del messaggio non valida per il modulo locale",
+    "Ungültige Nachrichtengröße für das lokale Modul",
+    "Некоректний розмір повідомлення локального модуля",
+    "Taille de message non valide pour le module local"
+  ],
+  "Native response is too large": [
+    "Native response is too large",
+    "La respuesta del módulo local es demasiado grande",
+    "A resposta do módulo local é muito grande",
+    "La risposta del modulo locale è troppo grande",
+    "Die Antwort des lokalen Moduls ist zu groß",
+    "Відповідь локального модуля завелика",
+    "La réponse du module local est trop volumineuse"
+  ],
+  "Native host executable must exist at an absolute path": [
+    "Native host executable must exist at an absolute path",
+    "El ejecutable del módulo local debe existir en una ruta absoluta",
+    "O executável do módulo local deve existir em um caminho absoluto",
+    "Il percorso assoluto deve indicare un eseguibile del modulo locale esistente",
+    "Der absolute Pfad muss auf eine vorhandene Programmdatei des lokalen Moduls verweisen",
+    "Абсолютний шлях має вказувати на наявний виконуваний файл локального модуля",
+    "Le chemin absolu doit désigner un exécutable existant du module local"
+  ],
+  "A Unicode installation path is required": [
+    "A Unicode installation path is required",
+    "Se necesita una ruta de instalación en Unicode",
+    "É necessário um caminho de instalação em Unicode",
+    "È richiesto un percorso di installazione in Unicode",
+    "Der Installationspfad muss Unicode unterstützen",
+    "Потрібен шлях встановлення у форматі Unicode",
+    "Le chemin d’installation doit être en Unicode"
+  ],
+  "Cusage local usage monitor": [
+    "Cusage local usage monitor",
+    "Monitor local de uso de Cusage",
+    "Monitor de uso local do Cusage",
+    "Monitor di utilizzo locale di Cusage",
+    "Lokale Nutzungsanzeige von Cusage",
+    "Локальний монітор використання Cusage",
+    "Suivi local de l’utilisation par Cusage"
+  ],
+  "Create native host directory {value}": [
+    "Create native host directory {value}",
+    "Crear la carpeta del módulo local {value}",
+    "Criar a pasta do módulo local {value}",
+    "Creazione della cartella del modulo locale {value}",
+    "Ordner für das lokale Modul anlegen: {value}",
+    "Створення теки локального модуля {value}",
+    "Création du dossier du module local {value}"
+  ],
+  "Write native host manifest {value}": [
+    "Write native host manifest {value}",
+    "Escribir el manifiesto del módulo local en {value}",
+    "Gravar o manifesto do módulo local em {value}",
+    "Scrittura del manifesto del modulo locale in {value}",
+    "Manifest des lokalen Moduls schreiben: {value}",
+    "Запис маніфесту локального модуля {value}",
+    "Écriture du manifeste du module local dans {value}"
+  ],
+  "HOME is unavailable": [
+    "HOME is unavailable",
+    "La variable HOME no está disponible",
+    "A variável HOME não está disponível",
+    "La variabile HOME non è disponibile",
+    "Die Variable HOME ist nicht verfügbar",
+    "Змінна HOME недоступна",
+    "La variable HOME est indisponible"
+  ],
+  "LOCALAPPDATA is unavailable": [
+    "LOCALAPPDATA is unavailable",
+    "La variable LOCALAPPDATA no está disponible",
+    "A variável LOCALAPPDATA não está disponível",
+    "La variabile LOCALAPPDATA non è disponibile",
+    "Die Variable LOCALAPPDATA ist nicht verfügbar",
+    "Змінна LOCALAPPDATA недоступна",
+    "La variable LOCALAPPDATA est indisponible"
+  ],
+  "Run the Windows registry editor": [
+    "Run the Windows registry editor",
+    "Ejecutar el editor del Registro de Windows",
+    "Executar o Editor do Registro do Windows",
+    "Avvio dell’editor del Registro di Windows",
+    "Windows-Registrierungseditor starten",
+    "Запуск редактора реєстру Windows",
+    "Lancement de l’éditeur du registre Windows"
+  ],
+  "Could not register native host at {value}": [
+    "Could not register native host at {value}",
+    "No se pudo registrar el módulo local en {value}",
+    "Não foi possível registrar o módulo local em {value}",
+    "Impossibile registrare il modulo locale in {value}",
+    "Das lokale Modul konnte unter folgendem Pfad nicht registriert werden: {value}",
+    "Не вдалося зареєструвати локальний модуль у {value}",
+    "Impossible d’enregistrer le module local dans {value}"
+  ],
+  "Unsupported browser host platform": [
+    "Unsupported browser host platform",
+    "Esta plataforma no admite el módulo local del navegador",
+    "Esta plataforma não oferece suporte ao módulo local do navegador",
+    "Piattaforma non supportata dal modulo locale del browser",
+    "Das lokale Browsermodul unterstützt diese Plattform nicht",
+    "Локальний модуль браузера не підтримує цю платформу",
+    "Cette plateforme n’est pas prise en charge par le module local du navigateur"
+  ],
+  "Missing profile directory": [
+    "Missing profile directory",
+    "Falta la carpeta del perfil",
+    "Pasta do perfil ausente",
+    "Cartella del profilo mancante",
+    "Profilordner fehlt",
+    "Бракує теки профілю",
+    "Dossier du profil manquant"
+  ],
+  "Invalid JSON in {value}": [
+    "Invalid JSON in {value}",
+    "JSON no válido en {value}",
+    "JSON inválido em {value}",
+    "JSON non valido in {value}",
+    "Ungültiges JSON in {value}",
+    "Некоректний JSON у {value}",
+    "JSON non valide dans {value}"
+  ],
+  "Claude Code needs a Unicode CLI path": [
+    "Claude Code needs a Unicode CLI path",
+    "Claude Code necesita una ruta de la CLI en Unicode",
+    "O Claude Code exige um caminho da CLI em Unicode",
+    "Claude Code richiede un percorso della CLI in Unicode",
+    "Claude Code benötigt einen Unicode-Pfad zur CLI",
+    "Для Claude Code потрібен шлях до CLI у форматі Unicode",
+    "Claude Code exige un chemin en Unicode vers la CLI"
+  ],
+  "Expected the absolute path of the installed cusage CLI": [
+    "Expected the absolute path of the installed cusage CLI",
+    "Se esperaba la ruta absoluta de la CLI cusage instalada",
+    "Era esperado o caminho absoluto da CLI cusage instalada",
+    "È richiesto il percorso assoluto della CLI cusage installata",
+    "Der absolute Pfad zur installierten cusage-CLI wird benötigt",
+    "Потрібен абсолютний шлях до встановленої CLI cusage",
+    "Le chemin absolu de la CLI cusage installée est requis"
+  ],
+  "Claude settings.json must be an object": [
+    "Claude settings.json must be an object",
+    "El archivo settings.json de Claude debe contener un objeto JSON",
+    "O arquivo settings.json do Claude deve conter um objeto JSON",
+    "Il file settings.json di Claude deve contenere un oggetto JSON",
+    "Die Datei settings.json von Claude muss ein JSON-Objekt enthalten",
+    "Файл settings.json для Claude має містити об’єкт JSON",
+    "Le fichier settings.json de Claude doit contenir un objet JSON"
+  ],
+  "Cannot merge this Claude statusLine configuration": [
+    "Cannot merge this Claude statusLine configuration",
+    "No se puede combinar esta configuración statusLine de Claude",
+    "Não é possível mesclar esta configuração statusLine do Claude",
+    "Impossibile unire questa configurazione statusLine di Claude",
+    "Diese statusLine-Konfiguration von Claude lässt sich nicht zusammenführen",
+    "Не вдалося об’єднати налаштування statusLine для Claude",
+    "Impossible de fusionner cette configuration statusLine de Claude"
+  ],
+  "Unsupported statusLine type": [
+    "Unsupported statusLine type",
+    "Tipo de statusLine no compatible",
+    "Tipo de statusLine não compatível",
+    "Tipo di statusLine non supportato",
+    "Nicht unterstützter statusLine-Typ",
+    "Тип statusLine не підтримується",
+    "Type de statusLine non pris en charge"
+  ],
+  "Invalid statusLine command": [
+    "Invalid statusLine command",
+    "Comando statusLine no válido",
+    "Comando statusLine inválido",
+    "Comando statusLine non valido",
+    "Ungültiger statusLine-Befehl",
+    "Некоректна команда statusLine",
+    "Commande statusLine non valide"
+  ],
+  "Run cusage code setup {value} first": [
+    "Run cusage code setup {value} first",
+    "Ejecuta primero cusage code setup {value}",
+    "Primeiro execute cusage code setup {value}",
+    "Esegui prima cusage code setup {value}",
+    "Führe zuerst cusage code setup {value} aus",
+    "Спочатку виконайте cusage code setup {value}",
+    "Exécutez d’abord cusage code setup {value}"
+  ],
+  "This profile must be signed in through Claude with subscription billing. Check claude auth status and any API or cloud-provider environment overrides": [
+    "This profile must be signed in through Claude with subscription billing. Check claude auth status and any API or cloud-provider environment overrides",
+    "Inicia sesión en Claude con una suscripción para este perfil. Comprueba claude auth status y las variables de entorno de la API o del proveedor de nube.",
+    "Para este perfil, entre no Claude com uma assinatura. Verifique claude auth status e as variáveis de ambiente da API ou do provedor de nuvem.",
+    "Per questo profilo accedi a Claude con un abbonamento. Controlla claude auth status e le variabili d’ambiente dell’API o del provider cloud.",
+    "Melde dich für dieses Profil mit einem Claude-Abo an. Prüfe claude auth status und die Umgebungsvariablen für die API oder den Cloud-Anbieter.",
+    "Увійдіть у Claude з підпискою для цього профілю. Перевірте claude auth status і змінні середовища для API чи хмарного провайдера.",
+    "Pour ce profil, connectez-vous à Claude avec un abonnement. Vérifiez claude auth status et les variables d’environnement de l’API ou du fournisseur cloud."
+  ],
+  "Claude did not report an account identifier or email": [
+    "Claude did not report an account identifier or email",
+    "Claude no devolvió el ID ni el correo de la cuenta",
+    "O Claude não informou o ID nem o e-mail da conta",
+    "Claude non ha restituito né l’ID né l’e-mail dell’account",
+    "Claude hat weder eine Konto-ID noch eine E-Mail-Adresse gemeldet",
+    "Claude не повернув ID або електронну адресу акаунта",
+    "Claude n’a fourni ni identifiant ni adresse e-mail pour le compte"
+  ],
+  "Cannot start Claude Code; install the official claude CLI and add it to PATH": [
+    "Could not start Claude Code. Install the official claude CLI and add it to PATH.",
+    "No se pudo iniciar Claude Code. Instala la CLI oficial claude y añádela a PATH.",
+    "Não foi possível iniciar o Claude Code. Instale a CLI oficial claude e adicione-a ao PATH.",
+    "Impossibile avviare Claude Code. Installa la CLI ufficiale claude e aggiungila al PATH.",
+    "Claude Code konnte nicht gestartet werden. Installiere die offizielle claude-CLI und füge sie zu PATH hinzu.",
+    "Не вдалося запустити Claude Code. Встановіть офіційну CLI claude та додайте її до PATH.",
+    "Impossible de lancer Claude Code. Installez la CLI officielle claude et ajoutez-la au PATH."
+  ],
+  "This Claude Code profile needs to sign in again": [
+    "This Claude Code profile needs to sign in again",
+    "Debes volver a iniciar sesión en este perfil de Claude Code",
+    "Entre novamente neste perfil do Claude Code",
+    "Accedi di nuovo a questo profilo Claude Code",
+    "Melde dich für dieses Claude-Code-Profil erneut an",
+    "Увійдіть до цього профілю Claude Code ще раз",
+    "Reconnectez-vous à ce profil Claude Code"
+  ],
+  "Invalid Claude auth status": [
+    "Invalid Claude auth status",
+    "Estado de autenticación de Claude no válido",
+    "Estado de autenticação do Claude inválido",
+    "Stato di autenticazione Claude non valido",
+    "Ungültiger Anmeldestatus von Claude",
+    "Некоректний стан автентифікації Claude",
+    "État d’authentification Claude non valide"
+  ],
+  "Claude did not report an email, so its usage cannot be attributed to this account": [
+    "Claude did not report an email, so its usage cannot be attributed to this account",
+    "Claude no devolvió un correo que permita asociar el uso a esta cuenta",
+    "O Claude não informou um e-mail para associar o uso a esta conta",
+    "Claude non ha fornito un indirizzo e-mail per associare l’utilizzo a questo account",
+    "Claude hat keine E-Mail-Adresse gemeldet, über die sich die Nutzung diesem Konto zuordnen lässt",
+    "Claude не повернув електронної адреси, за якою можна прив’язати показники до цього акаунта",
+    "Claude n’a fourni aucune adresse e-mail permettant d’attribuer l’utilisation à ce compte"
+  ],
+  "A different Claude account or organization is signed in. Reconnect the original account or add a separate dashboard account": [
+    "A different Claude account or organization is signed in. Reconnect the original account or add a separate dashboard account",
+    "Hay otra cuenta u organización de Claude conectada. Vuelve a conectar la cuenta original o añade otra cuenta al panel.",
+    "Outra conta ou organização do Claude está conectada. Reconecte a conta original ou adicione outra conta ao painel.",
+    "È attivo un altro account o un’altra organizzazione Claude. Ricollega l’account originale o aggiungine uno separato al pannello.",
+    "Ein anderes Claude-Konto oder eine andere Organisation ist angemeldet. Verbinde das ursprüngliche Konto erneut oder füge ein separates Konto zur Übersicht hinzu.",
+    "Виконано вхід в інший акаунт або організацію Claude. Підключіть початковий акаунт або додайте окремий запис на панелі.",
+    "Un autre compte ou une autre organisation Claude est connecté. Reconnectez le compte d’origine ou ajoutez un compte distinct au tableau de bord."
+  ],
+  "Sign in to this Claude Code account with cusage code login first": [
+    "Sign in to this Claude Code account with cusage code login first",
+    "Inicia sesión primero en esta cuenta de Claude Code con cusage code login",
+    "Primeiro entre nesta conta do Claude Code com cusage code login",
+    "Accedi prima a questo account Claude Code con cusage code login",
+    "Melde dich zuerst mit cusage code login bei diesem Claude-Code-Konto an",
+    "Спочатку увійдіть до цього акаунта Claude Code через cusage code login",
+    "Connectez-vous d’abord à ce compte Claude Code avec cusage code login"
+  ],
+  "Claude Code sign-in did not complete": [
+    "Claude Code sign-in did not complete",
+    "No se completó el inicio de sesión en Claude Code",
+    "O login no Claude Code não foi concluído",
+    "Accesso a Claude Code non completato",
+    "Die Anmeldung bei Claude Code wurde nicht abgeschlossen",
+    "Вхід до Claude Code не завершено",
+    "La connexion à Claude Code n’a pas abouti"
+  ],
+  "Cannot start Claude Code": [
+    "Cannot start Claude Code",
+    "No se pudo iniciar Claude Code",
+    "Não foi possível iniciar o Claude Code",
+    "Impossibile avviare Claude Code",
+    "Claude Code konnte nicht gestartet werden",
+    "Не вдалося запустити Claude Code",
+    "Impossible de lancer Claude Code"
+  ],
+  "Claude Code exited with {value}": [
+    "Claude Code exited with {value}",
+    "Claude Code terminó con {value}",
+    "O Claude Code terminou com {value}",
+    "Claude Code si è chiuso con {value}",
+    "Claude Code wurde mit {value} beendet",
+    "Claude Code завершив роботу зі статусом {value}",
+    "Claude Code s’est terminé avec {value}"
+  ],
+  "Could not run the previous Claude status line": [
+    "Could not run the previous Claude status line",
+    "No se pudo ejecutar la línea de estado anterior de Claude",
+    "Não foi possível executar a linha de status anterior do Claude",
+    "Impossibile eseguire la precedente riga di stato di Claude",
+    "Die vorherige Claude-Statuszeile konnte nicht ausgeführt werden",
+    "Не вдалося запустити попередній рядок стану Claude",
+    "Impossible d’exécuter la précédente ligne d’état de Claude"
+  ],
+  "Status line has no stdin": [
+    "Status line has no stdin",
+    "La línea de estado no tiene entrada estándar",
+    "A linha de status não tem entrada padrão",
+    "La riga di stato non dispone di un input standard",
+    "Die Statuszeile hat keine Standardeingabe",
+    "У рядка стану відсутній стандартний ввід",
+    "La ligne d’état n’a pas d’entrée standard"
+  ],
+  "Previous Claude status line exited with {value}": [
+    "Previous Claude status line exited with {value}",
+    "La línea de estado anterior de Claude terminó con {value}",
+    "A linha de status anterior do Claude terminou com {value}",
+    "La precedente riga di stato di Claude si è chiusa con {value}",
+    "Die vorherige Claude-Statuszeile wurde mit {value} beendet",
+    "Попередній рядок стану Claude завершив роботу зі статусом {value}",
+    "La précédente ligne d’état de Claude s’est terminée avec {value}"
+  ],
+  "Missing status line settings": [
+    "Missing status line settings",
+    "Falta la configuración de la línea de estado",
+    "Configuração da linha de status ausente",
+    "Configurazione della riga di stato mancante",
+    "Einstellungen für die Statuszeile fehlen",
+    "Бракує налаштувань рядка стану",
+    "Paramètres de la ligne d’état manquants"
+  ],
+  "Status line input is too large": [
+    "Status line input is too large",
+    "La entrada de la línea de estado es demasiado grande",
+    "A entrada da linha de status é muito grande",
+    "L’input della riga di stato è troppo grande",
+    "Die Eingabedaten der Statuszeile sind zu groß",
+    "Вхідні дані рядка стану завеликі",
+    "L’entrée de la ligne d’état est trop volumineuse"
+  ],
+  "Invalid Claude Code status line input": [
+    "Invalid Claude Code status line input",
+    "Entrada no válida para la línea de estado de Claude Code",
+    "Entrada inválida para a linha de status do Claude Code",
+    "Input non valido per la riga di stato di Claude Code",
+    "Ungültige Eingabedaten für die Claude-Code-Statuszeile",
+    "Некоректні вхідні дані рядка стану Claude Code",
+    "Entrée non valide pour la ligne d’état de Claude Code"
+  ],
+  "Missing shell profile directory": [
+    "Missing shell profile directory",
+    "Falta la carpeta del perfil del intérprete de comandos",
+    "Pasta do perfil do shell ausente",
+    "Cartella del profilo della shell mancante",
+    "Ordner für das Shell-Profil fehlt",
+    "Бракує теки профілю оболонки",
+    "Dossier du profil du shell manquant"
+  ],
+  "HOME must be an absolute path": [
+    "HOME must be an absolute path",
+    "HOME debe ser una ruta absoluta",
+    "HOME deve ser um caminho absoluto",
+    "HOME deve essere un percorso assoluto",
+    "HOME muss ein absoluter Pfad sein",
+    "HOME має бути абсолютним шляхом",
+    "HOME doit être un chemin absolu"
+  ],
+  "Missing CLI directory": [
+    "Missing CLI directory",
+    "Falta la carpeta de la CLI",
+    "Pasta da CLI ausente",
+    "Cartella della CLI mancante",
+    "CLI-Ordner fehlt",
+    "Бракує теки CLI",
+    "Dossier de la CLI manquant"
+  ],
+  "Cannot enable the short command for this shell or PATH": [
+    "Cannot enable the short command for this shell or PATH",
+    "No se puede habilitar el comando corto con este intérprete o PATH",
+    "Não é possível ativar o comando curto com este shell ou PATH",
+    "Impossibile abilitare il comando breve con questa shell o questo PATH",
+    "Die Kurzform lässt sich für diese Shell oder diesen PATH nicht aktivieren",
+    "Не вдалося ввімкнути коротку команду для цієї оболонки або PATH",
+    "Impossible d’activer la commande courte avec ce shell ou ce PATH"
+  ],
+  "Unsupported PATH registry value": [
+    "Unsupported PATH registry value",
+    "Valor no compatible para PATH en el Registro",
+    "Valor de PATH não compatível no Registro",
+    "Valore del Registro non supportato per PATH",
+    "Nicht unterstützter Registrierungswert für PATH",
+    "Значення PATH у реєстрі не підтримується",
+    "Valeur de registre PATH non prise en charge"
+  ],
+  "Missing user environment": [
+    "Missing user environment",
+    "Falta la configuración de entorno del usuario",
+    "Configuração do ambiente do usuário ausente",
+    "Configurazione dell’ambiente utente mancante",
+    "Benutzerumgebung fehlt",
+    "Бракує налаштувань середовища користувача",
+    "Configuration de l’environnement utilisateur manquante"
+  ],
+  "Поруч із застосунком бракує cusage. Розпакуйте весь архів або виконайте cargo build --release --workspace": [
+    "The cusage executable is missing beside the app. Extract the whole archive or run cargo build --release --workspace.",
+    "Falta el ejecutable cusage junto a la aplicación. Extrae todo el archivo o ejecuta cargo build --release --workspace.",
+    "O executável cusage não está ao lado do aplicativo. Extraia todo o arquivo ou execute cargo build --release --workspace.",
+    "L’eseguibile cusage manca accanto all’app. Estrai tutto l’archivio o esegui cargo build --release --workspace.",
+    "Die Programmdatei cusage fehlt neben der App. Entpacke das ganze Archiv oder führe cargo build --release --workspace aus.",
+    "Поруч із застосунком бракує cusage. Розпакуйте весь архів або виконайте cargo build --release --workspace",
+    "L’exécutable cusage manque dans le dossier de l’application. Extrayez toute l’archive ou exécutez cargo build --release --workspace."
+  ],
+  "Бракує параметра {value}": [
+    "Missing parameter {value}",
+    "Falta el parámetro {value}",
+    "Parâmetro ausente: {value}",
+    "Parametro mancante: {value}",
+    "Fehlender Parameter: {value}",
+    "Бракує параметра {value}",
+    "Paramètre manquant : {value}"
+  ],
+  "Невідома команда": [
+    "Unknown command",
+    "Comando desconocido",
+    "Comando desconhecido",
+    "Comando sconosciuto",
+    "Unbekannter Befehl",
+    "Невідома команда",
+    "Commande inconnue"
+  ],
+  "Невідома тема": [
+    "Unknown theme",
+    "Tema desconocido",
+    "Tema desconhecido",
+    "Tema sconosciuto",
+    "Unbekanntes Erscheinungsbild",
+    "Невідома тема",
+    "Thème inconnu"
+  ],
+  "Cusage window could not start": [
+    "Cusage window could not start",
+    "No se pudo abrir la ventana de Cusage",
+    "Não foi possível abrir a janela do Cusage",
+    "Impossibile aprire la finestra di Cusage",
+    "Das Cusage-Fenster konnte nicht geöffnet werden",
+    "Не вдалося відкрити вікно Cusage",
+    "Impossible d’ouvrir la fenêtre de Cusage"
+  ],
+  "Missing extension directory": [
+    "Missing extension directory",
+    "Falta la carpeta de la extensión",
+    "Pasta da extensão ausente",
+    "Cartella dell’estensione mancante",
+    "Ordner der Erweiterung fehlt",
+    "Бракує теки розширення",
+    "Dossier de l’extension manquant"
+  ],
+  "Enter an absolute project folder path": [
+    "Enter an absolute project folder path",
+    "Introduce la ruta absoluta de la carpeta del proyecto",
+    "Introduza o caminho absoluto da pasta do projeto",
+    "Inserisci il percorso assoluto della cartella del progetto",
+    "Gib einen absoluten Pfad zum Projektordner ein",
+    "Введіть абсолютний шлях до папки проєкту",
+    "Saisissez le chemin absolu du dossier du projet"
+  ],
+  "The project folder does not exist or cannot be opened": [
+    "The project folder does not exist or cannot be opened",
+    "La carpeta del proyecto no existe o no se puede abrir",
+    "A pasta do projeto não existe ou não pode ser aberta",
+    "La cartella del progetto non esiste o non può essere aperta",
+    "Der Projektordner existiert nicht oder lässt sich nicht öffnen",
+    "Папка проєкту не існує або її не вдалося відкрити",
+    "Le dossier du projet est introuvable ou inaccessible"
+  ],
+  "Choose a project folder with a Unicode path": [
+    "Choose a project folder with a Unicode path",
+    "Elige una carpeta del proyecto con una ruta Unicode",
+    "Escolha uma pasta de projeto com um caminho Unicode",
+    "Scegli una cartella di progetto con un percorso Unicode",
+    "Wähle einen Projektordner mit einem Unicode-Pfad",
+    "Виберіть папку проєкту зі шляхом у кодуванні Unicode",
+    "Choisissez un dossier de projet dont le chemin est en Unicode"
+  ],
+  "Missing account ID": [
+    "Missing account ID",
+    "Falta el identificador de la cuenta",
+    "Falta o identificador da conta",
+    "Identificativo account mancante",
+    "Konto-ID fehlt",
+    "Бракує ідентифікатора акаунта",
+    "Identifiant de compte manquant"
+  ],
+  "Could not open Claude in the default browser": [
+    "Could not open Claude in the default browser",
+    "No se pudo abrir Claude en el navegador predeterminado",
+    "Não foi possível abrir o Claude no navegador predefinido",
+    "Impossibile aprire Claude nel browser predefinito",
+    "Claude konnte im Standardbrowser nicht geöffnet werden",
+    "Не вдалося відкрити Claude у стандартному браузері",
+    "Impossible d’ouvrir Claude dans le navigateur par défaut"
+  ],
+  "Choose a project folder first": [
+    "Choose a project folder first",
+    "Elige primero una carpeta del proyecto",
+    "Escolha primeiro uma pasta de projeto",
+    "Scegli prima una cartella di progetto",
+    "Wähle zuerst einen Projektordner",
+    "Спочатку виберіть папку проєкту",
+    "Choisissez d’abord un dossier de projet"
+  ],
+  "Unknown workspace action": [
+    "Unknown workspace action",
+    "Acción de espacio de trabajo desconocida",
+    "Ação do espaço de trabalho desconhecida",
+    "Azione dell’area di lavoro sconosciuta",
+    "Unbekannte Aktion im Arbeitsbereich",
+    "Невідома дія для робочого простору",
+    "Action inconnue dans l’espace de travail"
+  ],
+  "Could not open a terminal": [
+    "Could not open a terminal",
+    "No se pudo abrir una terminal",
+    "Não foi possível abrir um terminal",
+    "Impossibile aprire un terminale",
+    "Das Terminal konnte nicht geöffnet werden",
+    "Не вдалося відкрити термінал",
+    "Impossible d’ouvrir un terminal"
+  ],
+  "No supported terminal was found. Use cusage code run in your terminal": [
+    "No supported terminal was found. Use cusage code run in your terminal",
+    "No se ha encontrado una terminal compatible. Usa cusage code run en tu terminal",
+    "Nenhum terminal compatível foi encontrado. Use cusage code run no seu terminal",
+    "Nessun terminale compatibile trovato. Esegui cusage code run nel tuo terminale",
+    "Kein unterstütztes Terminal gefunden. Führe cusage code run in deinem Terminal aus",
+    "Не знайдено підтримуваного термінала. Виконайте cusage code run у своєму терміналі",
+    "Aucun terminal compatible trouvé. Exécutez cusage code run dans votre terminal"
+  ],
+  "Press Enter to close": [
+    "Press Enter to close",
+    "Pulsa Intro para cerrar",
+    "Prima Enter para fechar",
+    "Premi Invio per chiudere",
+    "Zum Schließen die Eingabetaste drücken",
+    "Натисніть Enter, щоб закрити",
+    "Appuyez sur Entrée pour fermer"
+  ]
+}

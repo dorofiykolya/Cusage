@@ -1,0 +1,125 @@
+{
+  "description": {
+    "message": "Synchronisez les quotas et les renouvellements de Claude avec Cusage sur cet ordinateur."
+  },
+  "intro": {
+    "message": "Associez ce profil de navigateur à un compte local."
+  },
+  "account": {
+    "message": "Compte Cusage"
+  },
+  "open_usage": {
+    "message": "Ouvrir Usage"
+  },
+  "open_billing": {
+    "message": "Ouvrir Billing"
+  },
+  "verify_email": {
+    "message": "Vérifier l’adresse e-mail"
+  },
+  "include_billing": {
+    "message": "Lire aussi Settings → Billing"
+  },
+  "interval": {
+    "message": "Les onglets des paramètres sont actualisés toutes les 5 minutes lorsque le navigateur est ouvert."
+  },
+  "connect": {
+    "message": "Associer le profil"
+  },
+  "refresh": {
+    "message": "Actualiser maintenant"
+  },
+  "pause": {
+    "message": "Suspendre"
+  },
+  "resume": {
+    "message": "Reprendre"
+  },
+  "disconnect": {
+    "message": "Dissocier le profil"
+  },
+  "connecting": {
+    "message": "Connexion…"
+  },
+  "wait": {
+    "message": "Veuillez patienter…"
+  },
+  "unavailable": {
+    "message": "L’extension est temporairement indisponible."
+  },
+  "add_first": {
+    "message": "Ajoutez d’abord un compte dans Cusage ou avec la CLI."
+  },
+  "confirm_email": {
+    "message": "Vérifiez que cette adresse e-mail correspond au compte local sélectionné."
+  },
+  "native_offline": {
+    "message": "Impossible de joindre la CLI locale. Activez la connexion au navigateur dans Cusage et vérifiez le chemin de la CLI."
+  },
+  "storage_failed": {
+    "message": "Impossible de mettre à jour la base de données locale."
+  },
+  "missing": {
+    "message": "L’onglet des paramètres est fermé. Ouvrez-le depuis Cusage."
+  },
+  "wrong_page": {
+    "message": "Connectez-vous sur claude.ai et rouvrez l’onglet des paramètres depuis Cusage."
+  },
+  "workspace": {
+    "message": "Plusieurs espaces de travail utilisent cette adresse e-mail. Sélectionnez votre espace personnel et vérifiez qu’il est indiqué comme actif, ou utilisez une autre adresse."
+  },
+  "identity": {
+    "message": "Impossible de vérifier l’adresse e-mail dans le menu du compte Claude. Vérifiez votre connexion et ouvrez le menu du profil."
+  },
+  "layout": {
+    "message": "Impossible de lire ces champs. Choisissez l’anglais dans Claude et vérifiez que votre abonnement inclut cette rubrique."
+  },
+  "loading": {
+    "message": "La page est en cours de chargement. Vérifiez l’onglet des paramètres et réessayez."
+  },
+  "switched": {
+    "message": "L’adresse e-mail de la session a changé. La synchronisation est suspendue. Revenez au compte d’origine ou dissociez le profil."
+  },
+  "updated": {
+    "message": "Mis à jour"
+  },
+  "unknown_page": {
+    "message": "Page de paramètres inconnue."
+  },
+  "disconnect_first": {
+    "message": "Dissociez d’abord le profil actuel."
+  },
+  "choose_account": {
+    "message": "Sélectionnez un compte local existant."
+  },
+  "changed": {
+    "message": "L’adresse e-mail a changé ou est indisponible. Vérifiez-la à nouveau."
+  },
+  "connected": {
+    "message": "Profil associé. En attente des données d’utilisation de Claude."
+  },
+  "connect_first": {
+    "message": "Associez d’abord le profil."
+  },
+  "resume_first": {
+    "message": "Reprenez d’abord la synchronisation."
+  },
+  "paused": {
+    "message": "Synchronisation suspendue."
+  },
+  "resumed": {
+    "message": "Synchronisation reprise."
+  },
+  "unknown_action": {
+    "message": "Action inconnue."
+  },
+  "tab_error": {
+    "message": "Impossible de lire l’onglet des paramètres."
+  },
+  "usage_label": {
+    "message": "Utilisation"
+  },
+  "billing_label": {
+    "message": "Facturation"
+  }
+}

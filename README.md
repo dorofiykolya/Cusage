@@ -1,0 +1,82 @@
+# Cusage
+
+A local dashboard and CLI for people who use several Claude subscriptions. See which account has room for another session, when its limits reset, and what Claude shows about its next payment. Open a project in Claude Code under the account you choose.
+
+**[Download Cusage](https://github.com/dorofiykolya/Cusage/releases/latest)** · [Український посібник](docs/uk.md) · [Report an issue](https://github.com/dorofiykolya/Cusage/issues/new/choose) · [Contribute](CONTRIBUTING.md)
+
+## Install
+
+| Platform | Download from the release | Getting started |
+| --- | --- | --- |
+| macOS on Apple Silicon or Intel | `.dmg` for `arm64` or `x86_64` | Drag **Cusage** to Applications and open it. |
+| Windows x64 | `.msi` | Run the installer, then open **Cusage**. The desktop interface uses Microsoft Edge WebView2. |
+| Linux x86_64 or arm64 | `.AppImage` or `.deb` | Make the AppImage executable and launch it, or install the matching Debian package with `sudo apt install ./filename.deb` using the actual filename. |
+
+The GUI and CLI come together. In **CLI guide** you can copy commands that work from any directory. **Enable cusage command** makes the short name available in a new terminal. The guide previews the user-level PATH or shell configuration change.
+
+**Homebrew on macOS**
+
+```sh
+brew tap dorofiykolya/cusage https://github.com/dorofiykolya/Cusage.git
+brew install --cask dorofiykolya/cusage/cusage
+```
+
+**Chocolatey on Windows** — download the `.nupkg` from the release into an empty folder. From PowerShell in that folder run:
+
+```powershell
+choco install cusage --source="$PWD" --yes
+```
+
+The release also includes portable archives and a `SHA256SUMS` file. On Linux, the portable binaries and Debian package require GTK 3 and WebKitGTK 4.1. On distributions with restricted FUSE support, use the Debian package where available. Builds currently ship without Apple notarization or a Windows publisher certificate. The operating system may ask you to review the download before opening it.
+
+## Connect your accounts
+
+1. Open Cusage, click **+** and give the account a name. Under that account’s settings, enable the browser connection and copy the extension directory shown there.
+2. Use a separate Chrome, Chromium or Edge browser profile for each Claude login. Open `chrome://extensions` or `edge://extensions`, turn on developer mode and choose **Load unpacked**. Select the directory from Cusage.
+3. In the Cusage extension, open **Usage**. Sign in on Claude’s own page with the account you use in Claude Desktop, VS Code or the browser. If sign-in opens a chat, open **Usage** again from the extension. Set Claude’s website language to English for the collector.
+4. In the extension select the matching local account, verify the displayed email, then connect the profile. Enable Billing if you also want to collect plan information. Repeat for each account.
+
+While that browser profile is running, the extension refreshes its Usage tab and optional Billing tab about every five minutes. Cusage can be closed. Reopen it or run `cusage list` to see the latest observations. The extension menu offers refresh, pause and disconnect. A changed identity pauses collection. The dashboard shows when each reading was taken.
+
+## What the numbers mean
+
+| Reading | What Cusage shows |
+| --- | --- |
+| Limits | The percentage remaining in each reported window, including five-hour, weekly and recognized model-specific limits. Personal subscriptions publish quota percentages. Exact remaining token counts are unavailable. |
+| Scheduled resets | A countdown when Claude’s displayed time can be resolved. Ambiguous text is preserved. When a window expires, Cusage waits for fresh data. |
+| One-time reset | Available, unavailable or unknown, according to what the Usage page explicitly offers. Redeem it in Claude. |
+| Billing | The plan, displayed price and billing period, and next renewal if present. Mobile stores may manage the actual charge. |
+
+The collector recognizes English labels on personal subscription pages. Workspace names, account identifiers and amounts shown by Claude keep their original spelling. The app supports English, Spanish, Portuguese, Italian, German, Ukrainian and French, with system, light and dark themes. [Claude usage limits](https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work) · [Subscription invoices](https://support.claude.com/en/articles/16607638-understanding-your-pro-max-or-ultra-plan-invoices)
+
+## Work on the same project with different accounts
+
+Create two Cusage accounts and choose the same project folder in each account’s settings. Sign in to Claude Code once for each profile. Use the account’s Claude Code launch action to open the configured project. Each launch sets a separate `CLAUDE_CONFIG_DIR`. The project files and Git working tree are shared, so the next account sees the edits left on disk. The ordinary **Open Claude** action opens Claude Desktop with its current session, or Claude in your default browser if the desktop app is unavailable.
+
+The same workflow is available from a terminal, including the VS Code integrated terminal. Install the official `claude` command for this integration. `code login` opens Claude’s authentication flow. `code run` verifies the account before launching, uses the configured folder if present and otherwise uses your terminal’s current directory. Claude Code can supply usage windows through its status line after a model response. [Claude Code settings](https://code.claude.com/docs/en/settings) · [Status line fields](https://code.claude.com/docs/en/statusline#rate-limit-usage)
+
+```sh
+cusage add Work
+cusage list
+cusage code login work
+cusage code run work
+cusage show work --json
+cusage watch work --interval 5
+```
+
+Use the ID printed by `add`. Display names can change. `cusage --help` lists commands and `cusage --lang fr list` overrides the saved language for one command. JSON field names stay the same in every language. **CLI guide** in the GUI fills in the selected account ID and quotes the path for your shell.
+
+## Updates and local data
+
+The desktop app checks GitHub Releases for newer versions. Supported installations download signed updates and offer to apply them. See **Updates** in the GUI for the controls available to your installation. A release upgrades the GUI and its bundled CLI together. For a Debian package, download the new `.deb` and run `sudo apt install ./filename.deb`. For a local Chocolatey installation, download the new `.nupkg` and run `choco upgrade cusage --source="$PWD"`. The Homebrew tap tracks the latest stable release.
+
+Cusage stores observations, account links and preferences in the operating system’s per-user data directory. The GUI and CLI read the same SQLite database. The extension sends recognized usage and billing fields to the local CLI via browser native messaging. Claude handles authentication in its own clients. The dashboard needs no Cusage account or hosted database. `CUSAGE_DATA_DIR` selects a different absolute data directory for development. The browser’s native host, GUI and CLI need the same setting.
+
+## Troubleshooting and development
+
+- **No data yet** — open the extension menu in the bound browser profile, check the email, and refresh. Make sure Claude’s English Usage page opens when signed in. For isolated Claude Code, send a request first and check whether that subscription supplies rate-limit data.
+- **Browser cannot reach Cusage** — open the app and rerun browser setup, especially after moving a portable install. Reload the unpacked extension on the browser’s extensions page after an upgrade. Sandboxed Linux browsers may require native messaging support from their distributor.
+- **Billing or resets are unknown** — check what the signed-in Usage and Billing pages actually display. Include a redacted description of the labels if Cusage misses a field. A screenshot with synthetic data is ideal.
+- **Contribute or report a problem** — use the [issue forms](https://github.com/dorofiykolya/Cusage/issues/new/choose), [development guide](CONTRIBUTING.md), [release guide](docs/releases.md) or [private security reporting](SECURITY.md).
+
+Cusage is an independent community project distributed under the [MIT license](LICENSE). Claude is a product of Anthropic.

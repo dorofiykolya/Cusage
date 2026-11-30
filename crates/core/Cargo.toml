@@ -1,0 +1,17 @@
+[package]
+name = "cusage-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+directories = "6"
+sys-locale = "0.3"
+rusqlite = { version = "0.38", features = ["bundled"] }
+
+[target.'cfg(windows)'.dependencies]
+base64 = "0.22"

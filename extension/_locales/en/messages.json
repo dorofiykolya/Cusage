@@ -1,0 +1,125 @@
+{
+  "description": {
+    "message": "Sync your Claude quota and renewal information to Cusage on this computer."
+  },
+  "intro": {
+    "message": "Connect this browser profile to a local account."
+  },
+  "account": {
+    "message": "Cusage account"
+  },
+  "open_usage": {
+    "message": "Open Usage"
+  },
+  "open_billing": {
+    "message": "Open Billing"
+  },
+  "verify_email": {
+    "message": "Verify email"
+  },
+  "include_billing": {
+    "message": "Also read Settings → Billing"
+  },
+  "interval": {
+    "message": "Settings tabs update every 5 minutes while the browser is running."
+  },
+  "connect": {
+    "message": "Connect profile"
+  },
+  "refresh": {
+    "message": "Refresh now"
+  },
+  "pause": {
+    "message": "Pause"
+  },
+  "resume": {
+    "message": "Resume"
+  },
+  "disconnect": {
+    "message": "Disconnect profile"
+  },
+  "connecting": {
+    "message": "Connecting…"
+  },
+  "wait": {
+    "message": "Please wait…"
+  },
+  "unavailable": {
+    "message": "The extension is temporarily unavailable."
+  },
+  "add_first": {
+    "message": "Add an account in Cusage or the CLI first."
+  },
+  "confirm_email": {
+    "message": "Check that this email belongs to the selected local account."
+  },
+  "native_offline": {
+    "message": "Cannot reach the local CLI. Register the browser connection in Cusage and check the CLI path."
+  },
+  "storage_failed": {
+    "message": "Could not update the local database."
+  },
+  "missing": {
+    "message": "The settings tab is closed. Open it from Cusage."
+  },
+  "wrong_page": {
+    "message": "Sign in at claude.ai and reopen the settings tab from Cusage."
+  },
+  "workspace": {
+    "message": "Several workspaces share this email. Select your personal workspace and check its active mark, or use a separate email."
+  },
+  "identity": {
+    "message": "Could not verify the email in the Claude account menu. Check your sign-in and open the profile menu."
+  },
+  "layout": {
+    "message": "These fields could not be read. Set Claude to English and check whether your plan includes this section."
+  },
+  "loading": {
+    "message": "The page is still loading. Check the settings tab and try again."
+  },
+  "switched": {
+    "message": "The signed-in email changed. Sync is paused. Switch back to the original account or disconnect the profile."
+  },
+  "updated": {
+    "message": "Updated"
+  },
+  "unknown_page": {
+    "message": "Unknown settings page."
+  },
+  "disconnect_first": {
+    "message": "Disconnect the current profile first."
+  },
+  "choose_account": {
+    "message": "Choose an existing local account."
+  },
+  "changed": {
+    "message": "The email changed or is unavailable. Verify it again."
+  },
+  "connected": {
+    "message": "Connected. Waiting for Claude usage data."
+  },
+  "connect_first": {
+    "message": "Connect the profile first."
+  },
+  "resume_first": {
+    "message": "Resume sync first."
+  },
+  "paused": {
+    "message": "Sync is paused."
+  },
+  "resumed": {
+    "message": "Sync resumed."
+  },
+  "unknown_action": {
+    "message": "Unknown action."
+  },
+  "tab_error": {
+    "message": "Could not read the settings tab."
+  },
+  "usage_label": {
+    "message": "Usage"
+  },
+  "billing_label": {
+    "message": "Billing"
+  }
+}

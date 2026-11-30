@@ -1,0 +1,169 @@
+'use strict';
+
+(() => {
+  const dialog = $('#cli-help');
+  const guide = $('#cli-guide');
+  const feedback = $('#cli-feedback');
+  const openButton = $('#open-cli-help');
+  let view = 0;
+  let enabling = null;
+  let info = null;
+
+  function messages() {
+    const language = document.documentElement.lang.toLowerCase().split('-')[0];
+    return CusageHelpLocales[language] || CusageHelpLocales.uk;
+  }
+
+  function format(pattern, values) {
+    return pattern.replace(/\{(\w+)\}/g, (_, key) => values[key]);
+  }
+
+  function translateLabels() {
+    const t = messages();
+    $('#cli-link-label').textContent = t.title;
+    $('#cli-title').textContent = t.title;
+    const close = dialog.querySelector('.cli-close');
+    close.textContent = t.close;
+    close.setAttribute('aria-label', t.closeAria);
+    dialog.querySelector('.cli-intro').innerHTML = t.intro;
+  }
+
+  function commandRow(label, command) {
+    const t = messages();
+    return `<div class="cli-example"><p>${html(label)}</p><div class="cli-command"><code tabindex="0">${html(command)}</code><button type="button" class="cli-copy" data-copy aria-label="${html(format(t.copyAria, { label }))}">${html(t.copy)}</button></div></div>`;
+  }
+
+  function section(title, contents) {
+    return `<details class="cli-group"><summary>${html(title)}</summary><div class="cli-group-body">${contents}</div></details>`;
+  }
+
+  function accessPanel(data) {
+    const t = messages();
+    const configured = data.enabled || data.on_path;
+    const explanation = configured ? (data.on_path ? t.onPath : t.enabled) : t[data.setup_kind] || t.unsupported;
+    const paths = !configured && data.setup_kind === 'profile' && Array.isArray(data.setup_paths)
+      ? data.setup_paths.map((path) => `<code class="cli-file">${html(path)}</code>`).join('') : '';
+    return `<section class="cli-access" aria-labelledby="cli-access-title"><h3 id="cli-access-title">${t.short}</h3>
+      <p class="muted">${html(explanation)}</p>${paths}
+      ${!configured && data.can_enable ? `<button type="button" id="enable-cli" class="btn" ${enabling ? 'disabled' : ''}>${html(t.enable)}</button>` : ''}
+    </section>`;
+  }
+
+  function renderGuide(data) {
+    const t = messages();
+    const a = getAccount();
+    // Stored IDs from Cusage contain only shell-safe ASCII. New accounts use the documented example.
+    const selected = a && /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(a.id);
+    const id = selected ? a.id : 'work';
+    const cmd = (args) => `${data.command} ${args}`;
+    const accountNote = selected ? format(t.selected, { name: html(a.name), id: html(id) }) : t.sample;
+    const shell = data.shell ? ` (${html(data.shell)})` : '';
+    const accounts = [
+      `<p class="muted">${accountNote}</p>`,
+      commandRow(t.show, cmd(`show ${id}`)),
+      commandRow(t.watch, cmd(`watch ${id} --interval 5`)),
+      `<p class="muted">${t.stop}</p>`,
+      commandRow(t.json, cmd(`show ${id} --json`)),
+      commandRow(t.add, cmd('add Work')),
+      commandRow(t.rename, cmd(`rename ${id} "Work 2"`)),
+    ].join('');
+    const sources = [
+      commandRow(t.browserSetup, cmd('browser setup')),
+      commandRow(t.browserPath, cmd('browser path')),
+      `<p class="muted">${html(t.sourceNote)}</p>`,
+      commandRow(t.login, cmd(`code login ${id}`)),
+      commandRow(t.run, cmd(`code run ${id}`)),
+      commandRow(t.saveWorkspace, cmd(`code workspace ${id} .`)),
+      commandRow(t.showWorkspace, cmd(`code workspace ${id}`)),
+      commandRow(t.clearWorkspace, cmd(`code workspace ${id} --clear`)),
+    ].join('');
+    guide.innerHTML = `<section class="cli-start"><h3>${html(t.first)}</h3>
+      <p class="muted">${format(t.paste, { shell })}</p>
+      <div class="cli-command cli-first"><code tabindex="0">${html(cmd('list'))}</code><button type="button" class="cli-copy" data-copy aria-label="${html(t.copyList)}">${html(t.copy)}</button></div>
+    </section>
+    <div id="cli-access">${accessPanel(data)}</div>
+    ${section(t.examples, accounts)}
+    ${section(t.sources, sources)}
+    ${section(t.more, [
+      commandRow(t.path, data.path),
+      commandRow(t.help, cmd('--help')),
+      ...(data.path_command ? [commandRow(t.temporary, data.path_command)] : []),
+    ].join(''))}`;
+  }
+
+  async function loadGuide() {
+    const current = ++view;
+    info = null;
+    feedback.textContent = '';
+    guide.innerHTML = `<p class="muted cli-start" role="status">${html(messages().locating)}</p>`;
+    try {
+      const data = await (enabling || dispatch('cli_info'));
+      if (current !== view || !dialog.open) return;
+      info = data;
+      renderGuide(info);
+    } catch (error) {
+      if (current !== view || !dialog.open) return;
+      guide.innerHTML = `<div class="error cli-start" role="alert">${html(error?.message || error)}</div><button class="btn" type="button" data-retry>${html(messages().retry)}</button>`;
+    }
+  }
+
+  async function copyCode(control) {
+    const code = control.closest('.cli-command').querySelector('code');
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      feedback.textContent = messages().copied;
+    } catch {
+      // Some WebViews only permit copying an explicit selection.
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      let copied = false;
+      try { copied = document.execCommand('copy'); } catch { /* Keep the text selected. */ }
+      feedback.textContent = copied ? messages().copied : messages().selectCopy;
+    }
+  }
+
+  translateLabels();
+  window.addEventListener('cusage-languagechange', () => {
+    translateLabels();
+    if (!dialog.open) return;
+    feedback.textContent = '';
+    if (info) renderGuide(info);
+    else loadGuide();
+  });
+  openButton.addEventListener('click', () => {
+    if (!dialog.open) dialog.showModal();
+    dialog.querySelector('.cli-scroll').scrollTop = 0;
+    loadGuide();
+  });
+  dialog.addEventListener('close', () => { view++; });
+  guide.addEventListener('click', async (event) => {
+    const control = event.target.closest('button');
+    if (!control) return;
+    if (control.hasAttribute('data-copy')) { await copyCode(control); return; }
+    if (control.hasAttribute('data-retry')) { await loadGuide(); return; }
+    if (control.id !== 'enable-cli' || enabling) return;
+    control.disabled = true;
+    const current = view;
+    feedback.textContent = messages().enabling;
+    enabling = dispatch('enable_cli');
+    try {
+      const data = await enabling;
+      if (dialog.open && current === view) {
+        info = data;
+        $('#cli-access').innerHTML = accessPanel(info);
+        feedback.textContent = messages().enabled;
+        $('#cli-access-title').tabIndex = -1;
+        $('#cli-access-title').focus({ preventScroll: true });
+      }
+    } catch (error) {
+      if (dialog.open && current === view) {
+        feedback.textContent = `${messages().enableError} ${error?.message || error}`;
+        const retry = $('#enable-cli');
+        if (retry) retry.disabled = false;
+      }
+    } finally { enabling = null; }
+  });
+})();

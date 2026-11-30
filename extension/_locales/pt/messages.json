@@ -1,0 +1,125 @@
+{
+  "description": {
+    "message": "Sincronize os limites e as renovações do Claude com o Cusage neste computador."
+  },
+  "intro": {
+    "message": "Vincule este perfil do navegador a uma conta local."
+  },
+  "account": {
+    "message": "Conta no Cusage"
+  },
+  "open_usage": {
+    "message": "Abrir Usage"
+  },
+  "open_billing": {
+    "message": "Abrir Billing"
+  },
+  "verify_email": {
+    "message": "Verificar e-mail"
+  },
+  "include_billing": {
+    "message": "Ler também Settings → Billing"
+  },
+  "interval": {
+    "message": "As abas de configurações são atualizadas a cada 5 minutos enquanto o navegador está aberto."
+  },
+  "connect": {
+    "message": "Vincular perfil"
+  },
+  "refresh": {
+    "message": "Atualizar agora"
+  },
+  "pause": {
+    "message": "Pausar"
+  },
+  "resume": {
+    "message": "Retomar"
+  },
+  "disconnect": {
+    "message": "Desvincular perfil"
+  },
+  "connecting": {
+    "message": "Conectando…"
+  },
+  "wait": {
+    "message": "Aguarde…"
+  },
+  "unavailable": {
+    "message": "A extensão está temporariamente indisponível."
+  },
+  "add_first": {
+    "message": "Primeiro adicione uma conta no Cusage ou pela CLI."
+  },
+  "confirm_email": {
+    "message": "Confira se este e-mail pertence à conta local selecionada."
+  },
+  "native_offline": {
+    "message": "Não foi possível acessar a CLI local. Ative a conexão com o navegador no Cusage e confira o caminho da CLI."
+  },
+  "storage_failed": {
+    "message": "Não foi possível atualizar o banco de dados local."
+  },
+  "missing": {
+    "message": "A aba de configurações está fechada. Abra-a pelo Cusage."
+  },
+  "wrong_page": {
+    "message": "Entre em claude.ai e abra a aba de configurações novamente pelo Cusage."
+  },
+  "workspace": {
+    "message": "Vários espaços de trabalho usam este e-mail. Selecione seu espaço pessoal e confira se ele está marcado como ativo, ou use outro e-mail."
+  },
+  "identity": {
+    "message": "Não foi possível verificar o e-mail no menu da conta do Claude. Confira se a sessão está ativa e abra o menu do perfil."
+  },
+  "layout": {
+    "message": "Não foi possível ler estes campos. Selecione inglês no Claude e verifique se o plano inclui esta seção."
+  },
+  "loading": {
+    "message": "A página ainda está carregando. Confira a aba de configurações e tente novamente."
+  },
+  "switched": {
+    "message": "O e-mail da sessão mudou. A sincronização está pausada. Volte à conta original ou desvincule o perfil."
+  },
+  "updated": {
+    "message": "Atualizado"
+  },
+  "unknown_page": {
+    "message": "Página de configurações desconhecida."
+  },
+  "disconnect_first": {
+    "message": "Desvincule primeiro o perfil atual."
+  },
+  "choose_account": {
+    "message": "Selecione uma conta local existente."
+  },
+  "changed": {
+    "message": "O e-mail mudou ou está indisponível. Faça a verificação novamente."
+  },
+  "connected": {
+    "message": "Perfil vinculado. Aguardando os dados de uso do Claude."
+  },
+  "connect_first": {
+    "message": "Vincule primeiro o perfil."
+  },
+  "resume_first": {
+    "message": "Retome primeiro a sincronização."
+  },
+  "paused": {
+    "message": "Sincronização pausada."
+  },
+  "resumed": {
+    "message": "Sincronização retomada."
+  },
+  "unknown_action": {
+    "message": "Ação desconhecida."
+  },
+  "tab_error": {
+    "message": "Não foi possível ler a aba de configurações."
+  },
+  "usage_label": {
+    "message": "Uso"
+  },
+  "billing_label": {
+    "message": "Cobrança"
+  }
+}

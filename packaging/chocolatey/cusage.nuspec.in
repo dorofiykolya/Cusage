@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>cusage</id>
+    <version>@VERSION@</version>
+    <title>Cusage</title>
+    <authors>Cusage contributors</authors>
+    <projectUrl>https://github.com/@REPO@</projectUrl>
+    <projectSourceUrl>https://github.com/@REPO@</projectSourceUrl>
+    <licenseUrl>https://github.com/@REPO@/blob/v@VERSION@/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <description>Local desktop application and command-line tool for viewing Claude account quotas, reset times and subscription information. Includes the x64 GUI and CLI. The GUI uses the Microsoft Edge WebView2 Runtime.</description>
+    <tags>claude usage cli desktop</tags>
+  </metadata>
+  <files><file src="tools\**" target="tools" /></files>
+</package>
