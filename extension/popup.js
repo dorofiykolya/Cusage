@@ -78,7 +78,8 @@ function action(id, task) {
       pending = false;
       button.removeAttribute("aria-busy");
       button.removeAttribute("aria-disabled");
-      if (document.activeElement === document.body && button.closest("section").hidden) {
+      const section = button.closest("section");
+      if (section.hidden && (section.contains(document.activeElement) || document.activeElement === document.body)) {
         (current ? get("openUsage") : get("account")).focus({preventScroll:true});
       }
     }
