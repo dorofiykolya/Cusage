@@ -75,8 +75,13 @@ def main():
         gh("release","create",tag,"--repo",repo,"--verify-tag","--draft","--generate-notes",
            "--title",f"Cusage {tag}",*options)
     gh("release","upload",tag,"--repo",repo,*map(str,files),"--clobber")
-    # Let GitHub choose the latest stable version from the release metadata.
-    gh("release","edit",tag,"--repo",repo,"--draft=false")
+    # Builds for different versions can overlap. Keep the update feed on the highest stable version.
+    latest = gh("api", f"repos/{repo}/releases/latest", check=False)
+    if latest.returncode and "404" not in latest.stderr:
+        raise RuntimeError(latest.stderr)
+    previous = json.loads(latest.stdout)["tag_name"] if latest.returncode == 0 else "v0.0.0"
+    promote = "-" not in tag and tuple(map(int, tag[1:].split("."))) >= tuple(map(int, previous[1:].split(".")))
+    gh("release", "edit", tag, "--repo", repo, "--draft=false", "--latest=" + str(promote).lower())
     if "-" not in tag:
         sync_tap(repo,tag,(args.assets/"cusage.rb").read_bytes())
 

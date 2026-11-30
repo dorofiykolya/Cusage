@@ -124,7 +124,8 @@
   }
 
   function markActivity() { lastInteraction = Date.now(); }
-  ['pointerdown','keydown','input','wheel','focusin'].forEach((event) =>
+  // Restoring keyboard focus after a data refresh is not user activity.
+  ['pointerdown','keydown','input','wheel'].forEach((event) =>
     document.addEventListener(event, markActivity, {passive:true, capture:true}));
   window.addEventListener('focus', markActivity);
   document.addEventListener('submit', () => { markActivity(); setTimeout(render, 0); });

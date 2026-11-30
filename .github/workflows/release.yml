@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: cusage-release
+  group: cusage-release-${{ github.event.inputs.tag || github.ref_name }}
   cancel-in-progress: false
 env:
   RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
@@ -98,6 +98,9 @@ jobs:
           path: dist/release/*
           if-no-files-found: error
   publish:
+    concurrency:
+      group: cusage-publish
+      cancel-in-progress: false
     needs: bundle
     runs-on: ubuntu-latest
     permissions:
