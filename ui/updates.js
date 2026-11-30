@@ -6,6 +6,17 @@
   const dialog = $('#updates-panel');
   const automatic = $('#updates-auto');
   const primary = $('#updates-primary');
+  const progress = $('#updates-progress');
+  const live = $('#updates-live');
+  const details = $('#updates-details');
+  const scroller = dialog.querySelector('.cli-scroll');
+  const toolbar = dialog.querySelector('.actions');
+  // Keep the toolbar above voluntary error details and keep the progress track's slot stable.
+  live.removeAttribute('aria-live');
+  $('#updates-state').setAttribute('role', 'status');
+  live.append(progress);
+  toolbar.after(details);
+  details.after($('#updates-guard'));
   const key = 'cusage-updates-automatic';
   const idleDelay = 2 * 60_000;
   let state = null;
@@ -26,34 +37,39 @@
       || !!document.querySelector('[data-ws-busy], [data-workspace-busy], #workspace form [type=submit]:disabled, #workspace [data-action]:disabled');
   }
 
+  function text(element, value) {
+    if (element.textContent !== value) element.textContent = value;
+  }
+
   function render() {
     const t = messages();
-    $('#updates-link-label').textContent = t.title;
-    $('#updates-title').textContent = t.title;
-    $('#updates-close').textContent = t.close;
-    $('#updates-auto-label').textContent = t.auto;
-    $('#updates-policy').textContent = t.policy;
-    $('#updates-releases').textContent = t.release;
+    text($('#updates-link-label'), t.title);
+    text($('#updates-title'), t.title);
+    text($('#updates-close'), t.close);
+    text($('#updates-auto-label'), t.auto);
+    text($('#updates-policy'), t.policy);
+    text($('#updates-releases'), t.release);
     if (!state) return;
     const {stage, mode, failed, detail, version} = state;
     const managed = mode !== 'self';
-    const action = (stage === 'error' ? failed : actions[stage]) || '';
+    const busyAction = ({checking:'check', downloading:'download', installing:'install'})[stage];
+    const action = (stage === 'error' ? failed : busyAction || actions[stage]) || '';
+    dialog.dataset.mode = mode;
     const guard = action === 'install' && dirty();
     const offered = !managed && ['available','ready'].includes(stage);
     button.querySelector('.update-dot').hidden = !offered;
     button.setAttribute('aria-label', offered ? t.title + '. ' + t[stage].replace('{v}', version) : t.title);
-    $('#updates-version').textContent = state.current ? t.version + ' · ' + state.current : '';
-    $('#updates-intro').textContent = managed ? (t[mode] || t.manager) : t.intro;
+    text($('#updates-version'), state.current ? t.version + ' · ' + state.current : '');
+    text($('#updates-intro'), managed ? (t[mode] || t.manager) : t.intro);
     const command = ({chocolatey:'choco upgrade cusage --source="$PWD"', homebrew:'brew upgrade --cask cusage'})[mode];
     $('#updates-package-command').hidden = !command;
-    $('#updates-package-command').textContent = command || '';
+    text($('#updates-package-command'), command || '');
     $('#updates-preference').hidden = managed;
     automatic.checked = automaticEnabled;
     $('#updates-live').hidden = managed;
     const status = stage === 'error' ? t[failureKeys[failed]] || t.error : t[stage] || t.idle;
-    $('#updates-state').textContent = status.replace('{v}', version || '');
-    $('#updates-checked').textContent = state.checked ? t.checked + ' · ' + new Date(state.checked * 1000).toLocaleString(document.documentElement.lang) : '';
-    const progress = $('#updates-progress');
+    text($('#updates-state'), status.replace('{v}', version || ''));
+    text($('#updates-checked'), state.checked ? t.checked + ' · ' + new Date(state.checked * 1000).toLocaleString(document.documentElement.lang) : '');
     progress.hidden = stage !== 'downloading';
     if (!progress.hidden) {
       progress.setAttribute('aria-label', t.downloading.replace('{v}', version));
@@ -61,15 +77,15 @@
       else progress.removeAttribute('value');
     }
     $('#updates-guard').hidden = !guard;
-    $('#updates-guard').textContent = t.dirty;
-    const details = $('#updates-details');
+    text($('#updates-guard'), t.dirty);
     details.hidden = !detail;
-    details.querySelector('summary').textContent = t.details;
-    details.querySelector('pre').textContent = detail || '';
+    text(details.querySelector('summary'), t.details);
+    text(details.querySelector('pre'), detail || '');
     primary.hidden = managed || !action;
-    primary.textContent = stage === 'error' ? t.retry : t[action] || '';
+    text(primary, stage === 'error' ? t.retry : t[action] || '');
     primary.dataset.action = action;
-    primary.disabled = guard || !!running || !invoke;
+    // Retain keyboard focus while the clicked action is pending.
+    primary.setAttribute('aria-disabled', String(guard || !!running || !!busyAction || !invoke));
   }
 
   function accept(next) {
@@ -112,15 +128,32 @@
     document.addEventListener(event, markActivity, {passive:true, capture:true}));
   window.addEventListener('focus', markActivity);
   document.addEventListener('submit', () => { markActivity(); setTimeout(render, 0); });
-  window.addEventListener('cusage-languagechange', render);
+  window.addEventListener('cusage-languagechange', () => {
+    const focus = document.activeElement;
+    const anchor = dialog.open && scroller.scrollTop > 0 && scroller.contains(focus) && focus;
+    const before = anchor && anchor.getBoundingClientRect().top;
+    render();
+    if (anchor) scroller.scrollTop += anchor.getBoundingClientRect().top - before;
+  });
 
   button.addEventListener('click', () => {
     dialog.showModal();
+    scroller.scrollTop = 0;
     render();
     status();
   });
-  primary.addEventListener('click', () => run(primary.dataset.action));
-  $('#updates-releases').addEventListener('click', () => run('releases'));
+  primary.addEventListener('click', () => {
+    if (primary.getAttribute('aria-disabled') !== 'true') run(primary.dataset.action);
+  });
+  $('#updates-releases').addEventListener('click', async () => {
+    if (!invoke) return;
+    try { await invoke('updater_action', {action:'releases'}); }
+    catch (error) {
+      details.hidden = false;
+      text(details.querySelector('pre'), String(error));
+      details.open = true;
+    }
+  });
   automatic.addEventListener('change', () => {
     automaticEnabled = automatic.checked;
     try { localStorage.setItem(key, automaticEnabled ? '1' : '0'); } catch { /* Applies for this session. */ }
@@ -133,6 +166,7 @@
 
   async function checkIfSupported() {
     await status();
+    if (dialog.open && details.open) return;
     if (state?.mode === 'self' && !['ready','installing','downloading'].includes(state.stage)) await run('check');
   }
 

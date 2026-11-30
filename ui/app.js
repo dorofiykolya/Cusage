@@ -28,6 +28,7 @@ let loaded = false;
 let refreshRunning = null;
 let toastTimer;
 let panelSignature = '';
+let panelKey = '';
 let nativeError = false;
 const codeResults = new Map();
 let browserResult = '';
@@ -65,32 +66,43 @@ function remaining(w) {
   return percent(Math.max(0, Math.min(100, 100 - w.used_percent)));
 }
 
-function accountSnippet(account) {
-  const windows = visibleWindows(account);
-  const five = windows.find((w) => w.key === 'five_hour' && usable(w));
-  const week = windows.find((w) => w.key === 'seven_day' && usable(w));
-  const values = [five && `${unit(5,'hour','narrow')} ${remaining(five)}`, week && `${unit(7,'day','narrow')} ${remaining(week)}`].filter(Boolean);
-  if (values.length) return t('sidebarRemaining',{values:values.join(' / ')});
-  return lastSeen(account) ? t('checked',{time:age(lastSeen(account))}) : t('waiting');
-}
-
-function updateHtml(element, markup) {
-  // Comparing the original template avoids replacing a focused control when only a poll ran.
-  if (element._markup !== markup) {
-    element.innerHTML = markup;
-    element._markup = markup;
-  }
+function sidebarAccount(account, selected) {
+  const windows = account.windows || [];
+  const width = lang() === 'uk' ? 'short' : 'narrow';
+  const periods = [
+    { key: 'five_hour', short: unit(5, 'hour', width), title: t('five') },
+    { key: 'seven_day', short: unit(7, 'day', width), title: t('week') },
+  ].map(period => {
+    const window = windows.find(w => w.key === period.key);
+    const left = usable(window) ? Math.max(0, Math.min(100, 100 - window.used_percent)) : null;
+    const status = left !== null ? percent(left) : window && validTime(window.reset_at) && window.reset_at <= now() ? t('ended') : t('waiting');
+    return { ...period, left, status };
+  });
+  const available = periods.filter(p => p.left !== null);
+  const limiting = available.sort((a, b) => a.left - b.left)[0];
+  const ring = limiting
+    ? `<span class="quota-ring" data-level="${limiting.left <= 15 ? 'low' : limiting.left <= 45 ? 'medium' : 'high'}" style="--quota-angle:${limiting.left * 3.6}deg" aria-hidden="true">${html(limiting.short)}</span>`
+    : '<span class="quota-ring" data-level="unknown" aria-hidden="true">–</span>';
+  const readings = periods.map(p => `<span class="quota-reading"><span>${html(p.short)}</span> <b>${p.left === null ? '—' : html(percent(p.left))}</b></span>`).join('');
+  const text = t('sidebarRemaining', {values: periods.map(p => `${p.title} ${p.status}`).join(', ')});
+  return `<button type="button" class="account" data-select="${html(account.id)}" aria-label="${html(`${account.name}. ${text}`)}" title="${html(text)}" ${selected ? 'aria-current="page"' : ''}>
+    ${ring}<span class="account-text"><strong>${html(account.name)}</strong><span class="quota-readings" aria-hidden="true">${readings}</span></span>
+  </button>`;
 }
 
 function renderAccounts() {
+  const list = $('#accounts');
   const term = $('#search').value.trim().toLocaleLowerCase(lang());
-  const rows = accounts.filter((a) => a.name.toLocaleLowerCase(lang()).includes(term));
-  const markup = rows.map((a) => {
-    const selected = page !== 'add' && a.id === selectedId;
-    const initial = [...a.name.trim()][0]?.toLocaleUpperCase(lang()) || '•';
-    return `<button type="button" class="account" data-select="${html(a.id)}" title="${html(a.name)} · ${html(accountSnippet(a))}" ${selected ? 'aria-current="page"' : ''}><span aria-hidden="true" class="avatar">${html(initial)}</span><span class="account-text"><strong>${html(a.name)}</strong><small>${html(accountSnippet(a))}</small></span></button>`;
-  }).join('');
-  updateHtml($('#accounts'), markup || `<p class="rail-note">${term ? t('noMatch') : t('emptyList')}</p>`);
+  const rows = accounts.filter(a => a.name.toLocaleLowerCase(lang()).includes(term));
+  const markup = rows.map(account => sidebarAccount(account, page !== 'add' && account.id === selectedId)).join('')
+    || `<p class="rail-note">${term ? t('noMatch') : t('emptyList')}</p>`;
+  if (list._markup === markup) return;
+  const focusedId = document.activeElement?.closest('[data-select]')?.dataset.select;
+  const position = list.scrollTop;
+  list.innerHTML = markup;
+  list._markup = markup;
+  if (focusedId) list.querySelector(`[data-select="${CSS.escape(focusedId)}"]`)?.focus({preventScroll:true});
+  list.scrollTop = position;
 }
 
 function button(action, label, primary = false) {
@@ -250,11 +262,35 @@ function render(force = false) {
     }
     return;
   }
-  const previous = document.activeElement?.closest('[data-page], [data-action]');
-  const focusKey = previous && (previous.dataset.page ? ['page', previous.dataset.page] : ['action', previous.dataset.action]);
+  const key = `${page}/${isAdd ? '' : a.id}`;
+  const samePanel = key === panelKey;
+  const content = $('#content');
+  const workspace = $('#workspace');
+  const active = document.activeElement;
+  const scroll = workspace.scrollTop;
+  const drafts = samePanel ? [...content.querySelectorAll('input[id]')].filter(input => input.value !== input.defaultValue).map(input => ({id:input.id, value:input.value})) : [];
+  let focusSelector, caret;
+  if (content.contains(active)) {
+    if (active.id) focusSelector = `#${CSS.escape(active.id)}`;
+    else {
+      const attribute = ['data-page', 'data-action', 'data-ws-action', 'type'].find(name => active.hasAttribute(name));
+      if (attribute) focusSelector = `[${attribute}="${CSS.escape(active.getAttribute(attribute))}"]`;
+    }
+    if (active instanceof HTMLInputElement) caret = [active.selectionStart, active.selectionEnd];
+  }
+  panelKey = key;
   panelSignature = signature;
-  $('#content').innerHTML = isAdd ? addScreen() : accountHeader(a) + (page === 'settings' ? settings(a) : overview(a));
-  if (focusKey) $('#content').querySelector(`[data-${focusKey[0]}="${focusKey[1]}"]`)?.focus({ preventScroll: true });
+  content.innerHTML = isAdd ? addScreen() : accountHeader(a) + (page === 'settings' ? settings(a) : overview(a));
+  for (const draft of drafts) {
+    const input = document.getElementById(draft.id);
+    if (input) input.value = draft.value;
+  }
+  if (focusSelector && (samePanel || active.hasAttribute('data-page'))) {
+    const next = content.querySelector(focusSelector);
+    next?.focus({preventScroll:true});
+    if (caret && next instanceof HTMLInputElement) next.setSelectionRange(...caret);
+  }
+  workspace.scrollTop = samePanel ? scroll : 0;
 }
 
 function remember(id) {
@@ -349,6 +385,7 @@ $('#content').addEventListener('submit', async (event) => {
     } else {
       const id = selectedId;
       await dispatch('rename', { id, name });
+      if (input.value.trim() === name) input.defaultValue = input.value;
       if (refreshRunning) await refreshRunning;
       await refresh();
       toast(t('renamed'));
@@ -384,15 +421,9 @@ $('#content').addEventListener('click', async (event) => {
 });
 
 window.addEventListener('cusage-languagechange', () => {
-  const draft = $('#account-name')?.value;
-  const directory = $('#workspace-directory')?.value;
   clearError();
   $('#toast').hidden = true;
-  if (loaded) {
-    render(true);
-    if (draft !== undefined && $('#account-name')) $('#account-name').value = draft;
-    if (directory !== undefined && $('#workspace-directory')) $('#workspace-directory').value = directory;
-  }
+  if (loaded) render(true);
 });
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 4000);

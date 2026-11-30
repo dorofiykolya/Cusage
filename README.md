@@ -49,6 +49,8 @@ While that browser profile is running, the extension refreshes its Usage tab and
 | One-time reset | Available, unavailable or unknown, according to what the Usage page explicitly offers. Redeem it in Claude. |
 | Billing | The plan, displayed price and billing period, and next renewal if present. Mobile stores may manage the actual charge. |
 
+The ring beside each account shows its lowest known remaining quota. Its center identifies the period. The two figures under the name show both windows. Green, amber and coral indicate above 45%, up to 45%, and up to 15% remaining. A dashed ring means neither window has a current percentage.
+
 The collector recognizes English labels on personal subscription pages. Workspace names, account identifiers and amounts shown by Claude keep their original spelling. The app supports English, Spanish, Portuguese, Italian, German, Ukrainian and French, with system, light and dark themes. [Claude usage limits](https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work) · [Subscription invoices](https://support.claude.com/en/articles/16607638-understanding-your-pro-max-or-ultra-plan-invoices)
 
 ## Work on the same project with different accounts

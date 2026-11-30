@@ -24,7 +24,15 @@ jobs:
       - run: rustup update stable --no-self-update
       - run: cargo +stable test --locked --release --workspace
       - run: cargo +stable build --locked --release --workspace
-      - run: node --test extension/tests/worker.test.mjs extension/tests/browser.test.mjs extension/tests/locales.test.mjs
+      - name: Select hosted Google Chrome for the Linux DOM tests
+        if: runner.os == 'Linux'
+        run: |
+          chrome="$(command -v google-chrome)"
+          "$chrome" --version
+          echo "CUSAGE_TEST_BROWSER=$chrome" >> "$GITHUB_ENV"
+          echo "CUSAGE_TEST_BROWSER_NO_SANDBOX=1" >> "$GITHUB_ENV"
+      - name: Test extension workers, real browser DOM and locales
+        run: node --test extension/tests/worker.test.mjs extension/tests/browser.test.mjs extension/tests/locales.test.mjs tests/dashboard.test.mjs
       - run: python scripts/smoke.py
       - run: python scripts/package.py
       - uses: actions/upload-artifact@v4

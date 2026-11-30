@@ -1,9 +1,9 @@
 const get = id => document.getElementById(id);
-let detectedEmail = "", current;
+let detectedEmail = "", current, pending = false;
 let language = "en", messages;
 const supported = new Set(["en", "es", "pt", "it", "de", "uk", "fr"]);
 function message(key) {
-  return messages?.[key]?.message || chrome.i18n.getMessage(key);
+  return key ? messages?.[key]?.message || chrome.i18n.getMessage(key) : "";
 }
 function format(record) {
   const text = message(record?.key) || message("unavailable");
@@ -36,21 +36,30 @@ async function call(op, fields = {}) {
   if (!resp?.ok) throw new Error(format(resp?.issue || {key:"unavailable",detail:resp?.error}));
   return resp.result;
 }
-function notice(text) { get("notice").textContent = text; }
+function notice(text) {
+  const output = get("notice");
+  if (output.textContent !== text) output.textContent = text;
+}
+function paint(binding) {
+  current = binding;
+  get("name").textContent = binding.name;
+  get("email").textContent = binding.email;
+  get("openBilling").hidden = !binding.billing;
+  get("toggle").textContent = message(binding.paused ? "resume" : "pause");
+  get("refresh").disabled = binding.paused;
+  notice(status(binding));
+}
 async function render() {
   const {binding,accounts} = await call("state");
   current = binding;
   get("setup").hidden = Boolean(binding);
   get("connected").hidden = !binding;
   if (binding) {
-    get("name").textContent = binding.name;
-    get("email").textContent = binding.email;
-    get("openBilling").hidden = !binding.billing;
-    get("toggle").textContent = message(binding.paused ? "resume" : "pause");
-    get("refresh").disabled = binding.paused;
-    notice(status(binding));
+    paint(binding);
   } else {
-    get("account").replaceChildren(...accounts.map(a => new Option(a.name,a.id)));
+    const picker = get("account"), selected = picker.value;
+    picker.replaceChildren(...accounts.map(a => new Option(a.name,a.id)));
+    if (accounts.some(a => a.id === selected)) picker.value = selected;
     get("connect").disabled = !detectedEmail || !accounts.length;
     notice(accounts.length ? "" : message("add_first"));
   }
@@ -58,11 +67,21 @@ async function render() {
 function action(id, task) {
   get(id).addEventListener("click",async () => {
     const button = get(id);
-    button.disabled = true;
+    if (pending || button.disabled) return;
+    pending = true;
+    button.setAttribute("aria-busy", "true");
+    button.setAttribute("aria-disabled", "true");
     notice(message("wait"));
     try { await task(); }
     catch (e) { notice(e.message); }
-    finally { if (id !== "connect") button.disabled = id === "refresh" && current?.paused; }
+    finally {
+      pending = false;
+      button.removeAttribute("aria-busy");
+      button.removeAttribute("aria-disabled");
+      if (document.activeElement === document.body && button.closest("section").hidden) {
+        (current ? get("openUsage") : get("account")).focus({preventScroll:true});
+      }
+    }
   });
 }
 for (const [id,page] of [["usage","usage"],["openUsage","usage"],["openBilling","billing"]]) {
@@ -95,4 +114,9 @@ action("disconnect",async () => {
   get("identity").textContent = "";
   await render();
 });
-chooseLanguage().then(() => { notice(message("connecting")); return render(); }).catch(e => notice(e.message));
+chrome.storage?.onChanged?.addListener((changes, area) => {
+  const binding = changes.binding?.newValue;
+  if (area === "local" && binding && current && !pending) paint(binding);
+});
+notice(message("connecting"));
+chooseLanguage().then(render).catch(e => notice(e.message));

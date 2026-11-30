@@ -67,5 +67,9 @@
   "missing": "Erforderliches Argument fehlt",
   "conflict": "Widersprüchliche Argumente",
   "invalid_args": "Ungültige Argumente",
-  "help_hint": "Die Hilfe ist mit cusage --help verfügbar."
+  "help_hint": "Die Hilfe ist mit cusage --help verfügbar.",
+  "code.workspace": "Den Projektordner dieses Profils anzeigen, festlegen oder zurücksetzen",
+  "arg.path": "Absoluter oder relativer Pfad zum Projektordner",
+  "arg.clear": "Gespeicherten Projektordner vom Profil lösen",
+  "path_token": "PFAD"
 }

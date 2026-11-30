@@ -1,0 +1,58 @@
+[data-ws-section] .ws-panel {
+  display: grid;
+  gap: 16px;
+  min-inline-size: 0;
+}
+[data-ws-section] .ws-directory,
+[data-ws-section] .ws-launch {
+  min-inline-size: 0;
+}
+.ws-directory {
+  display: grid;
+  gap: 10px;
+}
+[data-ws-section] .ws-directory label,
+[data-ws-section] .muted,
+[data-ws-section] .actions {
+  margin: 0;
+}
+.ws-launch {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+.ws-directory + .ws-launch {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 16px;
+}
+.ws-path {
+  max-block-size: 6lh;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.ws-path code.path {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+[data-ws-section] .btn {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[data-ws-section] .btn[aria-busy="true"] {
+  cursor: progress;
+}
+@media (max-width: 500px) {
+  [data-ws-section] .field-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+  [data-ws-section] .field-row input {
+    width: 100%;
+  }
+}

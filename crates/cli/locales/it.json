@@ -67,5 +67,9 @@
   "missing": "Argomento obbligatorio mancante",
   "conflict": "Argomenti incompatibili",
   "invalid_args": "Argomenti non validi",
-  "help_hint": "Per la guida, esegui cusage --help."
+  "help_hint": "Per la guida, esegui cusage --help.",
+  "code.workspace": "Mostra, imposta o rimuovi la cartella del progetto per questo profilo",
+  "arg.path": "Percorso assoluto o relativo della cartella del progetto",
+  "arg.clear": "Rimuovi la cartella del progetto salvata",
+  "path_token": "PERCORSO"
 }

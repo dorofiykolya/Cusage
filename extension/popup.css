@@ -35,8 +35,9 @@
     --disabled-ink: #ada8ba;
   }
 }
-body { margin: 0; width: 340px; }
-main { padding: 18px; }
+* { box-sizing: border-box; }
+body { margin: 0; width: 340px; max-width: 100vw; }
+main { padding: 18px; min-width: 0; }
 h1 { margin: 0 0 12px; font-size: 23px; }
 h2 { margin: 8px 0 0; font-size: 16px; }
 p { margin: 7px 0 12px; }
@@ -66,8 +67,37 @@ button:disabled, select:disabled {
   cursor: default;
 }
 :where(button, select, input):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
-.check { font-weight: 400; }
+
 output { display: block; white-space: pre-line; overflow-wrap: anywhere; }
-#notice { margin-top: 10px; }
 .muted { color: var(--muted); font-size: 12px; }
+
+/* Keep translated controls, long names and sync reports within the action popup. */
+h2, #email { overflow-wrap: anywhere; }
+.actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.actions button {
+  min-width: 0;
+  min-height: 36px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+button[aria-busy="true"] { cursor: progress; }
+#identity { min-height: 1.45em; }
+#notice {
+  margin-top: 10px;
+  min-height: 2.9em;
+  max-height: 9em;
+  overflow: auto;
+  line-height: 1.45;
+}
+.check {
+  font-weight: 400;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.check input { flex: none; }

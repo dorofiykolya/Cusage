@@ -1,71 +1,20 @@
 // Real DOM/layout tests. The isolated browser fulfills fake Claude URLs from these fixtures.
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {spawn} from "node:child_process";
-import {existsSync} from "node:fs";
-import {mkdtemp,readFile,rm} from "node:fs/promises";
-import {tmpdir} from "node:os";
-import {join} from "node:path";
+import {readFile} from "node:fs/promises";
+import {openPage} from "../../tests/chromium.mjs";
 
 test("rendered settings extraction, privacy and account switches", {timeout:45000}, async t => {
-  const browser = [
-    process.env.CUSAGE_TEST_BROWSER,
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-    "/usr/bin/chromium", "/usr/bin/chromium-browser","/usr/bin/google-chrome",
-    process.env.PROGRAMFILES && join(process.env.PROGRAMFILES,"Google/Chrome/Application/chrome.exe"),
-    process.env["PROGRAMFILES(X86)"] && join(process.env["PROGRAMFILES(X86)"],"Microsoft/Edge/Application/msedge.exe")
-  ].find(p => p && existsSync(p));
-  assert.ok(browser, "Set CUSAGE_TEST_BROWSER to a Chrome/Chromium/Edge executable");
-  const dir = await mkdtemp(join(tmpdir(),"cusage-test-"));
-  const proc = spawn(browser,["--headless=new","--disable-gpu","--disable-background-networking",
-    "--no-first-run","--remote-debugging-pipe","--user-data-dir=" + dir],{stdio:["ignore","ignore","ignore","pipe","pipe"]});
-  t.after(async () => {
-    if (proc.exitCode === null && proc.signalCode === null) {
-      const closed = new Promise(r => proc.once("exit",r));
-      proc.kill();
-      await closed;
-    }
-    await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});
-  });
-  let id = 0, buf = Buffer.alloc(0), session;
-  const pending = new Map();
   const files = {};
   for (const page of ["usage","billing"]) files[page] = await readFile(new URL(page + ".html",import.meta.url),"utf8");
   const parser = await readFile(new URL("../parser.js",import.meta.url),"utf8");
-  function send(method, params={}, sessionId=session) {
-    const seq = ++id;
-    const queued = new Promise((resolve,reject) => pending.set(seq,{resolve,reject}));
-    proc.stdio[3].write(JSON.stringify({id:seq,method,params,sessionId}) + "\0");
-    return queued;
-  }
-  proc.stdio[4].on("data", chunk => {
-    buf = Buffer.concat([buf,chunk]);
-    let end;
-    while ((end = buf.indexOf(0)) >= 0) {
-      const message = JSON.parse(buf.subarray(0,end));
-      buf = buf.subarray(end+1);
-      if (message.id) {
-        const p = pending.get(message.id);
-        pending.delete(message.id);
-        if (message.error) p.reject(new Error(message.error.message)); else p.resolve(message.result);
-      } else if (message.method === "Fetch.requestPaused") {
-        const {request,requestId} = message.params;
-        const matched = request.url.match(/^https:\/\/claude\.ai\/settings\/(usage|billing)$/);
-        const body = matched ? files[matched[1]] : "";
-        void send("Fetch.fulfillRequest",{requestId,responseCode:matched ? 200 : 404,
-          responseHeaders:[{name:"Content-Type",value:"text/html; charset=utf-8"}],body:Buffer.from(body).toString("base64")},message.sessionId);
-      }
-    }
+  const {send, evaluate} = await openPage(t, url => {
+    const matched = url.match(/^https:\/\/claude\.ai\/settings\/(usage|billing)$/);
+    const body = matched ? files[matched[1]] : "";
+    return {responseCode:matched ? 200 : 404,
+      responseHeaders:[{name:"Content-Type",value:"text/html; charset=utf-8"}],
+      body:Buffer.from(body).toString("base64")};
   });
-  const {targetId} = await send("Target.createTarget",{url:"about:blank"});
-  ({sessionId:session} = await send("Target.attachToTarget",{targetId,flatten:true}));
-  await send("Fetch.enable",{patterns:[{urlPattern:"*"}]});
-  async function evaluate(expression) {
-    const r = await send("Runtime.evaluate",{expression,awaitPromise:true,returnByValue:true});
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  }
   async function visit(page) {
     await send("Page.navigate",{url:"https://claude.ai/settings/" + page});
     for (let i=0; i<50; i++) {

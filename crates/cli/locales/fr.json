@@ -67,5 +67,9 @@
   "missing": "Argument requis manquant",
   "conflict": "Arguments incompatibles",
   "invalid_args": "Arguments incorrects",
-  "help_hint": "Pour obtenir de l’aide, lancez cusage --help."
+  "help_hint": "Pour obtenir de l’aide, lancez cusage --help.",
+  "code.workspace": "Afficher, définir ou dissocier le dossier de projet de ce profil",
+  "arg.path": "Chemin absolu ou relatif du dossier de projet",
+  "arg.clear": "Dissocier le dossier de projet enregistré",
+  "path_token": "CHEMIN"
 }

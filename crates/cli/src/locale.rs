@@ -78,6 +78,7 @@ impl Catalog {
             ("<LANG>", "lang_token"),
             ("<INTERVAL>", "interval_token"),
             ("[ARGS]", "args_token"),
+            ("[PATH]", "path_token"),
         ] {
             let value = self.text(key);
             let replacement = match token {

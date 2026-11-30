@@ -33,20 +33,27 @@
     overview(account) {
       const preview = account.workspace_dir ? `<code class="path">${html(account.workspace_dir)}</code>` : label('unset');
       return `<section class="section" data-ws-section="${html(account.id)}"><h2 class="section-title">${label('workspace')}</h2>
-        <div class="box"><p class="timestamp">${preview}</p>${actions()}</div></section>`;
+        <div class="box ws-panel"><p class="ws-path">${preview}</p><div class="ws-launch">${actions()}</div></div></section>`;
     },
     settings(account) {
       return `<section class="section" data-ws-section="${html(account.id)}"><h2 class="section-title">${label('workspace')}</h2>
-        <div class="box"><div class="form"><label for="workspace-directory">${label('folder')}</label><div class="field-row">
+        <div class="box ws-panel"><div class="form ws-directory"><label for="workspace-directory">${label('folder')}</label><div class="field-row">
           <input type="text" id="workspace-directory" data-ws-directory autocomplete="off" spellcheck="false" value="${html(account.workspace_dir || '')}">
-          ${button('choose', 'choose')}</div><div class="actions">${button('save', 'save')}${account.workspace_dir ? button('clear', 'clear') : ''}</div></div>
-          <p class="muted">${label('shared')}</p>${actions()}<div class="actions">${button('login', 'login')}</div>
+          ${button('choose', 'choose')}</div><div class="actions">${button('save', 'save')}<button type="button" class="btn" data-ws-action="clear"${account.workspace_dir ? '' : ' disabled'}>${label('clear')}</button></div>
+          <p class="muted">${label('shared')}</p></div>
+          <div class="ws-launch">${actions()}${button('login', 'login')}</div>
         </div></section>`;
     },
   };
 
-  async function save(id, path) {
+  async function save(id, path, input) {
+    const before = input?.value;
     await dispatch('workspace_save', {id, directory: path || null});
+    if (input?.isConnected) {
+      // A user can continue typing while the native request is running.
+      if (input.value === before) input.value = path || '';
+      input.defaultValue = path || '';
+    }
     if (refreshRunning) await refreshRunning;
     await refresh();
   }
@@ -59,17 +66,21 @@
     if (pending.has(id)) return;
     pending.add(id);
     document.body.dataset.wsBusy = '';
-    trigger.disabled = true;
+    const focusWasInput = document.activeElement?.matches('[data-ws-directory]');
+    const fromSettings = !!section.querySelector('[data-ws-directory]');
+    trigger.setAttribute('aria-busy', 'true');
+    trigger.setAttribute('aria-disabled', 'true');
     const input = section.querySelector('[data-ws-directory]');
     const action = trigger.dataset.wsAction;
     clearError();
     try {
       if (action === 'choose') {
         const picked = await dispatch('workspace_pick', {id});
-        if (picked !== null) { input.value = picked; input.focus(); }
+        const field = document.querySelector('[data-ws-directory]');
+        if (picked !== null && field?.closest('[data-ws-section]').dataset.wsSection === id) field.value = picked;
       } else if (action === 'save' || action === 'clear') {
         const path = action === 'clear' ? '' : input.value;
-        await save(id, path);
+        await save(id, path, input);
         toast(label(path ? 'saved' : 'cleared'));
       } else if (action === 'open') {
         const opened = await dispatch('workspace_open_default', {id});
@@ -83,7 +94,7 @@
             path = await dispatch('workspace_pick', {id});
             if (path === null) return;
           }
-          if (path !== account.workspace_dir) await save(id, path);
+          if (path !== account.workspace_dir) await save(id, path, input);
         }
         await dispatch(action === 'login' ? 'workspace_login' : 'workspace_open_code', {id});
         toast(label('terminal'));
@@ -93,7 +104,16 @@
     } finally {
       pending.delete(id);
       if (!pending.size) delete document.body.dataset.wsBusy;
-      trigger.disabled = false;
+      trigger.removeAttribute('aria-disabled');
+      trigger.removeAttribute('aria-busy');
+      if (document.activeElement === document.body) {
+        const current = document.querySelector('[data-ws-section]');
+        if (current?.dataset.wsSection === id && !!current.querySelector('[data-ws-directory]') === fromSettings) {
+          const replacement = current.querySelector(`[data-ws-action="${action}"]:not(:disabled)`);
+          const target = focusWasInput || !replacement ? current.querySelector('[data-ws-directory]') : replacement;
+          target?.focus({preventScroll: true});
+        }
+      }
     }
   });
   document.addEventListener('keydown', event => {

@@ -67,5 +67,9 @@
   "missing": "Falta um argumento obrigatório",
   "conflict": "Argumentos incompatíveis",
   "invalid_args": "Argumentos inválidos",
-  "help_hint": "Para consultar a ajuda, execute cusage --help."
+  "help_hint": "Para consultar a ajuda, execute cusage --help.",
+  "code.workspace": "Mostrar, guardar ou remover a pasta do projeto deste perfil",
+  "arg.path": "Caminho absoluto ou relativo da pasta do projeto",
+  "arg.clear": "Remover a pasta do projeto guardada",
+  "path_token": "CAMINHO"
 }
