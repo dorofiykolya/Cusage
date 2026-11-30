@@ -137,9 +137,11 @@
     if (anchor) scroller.scrollTop += anchor.getBoundingClientRect().top - before;
   });
 
+  dialog.addEventListener('close', () => document.body.classList.remove('updates-open'));
   button.addEventListener('click', () => {
     button.focus({preventScroll:true});
     dialog.showModal();
+    document.body.classList.add('updates-open');
     scroller.scrollTop = 0;
     render();
     status();

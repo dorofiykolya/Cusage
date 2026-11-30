@@ -224,17 +224,14 @@ code.path { word-break:break-all; user-select:all; }
 #cli-help { height:var(--dialog-height); }
 #cli-help[open], #updates-panel[open] { display:flex; flex-direction:column; }
 #cli-help::backdrop { background:rgba(20,20,38,.48); }
-#updates-panel::backdrop {
-  background-color:rgba(21,24,40,.29);
-  -webkit-backdrop-filter:blur(3px);
-  backdrop-filter:blur(3px);
-}
+#updates-panel::backdrop { background-color:rgba(21,24,40,.29); }
 :root[data-theme="dark"] #updates-panel::backdrop { background-color:rgba(7,9,17,.38); }
-@media (prefers-reduced-transparency:reduce) {
-  #updates-panel::backdrop { -webkit-backdrop-filter:none; backdrop-filter:none; }
+body.updates-open > :is(.shell, #toast) { filter:blur(2px); }
+@media (prefers-reduced-transparency:reduce), (forced-colors:active) {
+  body.updates-open > :is(.shell, #toast) { filter:none; }
 }
 @media (forced-colors:active) {
-  #updates-panel::backdrop { background-color:transparent; -webkit-backdrop-filter:none; backdrop-filter:none; }
+  #updates-panel::backdrop { background-color:transparent; }
 }
 .cli-head { flex:none; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px var(--dialog-inset); border-bottom:1px solid var(--line); }
 .cli-head h2 { min-width:0; overflow-wrap:anywhere; font-size:clamp(21px, 3vw, 25px); line-height:1.25; }

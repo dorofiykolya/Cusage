@@ -116,4 +116,11 @@ test("sidebar rings, narrow translated layouts, and keyboard state across polls"
   assert.deepEqual(await evaluate(`[document.activeElement.id, document.activeElement.value,
     document.activeElement.selectionStart, document.activeElement.selectionEnd]`),
     ["account-name","Unsaved rename",2,7]);
+
+  await evaluate(`document.querySelector('#open-updates').click()`);
+  assert.deepEqual(await evaluate(`[getComputedStyle(document.querySelector('.shell')).filter,
+    getComputedStyle(document.querySelector('#updates-panel')).filter]`), ["blur(2px)", "none"]);
+  await evaluate(`document.querySelector('#updates-close').click()`);
+  await waitFor(`!document.body.classList.contains('updates-open')`);
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.shell')).filter`), "none");
 });
