@@ -51,7 +51,7 @@ While that browser profile is running, the extension refreshes its Usage tab and
 
 The ring beside each account shows its lowest known remaining quota. Its center identifies the period. The two figures under the name show both windows. Green, amber and coral indicate above 45%, up to 45%, and up to 15% remaining. A dashed ring means neither window has a current percentage.
 
-The collector recognizes English labels on personal subscription pages. Workspace names, account identifiers and amounts shown by Claude keep their original spelling. The app supports English, Spanish, Portuguese, Italian, German, Ukrainian and French, with system, light and dark themes. [Claude usage limits](https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work) · [Subscription invoices](https://support.claude.com/en/articles/16607638-understanding-your-pro-max-or-ultra-plan-invoices)
+The collector recognizes English labels on personal subscription pages. Workspace names, account identifiers and amounts shown by Claude keep their original spelling. Use the globe in the sidebar to choose English, Spanish, Portuguese, Italian, German, Ukrainian or French. The appearance icon beside it switches between system, light and dark themes. [Claude usage limits](https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work) · [Subscription invoices](https://support.claude.com/en/articles/16607638-understanding-your-pro-max-or-ultra-plan-invoices)
 
 ## Work on the same project with different accounts
 

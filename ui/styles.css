@@ -308,8 +308,15 @@ code.path { word-break:break-all; user-select:all; }
   .rail #open-cli-help { grid-area:help; }
   .rail #open-updates { grid-area:updates; }
   .rail .rail-help { margin:0; padding:4px 0; align-self:center; }
-  .rail .theme-control, .rail .language-control + .theme-control { display:grid; grid-template-columns:minmax(0,1fr); justify-self:stretch; text-align:left; gap:3px; margin:0; border:0; padding:0; }
+  .rail .theme-control, .rail .language-control + .theme-control { display:grid; grid-template-columns:20px minmax(0,1fr); justify-self:stretch; text-align:left; gap:8px; margin:0; border:0; padding:0; }
   .rail .theme-control { grid-area:theme; }
   .rail .language-control { grid-area:language; }
   .rail .theme-control select { width:100%; min-height:29px; }
 }
+
+.rail .theme-control { display:grid; grid-template-columns:20px minmax(0,1fr); align-items:center; column-gap:10px; }
+.rail .theme-control select { width:100%; min-width:0; min-height:31px; }
+.preference-icon { width:18px; height:18px; justify-self:center; color:var(--muted); fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; }
+.theme-icon :is(.icon-light,.icon-dark) { display:none; }
+:root[data-theme-preference="dark"] .icon-system, :root[data-theme-preference="light"] .icon-system { display:none; }
+:root[data-theme-preference="dark"] .icon-dark, :root[data-theme-preference="light"] .icon-light { display:inline; }

@@ -184,7 +184,11 @@
     });
   });
   openButton.addEventListener('click', () => {
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      // WebKit does not focus buttons on pointer activation. Set the native dialog's return target.
+      openButton.focus({preventScroll:true});
+      dialog.showModal();
+    }
     scroller.scrollTop = 0;
     loadGuide();
   });
@@ -192,6 +196,7 @@
   guide.addEventListener('click', async (event) => {
     const control = event.target.closest('button');
     if (!control) return;
+    control.focus({preventScroll:true});
     if (control.hasAttribute('data-copy')) { await copyCode(control); return; }
     if (control.hasAttribute('data-retry')) { await loadGuide(); return; }
     if (control.id !== 'enable-cli' || enabling) return;

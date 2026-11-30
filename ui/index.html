@@ -26,7 +26,8 @@
       <nav id="accounts" data-tr-aria-label="accountList" aria-label="Акаунти Claude"></nav>
       <button id="open-cli-help" type="button" class="rail-help" aria-haspopup="dialog"><span aria-hidden="true" class="terminal-mark">›_</span><span id="cli-link-label">Довідка CLI</span></button>
       <button id="open-updates" type="button" class="rail-help" aria-haspopup="dialog"><span aria-hidden="true" class="update-mark">↻</span><span id="updates-link-label">Оновлення</span><i class="update-dot" hidden></i></button>
-      <label class="theme-control language-control" for="language-choice"><span data-i18n="language">Мова</span>
+      <label class="theme-control language-control" for="language-choice" data-tr-title="language" title="Мова">
+        <svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
         <select id="language-choice" data-tr-aria-label="language" aria-label="Мова">
           <option lang="en" value="en">English</option><option lang="es" value="es">Español</option>
           <option lang="pt" value="pt">Português</option><option lang="it" value="it">Italiano</option>
@@ -34,7 +35,12 @@
           <option lang="fr" value="fr">Français</option>
         </select>
       </label>
-      <label class="theme-control" for="theme-choice"><span data-i18n="theme">Тема</span>
+      <label class="theme-control" for="theme-choice" data-tr-title="theme" title="Тема">
+        <svg class="preference-icon theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <g class="icon-system"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></g>
+          <g class="icon-light"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+          <path class="icon-dark" d="M20 14.8A8.5 8.5 0 0 1 9.2 4a8.5 8.5 0 1 0 10.8 10.8z"/>
+        </svg>
         <select id="theme-choice" data-tr-aria-label="theme" aria-label="Тема оформлення">
           <option data-i18n="system" value="system">Системна</option>
           <option data-i18n="light" value="light">Світла</option>

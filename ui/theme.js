@@ -9,6 +9,7 @@
   function apply() {
     const theme = preference === 'system' ? (system.matches ? 'dark' : 'light') : preference;
     document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.themePreference = preference;
     const selector = document.getElementById('theme-choice');
     if (selector) selector.value = preference;
   }

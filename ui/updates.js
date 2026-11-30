@@ -137,13 +137,16 @@
   });
 
   button.addEventListener('click', () => {
+    button.focus({preventScroll:true});
     dialog.showModal();
     scroller.scrollTop = 0;
     render();
     status();
   });
   primary.addEventListener('click', () => {
-    if (primary.getAttribute('aria-disabled') !== 'true') run(primary.dataset.action);
+    if (primary.getAttribute('aria-disabled') === 'true') return;
+    primary.focus({preventScroll:true});
+    run(primary.dataset.action);
   });
   $('#updates-releases').addEventListener('click', async () => {
     if (!invoke) return;

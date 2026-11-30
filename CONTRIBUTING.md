@@ -33,7 +33,7 @@ The first command builds both executables into the same directory. The GUI locat
 cargo fmt --all -- --check
 cargo test --locked --release --workspace
 cargo build --locked --release --workspace
-node --test extension/tests/worker.test.mjs extension/tests/browser.test.mjs extension/tests/locales.test.mjs
+node --test extension/tests/worker.test.mjs extension/tests/browser.test.mjs extension/tests/locales.test.mjs tests/dashboard.test.mjs
 python3 scripts/smoke.py
 ```
 
