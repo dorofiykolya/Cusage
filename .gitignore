@@ -1,0 +1,16 @@
+/target/
+/dist/
+.DS_Store
+/crates/desktop/gen/
+/crates/desktop/binaries/
+/crates/desktop/target/
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+*.sqlite3
+*.sqlite3-*
+__pycache__/
+node_modules/

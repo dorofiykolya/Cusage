@@ -1,0 +1,16 @@
+name: Feature proposal
+description: Describe a workflow Cusage could support
+body:
+  - type: textarea
+    id: workflow
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What behavior would help?
+      description: Mention the operating system and whether this concerns the GUI, CLI or browser extension.
+    validations:
+      required: true
