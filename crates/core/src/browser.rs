@@ -1,5 +1,6 @@
 //! Chromium native messaging transport for the optional browser usage collector.
 use anyhow::{ensure, Context, Result};
+use rusqlite::{params, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
@@ -15,7 +16,7 @@ enum Message {
     Language,
     List,
     Bind {
-        id: String,
+        id: Option<String>,
         email: String,
     },
     Ingest {
@@ -71,8 +72,11 @@ struct Billing {
     renewal_at: Option<i64>,
 }
 
-fn validate_identity(id: &str, email: &str) -> Result<()> {
-    ensure!(valid_text(id, 200), "Invalid account ID");
+fn validate_identity(id: Option<&str>, email: &str) -> Result<()> {
+    ensure!(
+        id.is_none_or(|id| valid_text(id, 200)),
+        "Invalid account ID"
+    );
     ensure!(
         valid_text(email, 254)
             && !email.chars().any(char::is_whitespace)
@@ -92,6 +96,50 @@ fn valid_time(value: Option<i64>) -> bool {
     value.is_none_or(|time| (0..=4_102_444_800).contains(&time))
 }
 
+// Only explicit confirmations advance this counter. Regular background snapshots
+// must never navigate another user's open onboarding screen.
+pub fn latest_pairing(id: Option<&str>) -> Result<Option<Value>> {
+    Ok(crate::database()?.query_row(
+        "SELECT account_id, sequence FROM browser_pairings WHERE ?1 IS NULL OR account_id=?1 ORDER BY sequence DESC LIMIT 1",
+        [id],
+        |row| Ok(json!({"id": row.get::<_, String>(0)?, "sequence": row.get::<_, i64>(1)?})),
+    ).optional()?)
+}
+
+fn pair_profile(requested: Option<&str>, email: &str) -> Result<Value> {
+    validate_identity(requested, email)?;
+    let email = crate::normalized_email(email)?;
+    let mut db = crate::database()?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let id = if let Some(id) = requested {
+        id.to_owned()
+    } else {
+        let mut find = tx.prepare("SELECT account_id FROM identities WHERE email=?1 LIMIT 2")?;
+        let mut matches = find.query_map([&email], |row| row.get::<_, String>(0))?;
+        let first = matches.next().transpose()?;
+        ensure!(
+            matches.next().transpose()?.is_none(),
+            "Choose the matching Cusage account for this email"
+        );
+        match first {
+            Some(id) => id,
+            None => crate::insert_account(&tx, &email.chars().take(80).collect::<String>())?.id,
+        }
+    };
+    crate::store_email(&tx, &id, &email)?;
+    let name: String = tx.query_row("SELECT name FROM accounts WHERE id=?1", [&id], |row| {
+        row.get(0)
+    })?;
+    tx.execute(
+        "INSERT INTO browser_pairings(account_id, sequence)
+                VALUES(?1, (SELECT COALESCE(MAX(sequence),0)+1 FROM browser_pairings))
+                ON CONFLICT(account_id) DO UPDATE SET sequence=excluded.sequence",
+        params![id],
+    )?;
+    tx.commit()?;
+    Ok(json!({"id":id, "name":name}))
+}
+
 fn handle(value: &[u8]) -> Result<Value> {
     match serde_json::from_slice(value).context("Invalid native message")? {
         Message::Language => Ok(json!({"language": crate::language::current()})),
@@ -102,13 +150,9 @@ fn handle(value: &[u8]) -> Result<Value> {
                 .collect();
             Ok(json!({ "accounts": accounts }))
         }
-        Message::Bind { id, email } => {
-            validate_identity(&id, &email)?;
-            crate::bind_email(&id, &email)?;
-            Ok(json!({}))
-        }
+        Message::Bind { id, email } => pair_profile(id.as_deref(), &email),
         Message::Ingest { id, email, data } => {
-            validate_identity(&id, &email)?;
+            validate_identity(Some(&id), &email)?;
             ensure!(data.windows.len() <= 24, "Too many usage windows");
             ensure!(
                 !data.windows.is_empty() || data.bonus.is_some() || data.billing.is_some(),

@@ -47,9 +47,6 @@
   "unavailable": {
     "message": "L’extension est temporairement indisponible."
   },
-  "add_first": {
-    "message": "Ajoutez d’abord un compte dans Cusage ou avec la CLI."
-  },
   "confirm_email": {
     "message": "Vérifiez que cette adresse e-mail correspond au compte local sélectionné."
   },
@@ -89,9 +86,6 @@
   "disconnect_first": {
     "message": "Dissociez d’abord le profil actuel."
   },
-  "choose_account": {
-    "message": "Sélectionnez un compte local existant."
-  },
   "changed": {
     "message": "L’adresse e-mail a changé ou est indisponible. Vérifiez-la à nouveau."
   },
@@ -121,5 +115,11 @@
   },
   "billing_label": {
     "message": "Facturation"
+  },
+  "match_email": {
+    "message": "Associer par adresse e-mail vérifiée"
+  },
+  "upgrade_host": {
+    "message": "Mettez Cusage à jour, puis réactivez la connexion au navigateur dans l’application."
   }
 }

@@ -790,5 +790,41 @@
     "Zum Schließen die Eingabetaste drücken",
     "Натисніть Enter, щоб закрити",
     "Appuyez sur Entrée pour fermer"
+  ],
+  "Choose the matching Cusage account for this email": [
+    "Choose the matching Cusage account for this email",
+    "Elige la cuenta de Cusage correspondiente a este correo",
+    "Escolha a conta do Cusage correspondente a este e-mail",
+    "Scegli l’account Cusage associato a questa email",
+    "Wähle das passende Cusage-Konto für diese E-Mail-Adresse",
+    "Оберіть відповідний акаунт Cusage для цієї адреси",
+    "Sélectionnez le compte Cusage correspondant à cette adresse e-mail"
+  ],
+  "This email already belongs to a Claude profile. Select the existing account and sign in there.": [
+    "This email already belongs to a Claude profile. Select the existing account and sign in there.",
+    "Este correo ya pertenece a un perfil de Claude. Selecciona la cuenta existente e inicia sesión allí.",
+    "Este e-mail já pertence a um perfil do Claude. Selecione a conta existente e entre por ela.",
+    "Questa email è già associata a un profilo Claude. Seleziona l’account esistente e accedi da lì.",
+    "Diese E-Mail-Adresse gehört bereits zu einem Claude-Profil. Wähle das bestehende Konto aus und melde dich dort an.",
+    "Цю адресу вже прив’язано до профілю Claude. Виберіть наявний акаунт і увійдіть у ньому.",
+    "Cette adresse e-mail est déjà associée à un profil Claude. Sélectionnez le compte existant et connectez-vous depuis celui-ci."
+  ],
+  "Sign-in timed out. Try signing in again.": [
+    "Sign-in timed out. Try signing in again.",
+    "El inicio de sesión ha caducado. Vuelve a intentarlo.",
+    "O tempo para entrar terminou. Tente entrar novamente.",
+    "Il tempo per accedere è scaduto. Riprova.",
+    "Die Zeit für die Anmeldung ist abgelaufen. Melde dich erneut an.",
+    "Час для входу минув. Спробуйте увійти ще раз.",
+    "Le délai de connexion a expiré. Réessayez de vous connecter."
+  ],
+  "Another Cusage window is signing in. Finish or cancel that sign-in first.": [
+    "Another Cusage window is signing in. Finish or cancel that sign-in first.",
+    "Hay un inicio de sesión en otra ventana de Cusage. Complétalo o cancélalo primero.",
+    "Há um login em andamento em outra janela do Cusage. Conclua ou cancele esse login primeiro.",
+    "È in corso un accesso in un’altra finestra di Cusage. Completa o annulla prima quell’accesso.",
+    "In einem anderen Cusage-Fenster läuft eine Anmeldung. Schließe sie zuerst ab oder brich sie ab.",
+    "В іншому вікні Cusage уже триває вхід. Спершу завершіть або скасуйте його там.",
+    "Une connexion est en cours dans une autre fenêtre de Cusage. Terminez-la ou annulez-la d’abord."
   ]
 }

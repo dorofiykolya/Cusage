@@ -6,6 +6,7 @@ use anyhow::{bail, ensure, Context, Result};
 use cusage_core as core;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use tauri::Manager;
 
 fn companion() -> Result<PathBuf> {
     let exe = std::env::current_exe()?;
@@ -92,8 +93,9 @@ fn perform(action: &str, p: &Value) -> Result<Value> {
             open::that_detached(core::integration::export_extension()?)?;
             Ok(Value::Null)
         }
+        "browser_pairing" => Ok(json!(core::browser::latest_pairing(p["id"].as_str())?)),
         "open_usage" => {
-            open::that_detached("https://claude.ai/settings/usage")?;
+            open::that_detached("https://claude.ai/settings/usage#claudeuse-monitor")?;
             Ok(Value::Null)
         }
         "setup_code" => {
@@ -110,9 +112,30 @@ fn perform(action: &str, p: &Value) -> Result<Value> {
 }
 
 #[tauri::command]
-async fn dispatch(action: String, params: Value) -> std::result::Result<Value, String> {
+async fn dispatch(
+    app: tauri::AppHandle,
+    action: String,
+    params: Value,
+) -> std::result::Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        perform(&action, &params).map_err(|e| {
+        let result = (|| -> Result<Value> {
+            let auth = app.state::<core::code::signin::SignIn>();
+            let mut snapshot = match action.as_str() {
+                "auth_start" => auth.start(params["id"].as_str(), &companion()?)?,
+                "auth_status" => auth.status(),
+                "auth_cancel" => auth.cancel(),
+                "auth_open_install" => {
+                    open::that_detached("https://code.claude.com/docs/en/quickstart")?;
+                    return Ok(Value::Null);
+                }
+                _ => return perform(&action, &params),
+            };
+            if let Some(error) = &mut snapshot.error {
+                *error = core::language::localize_error(error, &core::language::preferred());
+            }
+            Ok(serde_json::to_value(snapshot)?)
+        })();
+        result.map_err(|e| {
             core::language::localize_error(&format!("{e:#}"), &core::language::preferred())
         })
     })
@@ -138,6 +161,7 @@ fn main() {
                 .build(),
         )
         .manage(updates::UpdateState::default())
+        .manage(core::code::signin::SignIn::default())
         .setup(|_| {
             #[cfg(target_os = "linux")]
             if std::env::var_os("APPIMAGE").is_some() {
@@ -158,6 +182,11 @@ fn main() {
             set_theme,
             updates::updater_action
         ])
-        .run(tauri::generate_context!())
-        .expect("Cusage window could not start");
+        .build(tauri::generate_context!())
+        .expect("Cusage window could not start")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                app.state::<core::code::signin::SignIn>().cancel();
+            }
+        });
 }

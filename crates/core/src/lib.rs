@@ -55,6 +55,10 @@ fn database() -> Result<Connection> {
             id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL
         );
         CREATE TABLE IF NOT EXISTS identities (account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, email TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS browser_pairings (
+            account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, sequence INTEGER UNIQUE NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS account_code_profiles (account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, profile_id TEXT NOT NULL UNIQUE);
         CREATE TABLE IF NOT EXISTS account_workspaces (account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, directory TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS observations (
             account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -107,6 +111,9 @@ pub struct Account {
     pub name: String,
     pub created_at: i64,
     pub workspace_dir: Option<String>,
+    /// A collector has verified the identity of this account.
+    pub authenticated: bool,
+    pub browser_paired: bool,
     /// Time of last quota observation, independent of billing observations.
     pub sources: BTreeMap<String, i64>,
     pub windows: Vec<Window>,
@@ -127,6 +134,12 @@ pub fn add_account(name: &str) -> Result<Account> {
     let name = checked_name(name)?;
     let mut db = database()?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let account = insert_account(&tx, name)?;
+    tx.commit()?;
+    Ok(account)
+}
+
+fn insert_account(tx: &rusqlite::Transaction<'_>, name: &str) -> Result<Account> {
     let slug = name
         .to_ascii_lowercase()
         .split(|c: char| !c.is_ascii_alphanumeric())
@@ -150,7 +163,6 @@ pub fn add_account(name: &str) -> Result<Account> {
         "INSERT INTO accounts VALUES (?1,?2,?3)",
         params![id, name, created_at],
     )?;
-    tx.commit()?;
     Ok(Account {
         id,
         name: name.into(),
@@ -172,6 +184,15 @@ pub fn rename_account(id: &str, name: &str) -> Result<()> {
 
 /// Both collectors must observe the same authenticated identity for this local record.
 pub fn bind_email(id: &str, email: &str) -> Result<()> {
+    let email = normalized_email(email)?;
+    let mut db = database()?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    store_email(&tx, id, &email)?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn normalized_email(email: &str) -> Result<String> {
     let email = email.trim().to_lowercase();
     ensure!(
         email.len() <= 320
@@ -180,8 +201,10 @@ pub fn bind_email(id: &str, email: &str) -> Result<()> {
             && !email.chars().any(char::is_control),
         "Не вдалося підтвердити email акаунта в Claude"
     );
-    let mut db = database()?;
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    Ok(email)
+}
+
+fn store_email(tx: &rusqlite::Transaction<'_>, id: &str, email: &str) -> Result<()> {
     ensure!(
         tx.prepare("SELECT 1 FROM accounts WHERE id=?1")?
             .exists([id])?,
@@ -193,7 +216,6 @@ pub fn bind_email(id: &str, email: &str) -> Result<()> {
     )?;
     ensure!(tx.prepare("SELECT 1 FROM identities WHERE account_id=?1 AND email=?2")?.exists(params![id,email])?,
         "До цього запису вже прив’язано інший акаунт Claude. Оберіть відповідний профіль або додайте окремий запис.");
-    tx.commit()?;
     Ok(())
 }
 
@@ -272,8 +294,11 @@ pub fn get_account(id: &str) -> Result<Account> {
 
 fn read_accounts(db: &Connection, id: Option<&str>) -> Result<Vec<Account>> {
     let mut stmt = db.prepare(
-        "SELECT a.id,a.name,a.created_at,o.source,o.section,o.observed_at,o.payload,w.directory
+        "SELECT a.id,a.name,a.created_at,o.source,o.section,o.observed_at,o.payload,w.directory,
+                i.email IS NOT NULL, b.account_id IS NOT NULL
         FROM accounts a LEFT JOIN observations o ON a.id=o.account_id
+        LEFT JOIN identities i ON a.id=i.account_id
+        LEFT JOIN browser_pairings b ON a.id=b.account_id
         LEFT JOIN account_workspaces w ON a.id=w.account_id
         WHERE (?1 IS NULL OR a.id=?1)
         ORDER BY a.name COLLATE NOCASE,a.id,o.observed_at,o.source DESC,o.section",
@@ -288,6 +313,8 @@ fn read_accounts(db: &Connection, id: Option<&str>) -> Result<Vec<Account>> {
                 name: row.get(1)?,
                 created_at: row.get(2)?,
                 workspace_dir: row.get(7)?,
+                authenticated: row.get(8)?,
+                browser_paired: row.get(9)?,
                 ..Default::default()
             });
         }

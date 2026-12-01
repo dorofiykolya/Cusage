@@ -115,15 +115,11 @@ function form(kind, value, label, buttonLabel) {
   return `<form class="form" data-form="${kind}"><label for="account-name">${label}</label><div class="field-row"><input name="name" id="account-name" type="text" required maxlength="80" placeholder="${html(t('placeholder'))}" value="${html(value)}" autocomplete="off"><button class="btn primary" type="submit">${buttonLabel}</button></div></form>`;
 }
 
-function addScreen() {
-  return `<div class="first"><h1>${accounts.length ? t('add') : t('first')}</h1><p class="lead">${t('intro')}</p>${form('add', '', t('accountName'), t('add'))}${accounts.length ? `<div class="actions">${button('cancel-add', t('cancel'))}</div>` : ''}<aside class="onboarding"><span class="link-mark" aria-hidden="true">↻</span><div><h3>${t('desktopTitle')}</h3><p class="muted">${t('desktopIntro')}</p></div></aside></div>`;
-}
-
 function accountHeader(a) {
   const seen = lastSeen(a);
   return `<header>
-    <h1>${html(a.name)}</h1>
-    <p id="last-seen" class="last-seen" title="${seen ? html(stamp(seen)) : ''}">${seen ? t('lastData',{time:age(seen)}) : t('noData')}</p>
+    <h1 tabindex="-1">${html(a.name)}</h1>
+    <p id="last-seen" class="last-seen" title="${seen ? html(stamp(seen)) : ''}">${seen ? t('lastData',{time:age(seen)}) : t(signIn.confirmed(a) ? 'authConnected' : 'noData')}</p>
     <nav class="tabbar" aria-label="${t('tabs')}">
       <button type="button" data-page="overview" aria-pressed="${page === 'overview'}">${t('overview')}</button>
       <button type="button" data-page="settings" aria-pressed="${page === 'settings'}">${t('settings')}</button>
@@ -157,9 +153,9 @@ function overview(a) {
   if (bonus?.available === false) bonusText = t('unavailable');
   const hasSource = Boolean(lastSeen(a) || a.billing);
   const blank = `<div class="soft-box">
-    <h3>${hasSource ? t('awaitLimits') : t('connectSource')}</h3>
-    <p class="muted">${hasSource ? t('awaitIntro') : t('connectIntro')}</p>
-    <div class="actions">${button('settings', hasSource ? t('sources') : t('setupSource'), true)}</div>
+    <h3>${t('awaitLimits')}</h3>
+    <p class="muted">${t(a.browser_paired ? 'authBrowserQuota' : hasSource ? 'awaitIntro' : 'authQuota')}</p>
+    <div class="actions" data-ws-section="${html(a.id)}">${a.browser_paired || hasSource ? button('browser-settings', t('sources')) : CusageWorkspaces.openCodeButton() + button('browser-settings', t('authExtension'))}</div>
   </div>`;
   const billing = a.billing;
   let billingRows = '';
@@ -178,7 +174,7 @@ function overview(a) {
     <h2 class="section-title">${t('limits')}</h2>
     ${windows.length ? `<div class="windows">${windows.map(meter).join('')}</div>` : blank}
   </section>
-  ${CusageWorkspaces.overview(a)}
+  ${windows.length || hasSource || a.browser_paired ? CusageWorkspaces.overview(a) : ''}
   <section class="section">
     <h2 class="section-title">${t('resets')}</h2>
     <div class="detail-list">
@@ -205,7 +201,7 @@ function settings(a) {
     <section class="section">
       <h2 class="section-title">${t('sources')}</h2>
       <div class="box">
-        <h3>${t('browserTitle')}</h3>
+        <h3 id="browser-settings" tabindex="-1">${t('browserTitle')}</h3>
         <p class="muted">${t('browserIntro')}</p>
         <ol class="steps">
           <li>${t('browserStep1')}</li>
@@ -251,9 +247,10 @@ function render(force = false) {
   const a = getAccount();
   if (page !== 'add' && !a) page = accounts.length ? 'overview' : 'add';
   const isAdd = page === 'add';
+  const needsSignIn = isAdd || !signIn.confirmed(a);
   $('#trail').innerHTML = `${t('accounts')} <span>/</span> ${isAdd ? t('adding') : html(a?.name)}`;
   // Polls must leave a partially edited name and the user's keyboard focus in place.
-  const signature = isAdd ? `add:${accounts.length > 0}` : page === 'settings' ? `settings:${a.id}:${a.name}:${a.workspace_dir || ''}` : `overview:${JSON.stringify(a)}:${Math.floor(now()/60)}:${visibleWindows(a).map(usable)}`;
+  const signature = needsSignIn ? `auth:${isAdd ? '' : a.id}:${isAdd ? '' : a.name}:${accounts.length > 0}:${signIn.signature}` : page === 'settings' ? `settings:${a.id}:${a.name}:${a.workspace_dir || ''}` : `overview:${JSON.stringify(a)}:${Math.floor(now()/60)}:${visibleWindows(a).map(usable)}`;
   if (!force && signature === panelSignature) {
     if (a && !isAdd) {
       const time = $('#last-seen');
@@ -279,14 +276,16 @@ function render(force = false) {
   if (content.contains(active)) {
     if (active.id) focusSelector = `#${CSS.escape(active.id)}`;
     else {
-      const attribute = ['data-page', 'data-action', 'data-ws-action', 'type'].find(name => active.hasAttribute(name));
+      const attribute = ['data-page', 'data-action', 'data-auth', 'data-ws-action', 'type'].find(name => active.hasAttribute(name));
       if (attribute) focusSelector = `[${attribute}="${CSS.escape(active.getAttribute(attribute))}"]`;
     }
     if (active instanceof HTMLInputElement) caret = [active.selectionStart, active.selectionEnd];
   }
   panelKey = key;
   panelSignature = signature;
-  content.innerHTML = isAdd ? addScreen() : accountHeader(a) + (page === 'settings' ? settings(a) : overview(a));
+  const extensionDetailsOpen = samePanel && content.querySelector('.auth-extension')?.open;
+  content.innerHTML = needsSignIn ? signIn.markup(isAdd ? null : a) : accountHeader(a) + (page === 'settings' ? settings(a) : overview(a));
+  if (extensionDetailsOpen && content.querySelector('.auth-extension')) content.querySelector('.auth-extension').open = true;
   for (const draft of drafts) {
     const input = document.getElementById(draft.id);
     if (input) input.value = draft.value;
@@ -333,6 +332,7 @@ async function refresh() {
     try {
       const data = await dispatch('list');
       if (!Array.isArray(data)) throw new Error(t('badResponse'));
+      const followLogin = !loaded || page === 'add' || !signIn.confirmed(getAccount());
       accounts = data;
       if (!loaded) {
         try { selectedId = localStorage.getItem('cusage-account') || ''; } catch { /* Optional UI preference. */ }
@@ -341,8 +341,19 @@ async function refresh() {
       if (!loaded) page = accounts.length ? 'overview' : 'add';
       if (nativeError) clearError();
       nativeError = false;
+      const connected = await signIn.observe(data, !loaded);
+      const focusAfterLogin = connected && $('#content .auth-view')?.contains(document.activeElement);
       loaded = true;
+      if (connected) {
+        if (followLogin) {
+          remember(connected);
+          $('#search').value = '';
+          page = 'overview';
+        }
+        toast(t('authConnected'));
+      }
       render();
+      if (focusAfterLogin && !$('#content').hidden) $('#content h1')?.focus({preventScroll:true});
     } catch (err) {
       nativeError = true;
       showError(err);
@@ -387,9 +398,15 @@ function showPage(next, focusInput = false) {
     $('#workspace').classList.remove('showing-help');
     $('#open-cli-help').removeAttribute('aria-current');
   }
+  // A second unconnected row must never look like the owner of a pending browser login.
+  const activeTarget = signIn.activeTarget;
+  if (activeTarget !== undefined && (next === 'add' || !signIn.confirmed(getAccount()))) {
+    if (activeTarget) remember(activeTarget);
+    next = activeTarget ? 'overview' : 'add';
+  }
   page = next;
   render(true);
-  if (focusInput) $('#account-name')?.focus({preventScroll:fromHelp});
+  if (focusInput) ($('#content [data-auth="start"]') || $('#auth-title'))?.focus({preventScroll:fromHelp});
   else if (fromHelp) $('#workspace').focus({preventScroll:true});
   if (fromHelp) scroller.scrollTop = returning ? accountScroll : pageStart(scroller);
 }
@@ -416,26 +433,12 @@ $('#content').addEventListener('submit', async (event) => {
   submit.disabled = true;
   clearError();
   try {
-    if (form.dataset.form === 'add') {
-      const previousIds = new Set(accounts.map((a) => a.id));
-      const result = await dispatch('add', { name });
-      if (refreshRunning) await refreshRunning;
-      await refresh();
-      const added = accounts.find((a) => a.id === result?.id) || accounts.find((a) => !previousIds.has(a.id) && a.name === name);
-      if (!added) throw new Error(t('checkList'));
-      remember(added.id);
-      $('#search').value = '';
-      if ($('#cli-help').hidden) showPage('settings');
-      else { page = 'settings'; render(); }
-      toast(t('added'));
-    } else {
-      const id = selectedId;
-      await dispatch('rename', { id, name });
-      if (input.value.trim() === name) input.defaultValue = input.value;
-      if (refreshRunning) await refreshRunning;
-      await refresh();
-      toast(t('renamed'));
-    }
+    const id = selectedId;
+    await dispatch('rename', { id, name });
+    if (input.value.trim() === name) input.defaultValue = input.value;
+    if (refreshRunning) await refreshRunning;
+    await refresh();
+    toast(t('renamed'));
   } catch (err) { showError(err); }
   finally { submit.disabled = false; }
 });
@@ -449,6 +452,11 @@ $('#content').addEventListener('click', async (event) => {
   if (!control || control.disabled) return;
   if (control.dataset.page) { showPage(control.dataset.page); return; }
   const action = control.dataset.action;
+  if (action === 'browser-settings') {
+    showPage('settings');
+    $('#browser-settings').focus();
+    return;
+  }
   if (action === 'settings' || action === 'cancel-add') { showPage(action === 'settings' ? 'settings' : 'overview'); return; }
   const id = selectedId;
   control.disabled = true;
@@ -473,4 +481,5 @@ window.addEventListener('cusage-languagechange', () => {
 });
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 4000);
+window.addEventListener('focus', () => { if (loaded) refresh(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });

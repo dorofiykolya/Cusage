@@ -19,9 +19,21 @@ function installFixture(empty) {
   ];
   records[0].name = "W".repeat(68) + " Ω кінець";
   if (empty) records.length = 0;
-  const fixture = window.fixture = {records, language:"en", polls:0};
+  const fixture = window.fixture = {records, language:"en", polls:0, calls:[], auth:{state:"idle"}, receipt:null};
+  fixture.confirm = id => {
+    let entry = records.find(row => row.id === id);
+    if (!entry) { entry = {id, name:"verified@example.test", windows:[], sources:{}}; records.push(entry); }
+    entry.authenticated = true;
+    fixture.auth = {state:"connected", id};
+  };
   window.__TAURI__ = {core:{invoke:async (command, {action,params} = {}) => {
     if (command !== "dispatch") return {mode:"portable", stage:"idle", current:"test"};
+    fixture.calls.push({action,params});
+    if (action === "auth_start") return fixture.auth = {state:fixture.noCli ? "missing_cli" : "pending",...params};
+    if (action === "auth_status") return fixture.auth;
+    if (action === "auth_cancel") return fixture.auth = {state:"idle"};
+    if (action === "browser_pairing") return fixture.receipt;
+    if (action === "setup_browser") return {path:"/demo/extensions/Cusage"};
     if (action === "list") { fixture.polls++; return structuredClone(records); }
     if (action === "cli_info") return {command:"cusage", path:"/fixture/bin/cusage", shell:"Bash", on_path:true};
     if (action === "get_language") return fixture.language;
@@ -79,7 +91,7 @@ async function openDashboard(t, empty = false) {
   await send("Page.addScriptToEvaluateOnNewDocument",{source:`(${installFixture})(${empty})`});
   await send("Page.navigate",{url:new URL("../ui/index.html",import.meta.url).href});
   await send("Page.bringToFront");
-  await waitFor(empty ? `!!document.querySelector('[data-form="add"]')` :
+  await waitFor(empty ? `!!document.querySelector('[data-auth="start"]')` :
     'document.querySelectorAll("#accounts [data-select]").length === 6');
   return {send, evaluate, waitFor};
 }
@@ -202,14 +214,87 @@ test("CLI menu opens in the workspace and preserves the account across polls, tr
 
 test("CLI menu is available before adding an account", {timeout:45000}, async t => {
   const {evaluate, waitFor} = await openDashboard(t,true);
-  await evaluate(`document.querySelector("#account-name").value = "New account draft";
-    document.querySelector("#open-cli-help").click()`);
+  await evaluate(`document.querySelector("#open-cli-help").click()`);
   await waitFor(`${guideActive} && ${commands}.includes("cusage show work")`);
   await evaluate(`fixture.lastPoll = fixture.polls; fixture.poll()`);
   await waitFor(`fixture.polls > fixture.lastPoll && ${guideActive}`);
   assert.equal(await evaluate(`!!document.querySelector("dialog:modal")`),false);
   await evaluate(`document.querySelector("#add").click()`);
-  await waitFor(`document.querySelector('[data-form="add"] input')?.checkVisibility()`);
-  assert.equal(await evaluate(`document.querySelector("#account-name").value`),"New account draft");
+  await waitFor(`document.querySelector('[data-auth="start"]')?.checkVisibility()`);
+  assert.equal(await evaluate("document.activeElement.dataset.auth"),"start");
+  assert.deepEqual(await evaluate("window.fixtureErrors"),[]);
+});
+
+test("browser sign-in precedes creation, settings and quota configuration", {timeout:45000}, async t => {
+  const {send,evaluate,waitFor} = await openDashboard(t,true);
+  const exists = selector => `!!document.querySelector(${JSON.stringify(selector)})`;
+  const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const sign = '[data-auth="start"]';
+  await send("Emulation.setDeviceMetricsOverride",{width:320,height:600,deviceScaleFactor:1,mobile:false});
+  const texts = new Set();
+  for (const language of ["en","es","pt","it","de","uk","fr"]) {
+    await evaluate(`(() => { const input = document.querySelector("#language-choice");
+      input.value = "${language}"; input.dispatchEvent(new Event("change")); })()`);
+    await waitFor(`document.documentElement.lang === "${language}" && !document.querySelector("#language-choice").disabled`);
+    texts.add(await evaluate(`document.querySelector('${sign}').textContent`));
+    assert.ok(await evaluate(`document.documentElement.scrollWidth <= innerWidth + 1`));
+    assert.equal(await evaluate(exists("#account-name, [data-page=settings]")),false);
+  }
+  assert.equal(texts.size,7);
+  await click(sign);
+  await waitFor(exists('[data-auth="cancel"]:not(:disabled)'));
+  assert.equal(await evaluate("fixture.records.length"),0);
+  await click('[data-auth="cancel"]');
+  await waitFor(exists(sign));
+  await click(sign);
+  await waitFor(exists('[data-auth="cancel"]:not(:disabled)'));
+  await evaluate(`fixture.auth = {state:"failed", error:"Timed out"}; fixture.poll()`);
+  await waitFor(`document.querySelector(".auth-view [role=alert]")?.textContent.includes("Timed out")`);
+  await click(sign);
+  await waitFor(exists('[data-auth="cancel"]:not(:disabled)'));
+  await evaluate(`fixture.confirm("verified"); fixture.poll()`);
+  await waitFor(exists('[data-page="settings"]'));
+  assert.equal(await evaluate(`document.querySelector('#accounts [aria-current]').dataset.select`),"verified");
+  assert.ok(await evaluate(exists('.soft-box [data-ws-action="code"]')));
+  await click('[data-action="browser-settings"]');
+  assert.equal(await evaluate("document.activeElement.id"),"browser-settings");
+  assert.equal(await evaluate(`fixture.calls.filter(c=>c.action==="auth_start").length`),3);
+  assert.equal(await evaluate(`fixture.calls.some(c=>c.action==="add")`),false);
+  assert.deepEqual(await evaluate("window.fixtureErrors"),[]);
+});
+
+test("missing CLI opens Claude in browser and waits for a fresh verified extension pairing", {timeout:45000}, async t => {
+  const {evaluate,waitFor} = await openDashboard(t,true);
+  await evaluate(`fixture.noCli = true; fixture.receipt = {id:"earlier",sequence:1};
+    document.querySelector('[data-auth="start"]').click()`);
+  await waitFor(`!!document.querySelector(".auth-extension")`);
+  assert.deepEqual(await evaluate(`fixture.calls.filter(c=>["auth_start","browser_pairing","setup_browser","open_usage"].includes(c.action)).map(c=>c.action)`),
+    ["auth_start","browser_pairing","setup_browser","open_usage"]);
+  assert.equal(await evaluate("fixture.records.length"),0);
+  await evaluate(`fixture.confirm("earlier"); fixture.records[0].browser_paired = true; fixture.poll()`);
+  await waitFor(`!!document.querySelector('[data-select="earlier"]')`);
+  assert.ok(await evaluate(`!!document.querySelector(".auth-extension")`),"Old receipt cannot complete new sign-in");
+  await evaluate(`fixture.receipt = {id:"earlier",sequence:2}; fixture.poll()`);
+  await waitFor(`document.querySelector('#accounts [aria-current]')?.dataset.select === "earlier"
+    && !!document.querySelector('[data-page="settings"]')`);
+  assert.ok(await evaluate(`document.querySelector(".soft-box").textContent.includes(CusageI18n.t("authBrowserQuota"))
+    && !document.querySelector('.soft-box [data-ws-action="code"]')`));
+  assert.deepEqual(await evaluate("window.fixtureErrors"),[]);
+});
+
+test("existing empty records sign in in place and retain their display name", {timeout:45000}, async t => {
+  const {evaluate,waitFor} = await openDashboard(t);
+  await evaluate(`fixture.records.push({id:"old",name:"Old project",sources:{},windows:[]},
+    {id:"other",name:"Other project",sources:{},windows:[]}); fixture.poll()`);
+  await waitFor(`!!document.querySelector('[data-select="old"]')`);
+  await evaluate(`document.querySelector('[data-select="old"]').click();
+    document.querySelector('[data-auth="start"]').click();`);
+  await waitFor(`!!document.querySelector('[data-auth="cancel"]:not(:disabled)')`);
+  await evaluate(`document.querySelector('[data-select="other"]').click(); document.querySelector("#add").click()`);
+  assert.equal(await evaluate(`document.querySelector("#auth-title").textContent`),"Old project");
+  assert.deepEqual(await evaluate(`fixture.calls.find(c=>c.action==="auth_start").params`),{id:"old"});
+  await evaluate(`fixture.confirm("old"); fixture.poll()`);
+  await waitFor(`!!document.querySelector('[data-page="settings"]')`);
+  assert.equal(await evaluate(`document.querySelector("#content h1").textContent`),"Old project");
   assert.deepEqual(await evaluate("window.fixtureErrors"),[]);
 });

@@ -1,5 +1,7 @@
 //! Collect quota windows from Claude Code's documented statusLine input.
 //! Claude owns the isolated profile's sign-in and credential storage.
+pub mod signin;
+
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -13,10 +15,21 @@ const PAIR: &str = "cusage-account.json";
 const ACTIVE: &str = "CUSAGE_ACTIVE_CODE_PROFILE";
 
 fn profile(id: &str) -> Result<PathBuf> {
-    let account = crate::get_account(id)?;
+    let db = crate::database()?;
+    let profile_id: String = db
+        .query_row(
+            "SELECT COALESCE(p.profile_id,a.id) FROM accounts a
+             LEFT JOIN account_code_profiles p ON p.account_id=a.id WHERE a.id=?1",
+            [id],
+            |row| row.get(0),
+        )
+        .with_context(|| format!("Акаунт {id} не знайдено"))?;
+    profile_path(&profile_id)
+}
+
+fn profile_path(id: &str) -> Result<PathBuf> {
     ensure!(
-        account.id == id
-            && !id.is_empty()
+        !id.is_empty()
             && id
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')),
@@ -109,14 +122,19 @@ pub fn setup(id: &str, cli: &Path) -> Result<PathBuf> {
         "Expected the absolute path of the installed cusage CLI"
     );
     let dir = profile(id)?;
-    fs::create_dir_all(&dir)?;
+    prepare_dir(&dir)?;
+    configure(&dir, &collector_command(cli, id)?)?;
+    Ok(dir)
+}
+
+fn prepare_dir(dir: &Path) -> Result<()> {
+    fs::create_dir_all(dir)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))?;
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
     }
-    configure(&dir, &collector_command(cli, id)?)?;
-    Ok(dir)
+    Ok(())
 }
 
 fn configure(dir: &Path, command: &str) -> Result<()> {
@@ -166,25 +184,7 @@ fn configure(dir: &Path, command: &str) -> Result<()> {
 }
 
 fn claude(dir: &Path) -> Command {
-    // Desktop sessions on macOS and Linux may lack the native installer's bin directory.
-    let name = if cfg!(windows) {
-        "claude.exe"
-    } else {
-        "claude"
-    };
-    let program = std::env::var_os("PATH")
-        .and_then(|paths| {
-            std::env::split_paths(&paths)
-                .filter(|p| p.is_absolute())
-                .map(|p| p.join(name))
-                .find(|p| p.is_file())
-        })
-        .or_else(|| {
-            directories::BaseDirs::new()
-                .map(|dirs| dirs.home_dir().join(".local/bin").join(name))
-                .filter(|p| p.is_file())
-        });
-    let mut child = Command::new(program.as_deref().unwrap_or(Path::new(name)));
+    let mut child = Command::new(signin::executable().unwrap_or_else(|| "claude".into()));
     child.env("CLAUDE_CONFIG_DIR", dir);
     child
 }
@@ -227,6 +227,26 @@ impl std::fmt::Display for SignedOut {
 }
 impl std::error::Error for SignedOut {}
 
+fn status_identity(success: bool, stdout: &[u8]) -> Result<(Identity, String)> {
+    let data = serde_json::from_slice::<Value>(stdout);
+    if data
+        .as_ref()
+        .is_ok_and(|status| status["loggedIn"] == false)
+    {
+        return Err(SignedOut.into());
+    }
+    ensure!(success, "This Claude Code profile needs to sign in again");
+    let data = data.context("Invalid Claude auth status")?;
+    let observed = identity(&data)?;
+    let email = data["email"]
+        .as_str()
+        .filter(|s| !s.trim().is_empty())
+        .context(
+            "Claude did not report an email, so its usage cannot be attributed to this account",
+        )?;
+    Ok((observed, crate::normalized_email(email)?))
+}
+
 fn verify(id: &str, dir: &Path, pair_if_new: bool) -> Result<()> {
     // Only ask the official CLI for its public auth status. Its credential files
     // and Keychain entries are never opened by this app.
@@ -236,25 +256,8 @@ fn verify(id: &str, dir: &Path, pair_if_new: bool) -> Result<()> {
         .stdin(Stdio::null())
         .output()
         .context("Cannot start Claude Code; install the official claude CLI and add it to PATH")?;
-    let data = serde_json::from_slice::<Value>(&output.stdout);
-    if data
-        .as_ref()
-        .is_ok_and(|status| status["loggedIn"] == false)
-    {
-        return Err(SignedOut.into());
-    }
-    ensure!(
-        output.status.success(),
-        "This Claude Code profile needs to sign in again"
-    );
-    let data = data.context("Invalid Claude auth status")?;
-    let observed = identity(&data)?;
-    let email = data["email"]
-        .as_str()
-        .filter(|s| !s.trim().is_empty())
-        .context(
-            "Claude did not report an email, so its usage cannot be attributed to this account",
-        )?;
+    let (observed, email) = status_identity(output.status.success(), &output.stdout)?;
+    let email = email.as_str();
     let _lock = if pair_if_new {
         Some(profile_lock(dir)?)
     } else {

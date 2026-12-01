@@ -47,9 +47,6 @@
   "unavailable": {
     "message": "L’estensione non è al momento disponibile."
   },
-  "add_first": {
-    "message": "Aggiungi prima un account in Cusage o dalla CLI."
-  },
   "confirm_email": {
     "message": "Verifica che questa email appartenga all’account locale selezionato."
   },
@@ -89,9 +86,6 @@
   "disconnect_first": {
     "message": "Scollega prima il profilo attuale."
   },
-  "choose_account": {
-    "message": "Seleziona un account locale esistente."
-  },
   "changed": {
     "message": "L’email è cambiata o non è disponibile. Ripeti la verifica."
   },
@@ -121,5 +115,11 @@
   },
   "billing_label": {
     "message": "Fatturazione"
+  },
+  "match_email": {
+    "message": "Abbina tramite l’email verificata"
+  },
+  "upgrade_host": {
+    "message": "Aggiorna Cusage e riattiva il collegamento al browser nell’app."
   }
 }

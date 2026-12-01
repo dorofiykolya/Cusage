@@ -47,9 +47,6 @@
   "unavailable": {
     "message": "Die Erweiterung ist vorübergehend nicht verfügbar."
   },
-  "add_first": {
-    "message": "Füge zuerst ein Konto in Cusage oder über die CLI hinzu."
-  },
   "confirm_email": {
     "message": "Prüfe, ob diese E-Mail-Adresse zum ausgewählten lokalen Konto gehört."
   },
@@ -89,9 +86,6 @@
   "disconnect_first": {
     "message": "Trenne zuerst das aktuelle Profil."
   },
-  "choose_account": {
-    "message": "Wähle ein vorhandenes lokales Konto."
-  },
   "changed": {
     "message": "Die E-Mail-Adresse hat sich geändert oder ist nicht verfügbar. Prüfe sie erneut."
   },
@@ -121,5 +115,11 @@
   },
   "billing_label": {
     "message": "Abrechnung"
+  },
+  "match_email": {
+    "message": "Über bestätigte E-Mail-Adresse zuordnen"
+  },
+  "upgrade_host": {
+    "message": "Aktualisiere Cusage und aktiviere die Browserverbindung erneut in der App."
   }
 }

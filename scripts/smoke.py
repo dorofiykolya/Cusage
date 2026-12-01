@@ -3,6 +3,7 @@ import concurrent.futures
 import json
 import os
 from pathlib import Path
+import sqlite3
 import struct
 import subprocess
 import sys
@@ -93,4 +94,25 @@ fi
     project.rmdir()
     missing = subprocess.run([cli, "code", "run", work], env=env, capture_output=True)
     assert missing.returncode
+    # Two new browser profiles may confirm the same Claude identity simultaneously.
+    # An explicit pairing advances the onboarding receipt; usage refreshes do not.
+    email = "New.User@example.test"
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        bindings = list(pool.map(lambda _:send(dict(op="bind",email=email))["result"],range(2)))
+    browser_id = bindings[0]["id"]
+    assert bindings == [dict(id=browser_id,name=email.lower())] * 2
+    verified = json.loads(run("show",browser_id,"--json"))
+    assert verified["authenticated"] and verified["browser_paired"]
+    with sqlite3.connect(Path(folder)/"usage.sqlite3") as db:
+        def receipt():
+            return db.execute("SELECT account_id,sequence FROM browser_pairings ORDER BY sequence DESC LIMIT 1").fetchone()
+        assert receipt() == (browser_id,2)
+        assert send(dict(op="ingest",id=browser_id,email=email,data={"windows":[window]}))["ok"]
+        assert receipt() == (browser_id,2)
+        assert not send(dict(op="bind",id=work,email=email))["ok"]
+        assert receipt() == (browser_id,2)
+        other = run("add", "Another organization")
+        assert send(dict(op="bind",id=other,email=email))["ok"]
+        assert not send(dict(op="bind",email=email))["ok"]
+        assert receipt() == (other,3)
     print("PASS: framed native host, snapshots, identity, billing, CLI, concurrent writes and embedded extension")

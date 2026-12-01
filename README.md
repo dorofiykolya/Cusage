@@ -35,10 +35,18 @@ The release also includes portable archives and a `SHA256SUMS` file. On Linux, t
 
 ## Connect your accounts
 
-1. Open Cusage, click **+** and give the account a name. Under that account’s settings, enable the browser connection and copy the extension directory shown there.
-2. Use a separate Chrome, Chromium or Edge browser profile for each Claude login. Open `chrome://extensions` or `edge://extensions`, turn on developer mode and choose **Load unpacked**. Select the directory from Cusage.
-3. In the Cusage extension, open **Usage**. Sign in on Claude’s own page with the account you use in Claude Desktop, VS Code or the browser. If sign-in opens a chat, open **Usage** again from the extension. Set Claude’s website language to English for the collector.
-4. In the extension select the matching local account, verify the displayed email, then connect the profile. Enable Billing if you also want to collect plan information. Repeat for each account.
+Open Cusage and choose **Sign in to Claude**. To add another account later, click **+**. Your default browser opens the official Claude sign-in page. Choose the subscription you want to connect there, then return to Cusage. Once Claude confirms your identity, the account appears in the sidebar. You can rename it and choose a project folder in **Settings**.
+
+Cusage uses the official Claude Code client for this sign-in and checks for the client included in supported Claude Desktop and VS Code installations. Open **Claude Code workspace** for the connected account and use it normally. When Claude Code reports a quota after a model response, Cusage displays it. [Claude Code authentication](https://code.claude.com/docs/en/authentication) · [Usage fields](https://code.claude.com/docs/en/statusline#rate-limit-usage)
+
+### Sync usage from Claude Desktop and the browser
+
+Use the browser extension if you want background updates from the subscription’s Usage page or plan and renewal details from Billing. You can also connect this way on a computer without Claude Code.
+
+1. Choose the browser extension option during sign-in, or open the connected account’s **Settings** and enable the browser connection. Use a separate Chrome, Chromium or Edge profile for each login.
+2. Open `chrome://extensions` or `edge://extensions`, enable developer mode and choose **Load unpacked**. Select the extension directory shown by Cusage.
+3. In that browser profile, use the extension’s **Open Usage** action and sign in to Claude. The collector recognizes the English Usage and Billing labels.
+4. In the extension, choose **Verify email**, check the address and click **Connect profile**. By default Cusage matches the verified email or creates a new account for it. If you already made a named local record for this account, select it from the list. Enable Billing to include your subscription details.
 
 While that browser profile is running, the extension refreshes its Usage tab and optional Billing tab about every five minutes. Cusage can be closed. Reopen it or run `cusage list` to see the latest observations. The extension menu offers refresh, pause and disconnect. A changed identity pauses collection. The dashboard shows when each reading was taken.
 

@@ -34,7 +34,7 @@
   function dirty() {
     const inputs = document.querySelectorAll('#workspace form input:not([type=search]), [data-ws-directory]');
     return [...inputs].some((input) => input.value !== input.defaultValue)
-      || !!document.querySelector('[data-ws-busy], [data-workspace-busy], #workspace form [type=submit]:disabled, #workspace [data-action]:disabled');
+      || !!document.querySelector('[data-auth-busy], [data-ws-busy], [data-workspace-busy], #workspace form [type=submit]:disabled, #workspace [data-action]:disabled');
   }
 
   function text(element, value) {

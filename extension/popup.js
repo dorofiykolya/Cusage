@@ -58,10 +58,11 @@ async function render() {
     paint(binding);
   } else {
     const picker = get("account"), selected = picker.value;
-    picker.replaceChildren(...accounts.map(a => new Option(a.name,a.id)));
+    picker.replaceChildren(new Option(message("match_email"), ""), ...accounts.map(a => new Option(a.name,a.id)));
+    get("picker").hidden = accounts.length === 0;
     if (accounts.some(a => a.id === selected)) picker.value = selected;
-    get("connect").disabled = !detectedEmail || !accounts.length;
-    notice(accounts.length ? "" : message("add_first"));
+    get("connect").disabled = !detectedEmail;
+    notice("");
   }
 }
 function action(id, task) {
@@ -80,7 +81,7 @@ function action(id, task) {
       button.removeAttribute("aria-disabled");
       const section = button.closest("section");
       if (section.hidden && (section.contains(document.activeElement) || document.activeElement === document.body)) {
-        (current ? get("openUsage") : get("account")).focus({preventScroll:true});
+        (current ? get("openUsage") : get("usage")).focus({preventScroll:true});
       }
     }
   });
@@ -95,7 +96,7 @@ action("identify",async () => {
   const {email} = await call("identify");
   detectedEmail = email;
   get("identity").textContent = "Claude · " + email;
-  get("connect").disabled = !get("account").value;
+  get("connect").disabled = false;
   notice(message("confirm_email"));
 });
 action("connect",async () => {

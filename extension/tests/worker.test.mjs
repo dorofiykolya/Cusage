@@ -39,6 +39,7 @@ test("a browser profile binds an email, recovers closed tabs, and pauses on an a
       sendNativeMessage:async (_, msg) => {
         calls.push(msg);
         if (msg.op === "language") return {ok:true,result:{language:"de"}};
+        if (msg.op === "bind") return {ok:true,result:msg.id ? {id:msg.id,name:"Work"} : {id:"new-user",name:msg.email}};
         return {ok:true,result:msg.op==="list" ? {accounts:[{id:"work",name:"Work"}]} : {}};
       }
     },
@@ -66,6 +67,7 @@ test("a browser profile binds an email, recovers closed tabs, and pauses on an a
   tabs.clear();
   await request("refresh");
   assert.equal(tabs.size,2);
+  assert.equal(calls.filter(m=>m.op==="bind").length,2);
   nextEmail="changed@example.test";
   const writesBefore = calls.filter(m=>m.op==="ingest").length;
   const switched = (await request("refresh")).result.binding;
@@ -73,7 +75,13 @@ test("a browser profile binds an email, recovers closed tabs, and pauses on an a
   assert.equal(switched.status.key,"switched");
   assert.equal(alarm,null);
   assert.equal(calls.filter(m=>m.op==="ingest").length,writesBefore);
+  assert.equal(calls.filter(m=>m.op==="bind").length,2);
   assert.equal((await request("refresh")).ok,false);
   assert.equal((await request("disconnect")).ok,true);
   assert.equal((await chrome.storage.local.get("binding")).binding,undefined);
+  tabs.clear();
+  assert.equal((await request("identify")).result.email,nextEmail);
+  const auto = await request("connect",{email:nextEmail,billing:false});
+  assert.equal(auto.result.binding.id,"new-user");
+  assert.equal(auto.result.binding.name,nextEmail);
 });

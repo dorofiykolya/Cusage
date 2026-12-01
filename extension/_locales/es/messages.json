@@ -47,9 +47,6 @@
   "unavailable": {
     "message": "La extensión no está disponible en este momento."
   },
-  "add_first": {
-    "message": "Primero añade una cuenta en Cusage o desde la CLI."
-  },
   "confirm_email": {
     "message": "Comprueba que este correo corresponde a la cuenta local seleccionada."
   },
@@ -89,9 +86,6 @@
   "disconnect_first": {
     "message": "Desvincula primero el perfil actual."
   },
-  "choose_account": {
-    "message": "Selecciona una cuenta local existente."
-  },
   "changed": {
     "message": "El correo ha cambiado o no está disponible. Vuelve a verificarlo."
   },
@@ -121,5 +115,11 @@
   },
   "billing_label": {
     "message": "Facturación"
+  },
+  "match_email": {
+    "message": "Vincular por correo verificado"
+  },
+  "upgrade_host": {
+    "message": "Actualiza Cusage y vuelve a activar la conexión con el navegador en la aplicación."
   }
 }

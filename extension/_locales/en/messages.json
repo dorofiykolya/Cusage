@@ -47,9 +47,6 @@
   "unavailable": {
     "message": "The extension is temporarily unavailable."
   },
-  "add_first": {
-    "message": "Add an account in Cusage or the CLI first."
-  },
   "confirm_email": {
     "message": "Check that this email belongs to the selected local account."
   },
@@ -89,9 +86,6 @@
   "disconnect_first": {
     "message": "Disconnect the current profile first."
   },
-  "choose_account": {
-    "message": "Choose an existing local account."
-  },
   "changed": {
     "message": "The email changed or is unavailable. Verify it again."
   },
@@ -121,5 +115,11 @@
   },
   "billing_label": {
     "message": "Billing"
+  },
+  "match_email": {
+    "message": "Match by verified email"
+  },
+  "upgrade_host": {
+    "message": "Update Cusage, then enable the browser connection again in the app."
   }
 }

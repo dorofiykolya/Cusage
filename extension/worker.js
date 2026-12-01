@@ -21,14 +21,14 @@ const native = async message => {
   return reply.result;
 };
 
-async function managedTab(page, create, focus = false) {
+async function managedTab(page, create, focus = false, recover = false) {
   const sessionKey = "managed_" + page;
   const cachedId = (await chrome.storage.session.get(sessionKey))[sessionKey];
   let tab = cachedId == null ? null : await chrome.tabs.get(cachedId).catch(() => null);
   // A known tab can be at the official sign-in flow. Wait for the user, without
   // opening another one every five minutes or navigating a repurposed tab.
   if (tab && tab.url !== settingsUrl(page)) {
-    if (!focus) return tab;
+    if (!focus && !recover) return tab;
     tab = null;
   }
   if (!tab) tab = (await chrome.tabs.query({url:"https://claude.ai/settings/" + page + "*"}))
@@ -39,8 +39,8 @@ async function managedTab(page, create, focus = false) {
   return tab;
 }
 
-async function inspect(page, {create = false, reload = false} = {}) {
-  const tab = await managedTab(page, create);
+async function inspect(page, {create = false, reload = false, recover = false} = {}) {
+  const tab = await managedTab(page, create, false, recover);
   if (!tab) return {problem:"missing"};
   if (reload) {
     // Navigate to this safe settings URL only. Never reload a tab that navigated elsewhere.
@@ -122,18 +122,18 @@ async function command(msg) {
       await managedTab(msg.page,true,true);
       return {};
     case "identify": {
-      const read = await inspect("usage");
+      const read = await inspect("usage", {create:true, recover:true});
+      if (read.problem === "workspace") throw fail("workspace");
       if (!read.email) throw fail(read.problem || "identity");
       return {email:read.email};
     }
     case "connect": {
       if (binding) throw fail("disconnect_first");
-      const {accounts} = await native({op:"list"});
-      const account = accounts.find(a => a.id === msg.id);
-      if (!account) throw fail("choose_account");
       const read = await inspect("usage");
+      if (read.problem === "workspace") throw fail("workspace");
       if (!read.email || read.email !== msg.email) throw fail("changed");
-      await native({op:"bind",id:account.id,email:read.email});
+      const account = await native({op:"bind", id:msg.id || undefined, email:read.email});
+      if (!account?.id) throw fail("upgrade_host");
       binding = {id:account.id, name:account.name, email:read.email, billing:msg.billing === true, paused:false,
         status:issue("connected")};
       if (binding.billing) await managedTab("billing",true);
@@ -159,6 +159,10 @@ async function command(msg) {
         await schedule(binding);
       }
       if (msg.op !== "pause") await sync(binding,true);
+      if (msg.op === "refresh" && binding.status.reports?.usage?.key === "updated") {
+        // The user can confirm an existing connection from the extension's connected screen.
+        await native({op:"bind", id:binding.id, email:binding.email});
+      }
       return {binding};
     default:
       throw fail("unknown_action");
