@@ -14,6 +14,8 @@ A local dashboard and CLI for people who use several Claude subscriptions. See w
 | Windows x64 | `.msi` | Run the installer, then open **Cusage**. The desktop interface uses Microsoft Edge WebView2. |
 | Linux x86_64 or arm64 | `.AppImage` or `.deb` | Make the AppImage executable and launch it, or install the matching Debian package with `sudo apt install ./filename.deb` using the actual filename. |
 
+**First launch on macOS.** The current macOS release has an ad hoc signature and lacks Apple notarization. If Gatekeeper shows **“Cusage.app” Not Opened**, click **Done**. If you trust your copy from this project's GitHub release or Homebrew tap, open **System Settings → Privacy & Security**, scroll to the message naming **Cusage**, and click **Open Anyway**. Choose **Open** when prompted. macOS remembers this choice for the app. The CLI can prompt separately, and managed Macs may require an administrator. [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445)
+
 The GUI and CLI come together. Select **CLI guide** in the left menu. The guide opens in the right pane, where you can copy commands that work from any directory. Select an account to return to its details. **Enable cusage command** makes the short name available in a new terminal. The guide previews the user-level PATH or shell configuration change.
 
 **Homebrew on macOS**
@@ -29,7 +31,7 @@ brew install --cask dorofiykolya/cusage/cusage
 choco install cusage --source="$PWD" --yes
 ```
 
-The release also includes portable archives and a `SHA256SUMS` file. On Linux, the portable binaries and Debian package require GTK 3 and WebKitGTK 4.1. On distributions with restricted FUSE support, use the Debian package where available. Builds currently ship without Apple notarization or a Windows publisher certificate. On a Mac enforcing Gatekeeper, a fresh Homebrew or DMG install can block both the app and its CLI until the user approves the download. Managed Macs may require an administrator. [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445)
+The release also includes portable archives and a `SHA256SUMS` file. On Linux, the portable binaries and Debian package require GTK 3 and WebKitGTK 4.1. On distributions with restricted FUSE support, use the Debian package where available. Windows builds currently ship without a publisher certificate.
 
 ## Connect your accounts
 
