@@ -1,5 +1,6 @@
 """Exercise the compiled CLI, native messaging, identity pinning and SQLite together."""
 import concurrent.futures
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -103,7 +104,7 @@ fi
     assert bindings == [dict(id=browser_id,name=email.lower())] * 2
     verified = json.loads(run("show",browser_id,"--json"))
     assert verified["authenticated"] and verified["browser_paired"]
-    with sqlite3.connect(Path(folder)/"usage.sqlite3") as db:
+    with closing(sqlite3.connect(Path(folder)/"usage.sqlite3")) as db:
         def receipt():
             return db.execute("SELECT account_id,sequence FROM browser_pairings ORDER BY sequence DESC LIMIT 1").fetchone()
         assert receipt() == (browser_id,2)
