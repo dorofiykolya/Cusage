@@ -167,6 +167,11 @@ test("CLI menu opens in the workspace and preserves the account across polls, tr
     && document.querySelector("#cli-title").textContent === CusageHelpLocales.uk.title`);
   assert.ok(await evaluate(`${guideActive} && ${commands}.includes("cusage show medium")`));
 
+  // Hosted macOS runners can enable Reduce Transparency. Exercise both preferences explicitly.
+  const transparency = value => send("Emulation.setEmulatedMedia", {features:[
+    {name:"prefers-reduced-transparency",value}, {name:"forced-colors",value:"none"}
+  ]});
+  await transparency("no-preference");
   await evaluate(`document.querySelector("#open-updates").click()`);
   await waitFor(`document.querySelector("#updates-panel").matches(":modal")`);
   assert.deepEqual(await evaluate(`[getComputedStyle(document.querySelector(".shell")).filter,
@@ -174,6 +179,10 @@ test("CLI menu opens in the workspace and preserves the account across polls, tr
     document.querySelector("#updates-panel").contains(document.activeElement),
     !!document.getElementById(document.querySelector("#updates-panel").getAttribute("aria-labelledby"))?.textContent.trim()]`),
     ["blur(2px)","none",true,true]);
+  await transparency("reduce");
+  await waitFor(`getComputedStyle(document.querySelector(".shell")).filter === "none"`);
+  await transparency("no-preference");
+  await waitFor(`getComputedStyle(document.querySelector(".shell")).filter === "blur(2px)"`);
   await evaluate(`document.querySelector("#updates-close").click()`);
   await waitFor(`!document.querySelector("dialog:modal") && ${guideActive}
     && getComputedStyle(document.querySelector(".shell")).filter === "none"`);
