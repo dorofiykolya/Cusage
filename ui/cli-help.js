@@ -1,11 +1,14 @@
 'use strict';
 
 (() => {
-  const dialog = $('#cli-help');
+  const panel = $('#cli-help');
   const guide = $('#cli-guide');
   const feedback = $('#cli-feedback');
   const openButton = $('#open-cli-help');
-  const scroller = dialog.querySelector('.cli-scroll');
+  let lastFocus = null;
+  let accountKey = '';
+  let loading = false;
+  let feedbackTimer;
   let feedbackKey = '';
   let feedbackDetail = '';
   let view = 0;
@@ -22,23 +25,26 @@
   }
 
   function announce(key, detail = '') {
+    clearTimeout(feedbackTimer);
     feedbackKey = key;
     feedbackDetail = detail;
     const text = [messages()[key], detail].filter(Boolean).join(' ');
     if (feedback.textContent !== text) feedback.textContent = text;
+    if (key === 'copied') feedbackTimer = setTimeout(() => announce(''), 2500);
   }
 
   function keepReadingPosition(change) {
     // Translated rows may wrap differently. Keep the visible command in place.
-    const top = scroller.getBoundingClientRect().top;
+    const scroller = workspaceScroller();
+    const top = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
     const visible = element => {
       const bounds = element.getBoundingClientRect();
       return bounds.bottom > top && bounds.top < top + scroller.clientHeight;
     };
     const focus = document.activeElement;
     const anchor = scroller.scrollTop > 0 && (
-      scroller.contains(focus) && visible(focus) ? focus :
-        [...scroller.querySelectorAll('summary, .cli-example, .cli-start, .cli-access')].find(visible));
+      panel.contains(focus) && visible(focus) ? focus :
+        [...panel.querySelectorAll('summary, .cli-example, .cli-start, .cli-access')].find(visible));
     const before = anchor && anchor.getBoundingClientRect().top;
     change();
     if (anchor && anchor.isConnected) scroller.scrollTop += anchor.getBoundingClientRect().top - before;
@@ -48,10 +54,9 @@
     const t = messages();
     $('#cli-link-label').textContent = t.title;
     $('#cli-title').textContent = t.title;
-    const close = dialog.querySelector('.cli-close');
-    close.textContent = t.close;
-    close.setAttribute('aria-label', t.closeAria);
-    dialog.querySelector('.cli-intro').innerHTML = t.intro;
+    const intro = panel.querySelector('.cli-intro');
+    if (intro.innerHTML !== t.intro) intro.innerHTML = t.intro;
+    if (!panel.hidden) $('#trail').innerHTML = `Cusage <span aria-hidden="true">/</span> ${html(t.title)}`;
   }
 
   function commandRow(label, command) {
@@ -69,7 +74,7 @@
     const explanation = configured ? (data.on_path ? t.onPath : t.enabled) : t[data.setup_kind] || t.unsupported;
     const paths = !configured && data.setup_kind === 'profile' && Array.isArray(data.setup_paths)
       ? data.setup_paths.map((path) => `<code class="cli-file">${html(path)}</code>`).join('') : '';
-    return `<section class="cli-access" aria-labelledby="cli-access-title"><h3 id="cli-access-title">${t.short}</h3>
+    return `<section class="cli-access" aria-labelledby="cli-access-title"><h2 id="cli-access-title">${t.short}</h2>
       <p class="muted">${html(explanation)}</p>${paths}
       ${!configured && data.can_enable ? `<button type="button" id="enable-cli" class="btn" ${enabling ? 'disabled' : ''}>${html(t.enable)}</button>` : ''}
     </section>`;
@@ -103,7 +108,7 @@
       commandRow(t.showWorkspace, cmd(`code workspace ${id}`)),
       commandRow(t.clearWorkspace, cmd(`code workspace ${id} --clear`)),
     ].join('');
-    return `<section class="cli-start"><h3>${html(t.first)}</h3>
+    return `<section class="cli-start"><h2>${html(t.first)}</h2>
       <p class="muted">${format(t.paste, { shell })}</p>
       <div class="cli-command cli-first"><code tabindex="0">${html(cmd('list'))}</code><button type="button" class="cli-copy" data-copy aria-label="${html(t.copyList)}">${html(t.copy)}</button></div>
     </section>
@@ -125,10 +130,10 @@
       if (retry) retry.textContent = messages().retry;
       return;
     }
-    // Only labels change. Keep the real details, command nodes, text selection and focused buttons.
+    // Update labels and account-specific examples in place to preserve disclosures and focus.
     const translated = document.createElement('template');
     translated.innerHTML = guideMarkup(info);
-    const labels = 'h3, summary, .cli-group-body > p, .cli-start > p, .cli-access > p, .cli-example > p, .cli-copy, #enable-cli';
+    const labels = 'h2, summary, .cli-command code, .cli-group-body > p, .cli-start > p, .cli-access > p, .cli-example > p, .cli-copy, #enable-cli';
     const source = translated.content.querySelectorAll(labels);
     guide.querySelectorAll(labels).forEach((element, i) => {
       const next = source[i];
@@ -137,21 +142,44 @@
     });
   }
 
+  function activeAccountKey() {
+    const a = getAccount();
+    return JSON.stringify([a?.id, a?.name]);
+  }
+
   async function loadGuide() {
+    if (loading || enabling) return;
+    loading = true;
     const current = ++view;
-    info = null;
-    announce('');
-    if (guide.contains(document.activeElement)) dialog.querySelector('.cli-close').focus({preventScroll:true});
-    guide.innerHTML = `<p class="muted cli-start" role="status" data-locating>${html(messages().locating)}</p>`;
-    try {
-      const data = await (enabling || dispatch('cli_info'));
-      if (current !== view || !dialog.open) return;
-      info = data;
-      guide.innerHTML = guideMarkup(info);
-    } catch (error) {
-      if (current !== view || !dialog.open) return;
-      guide.innerHTML = `<div class="error cli-start" role="alert">${html(error?.message || error)}</div><button class="btn" type="button" data-retry>${html(messages().retry)}</button>`;
+    const previous = info;
+    if (!previous) {
+      announce('');
+      if (guide.contains(document.activeElement)) $('#cli-title').focus({preventScroll:true});
+      guide.innerHTML = `<p class="muted cli-start" role="status" data-locating>${html(messages().locating)}</p>`;
     }
+    try {
+      const data = await dispatch('cli_info');
+      if (current !== view) return;
+      info = data;
+      if (!previous) {
+        accountKey = activeAccountKey();
+        guide.innerHTML = guideMarkup(info);
+      } else if (accessPanel(previous) !== accessPanel(data)) {
+        // PATH may have been configured outside the app since the last visit.
+        const access = $('#cli-access');
+        const movedFocus = !panel.hidden && access.contains(document.activeElement);
+        access.innerHTML = accessPanel(data);
+        if (movedFocus) {
+          const title = $('#cli-access-title');
+          title.tabIndex = -1;
+          title.focus({preventScroll:true});
+        }
+      }
+    } catch (error) {
+      if (current !== view) return;
+      info = null;
+      guide.innerHTML = `<div class="error cli-start" role="alert">${html(error?.message || error)}</div><button class="btn" type="button" data-retry>${html(messages().retry)}</button>`;
+    } finally { loading = false; }
   }
 
   async function copyCode(control) {
@@ -159,9 +187,9 @@
     const code = control.closest('.cli-command').querySelector('code');
     try {
       await navigator.clipboard.writeText(code.textContent);
-      if (current === view && dialog.open) announce('copied');
+      if (current === view && !panel.hidden) announce('copied');
     } catch {
-      if (current !== view || !dialog.open || !code.isConnected) return;
+      if (current !== view || panel.hidden || !code.isConnected) return;
       // Some WebViews only permit copying an explicit selection.
       const range = document.createRange();
       range.selectNodeContents(code);
@@ -174,25 +202,34 @@
     }
   }
 
+  panel.addEventListener('focusin', event => { lastFocus = event.target; });
+  window.CusageCliGuide = {
+    open() {
+      translateLabels();
+      this.refresh();
+      if (feedbackKey === 'copied' || feedbackKey === 'selectCopy') announce('');
+      loadGuide();
+      const target = lastFocus?.isConnected && lastFocus.getClientRects().length ? lastFocus : $('#cli-title');
+      target.focus({preventScroll:true});
+    },
+    refresh() {
+      const next = activeAccountKey();
+      if (!info || next === accountKey) return;
+      accountKey = next;
+      keepReadingPosition(translateGuide);
+    },
+  };
+  openButton.addEventListener('click', openCliGuide);
   translateLabels();
   window.addEventListener('cusage-languagechange', () => {
-    if (!dialog.open) { translateLabels(); return; }
-    keepReadingPosition(() => {
+    const translate = () => {
       translateLabels();
       translateGuide();
       announce(feedbackKey, feedbackDetail);
-    });
+    };
+    if (panel.hidden) translate();
+    else keepReadingPosition(translate);
   });
-  openButton.addEventListener('click', () => {
-    if (!dialog.open) {
-      // WebKit does not focus buttons on pointer activation. Set the native dialog's return target.
-      openButton.focus({preventScroll:true});
-      dialog.showModal();
-    }
-    scroller.scrollTop = 0;
-    loadGuide();
-  });
-  dialog.addEventListener('close', () => { view++; });
   guide.addEventListener('click', async (event) => {
     const control = event.target.closest('button');
     if (!control) return;
@@ -201,25 +238,27 @@
     if (control.hasAttribute('data-retry')) { await loadGuide(); return; }
     if (control.id !== 'enable-cli' || enabling) return;
     control.setAttribute('aria-disabled', 'true');
-    const current = view;
+    const current = ++view;
     announce('enabling');
     enabling = dispatch('enable_cli');
     try {
       const data = await enabling;
-      if (dialog.open && current === view) {
-        const replaceFocus = document.activeElement === control;
-        keepReadingPosition(() => {
+      if (current === view) {
+        const replaceFocus = !panel.hidden && document.activeElement === control;
+        const replaceAccess = () => {
           info = data;
           $('#cli-access').innerHTML = accessPanel(info);
           announce('enabled');
-        });
+        };
+        if (panel.hidden) replaceAccess();
+        else keepReadingPosition(replaceAccess);
         if (replaceFocus) {
           $('#cli-access-title').tabIndex = -1;
           $('#cli-access-title').focus({preventScroll:true});
         }
       }
     } catch (error) {
-      if (dialog.open && current === view) {
+      if (current === view) {
         announce('enableError', String(error?.message || error));
         const retry = $('#enable-cli');
         if (retry) retry.removeAttribute('aria-disabled');

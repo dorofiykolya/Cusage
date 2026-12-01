@@ -14,7 +14,7 @@ A local dashboard and CLI for people who use several Claude subscriptions. See w
 | Windows x64 | `.msi` | Run the installer, then open **Cusage**. The desktop interface uses Microsoft Edge WebView2. |
 | Linux x86_64 or arm64 | `.AppImage` or `.deb` | Make the AppImage executable and launch it, or install the matching Debian package with `sudo apt install ./filename.deb` using the actual filename. |
 
-The GUI and CLI come together. In **CLI guide** you can copy commands that work from any directory. **Enable cusage command** makes the short name available in a new terminal. The guide previews the user-level PATH or shell configuration change.
+The GUI and CLI come together. Select **CLI guide** in the left menu. The guide opens in the right pane, where you can copy commands that work from any directory. Select an account to return to its details. **Enable cusage command** makes the short name available in a new terminal. The guide previews the user-level PATH or shell configuration change.
 
 **Homebrew on macOS**
 

@@ -21,10 +21,10 @@
   <div class="shell">
     <aside class="rail" data-tr-aria-label="accountList" aria-label="Список акаунтів">
       <header class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Cusage</span></header>
-      <div class="rail-heading"><h2 data-i18n="accounts">Акаунти</h2><button id="add" data-tr-title="add" data-tr-aria-label="add" class="square plus" type="button" title="Додати акаунт" aria-label="Додати акаунт">+</button></div>
+      <div class="rail-heading"><h2 data-i18n="accounts">Акаунти</h2><button id="add" data-tr-title="add" data-tr-aria-label="add" class="square plus" type="button" title="Додати акаунт" aria-label="Додати акаунт"><span class="plus-mark" aria-hidden="true"></span></button></div>
       <label class="search"><span class="magnify" aria-hidden="true"></span><input id="search" data-tr-aria-label="search" data-tr-placeholder="search" type="search" placeholder="Пошук акаунта" aria-label="Пошук акаунта" autocomplete="off"></label>
       <nav id="accounts" data-tr-aria-label="accountList" aria-label="Акаунти Claude"></nav>
-      <button id="open-cli-help" type="button" class="rail-help" aria-haspopup="dialog"><span aria-hidden="true" class="terminal-mark">›_</span><span id="cli-link-label">Довідка CLI</span></button>
+      <button id="open-cli-help" type="button" class="rail-help" aria-controls="cli-help"><span aria-hidden="true" class="terminal-mark">›_</span><span id="cli-link-label">Довідка CLI</span></button>
       <button id="open-updates" type="button" class="rail-help" aria-haspopup="dialog"><span aria-hidden="true" class="update-mark">↻</span><span id="updates-link-label">Оновлення</span><i class="update-dot" hidden></i></button>
       <label class="theme-control language-control" for="language-choice" data-tr-title="language" title="Мова">
         <svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
@@ -53,19 +53,14 @@
       <div id="trail" class="trail"><span data-i18n="accounts">Акаунти</span></div>
       <div id="error" class="error" role="alert" hidden></div>
       <div id="content"><p class="muted" data-i18n="loading">Завантаження акаунтів…</p></div>
+      <section id="cli-help" aria-labelledby="cli-title" hidden>
+        <h1 id="cli-title" tabindex="-1">Довідка CLI</h1>
+        <p class="cli-intro">Команда <code>cusage</code> входить до застосунку. Вона працює з тими самими акаунтами й лімітами навіть після закриття графічного вікна.</p>
+        <div id="cli-guide"></div>
+        <p id="cli-feedback" class="cli-feedback" role="status"></p>
+      </section>
     </main>
   </div>
-  <dialog id="cli-help" aria-labelledby="cli-title">
-    <header class="cli-head">
-      <h2 id="cli-title">Довідка CLI</h2>
-      <form method="dialog"><button type="submit" class="cli-close" aria-label="Закрити довідку" autofocus>Закрити</button></form>
-    </header>
-    <div class="cli-scroll">
-      <p class="cli-intro">Команда <code>cusage</code> входить до застосунку. Вона працює з тими самими акаунтами й лімітами навіть після закриття графічного вікна.</p>
-      <div id="cli-guide"></div>
-    </div>
-    <p id="cli-feedback" class="cli-feedback" role="status"></p>
-  </dialog>
   <dialog id="updates-panel" aria-labelledby="updates-title">
     <header class="cli-head"><h2 id="updates-title">Оновлення</h2><form method="dialog"><button type="submit" id="updates-close" class="cli-close" autofocus>Закрити</button></form></header>
     <div class="cli-scroll updates-body">

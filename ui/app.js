@@ -29,6 +29,8 @@ let refreshRunning = null;
 let toastTimer;
 let panelSignature = '';
 let panelKey = '';
+let accountScroll = 0;
+let helpScroll = null;
 let nativeError = false;
 const codeResults = new Map();
 let browserResult = '';
@@ -94,7 +96,7 @@ function renderAccounts() {
   const list = $('#accounts');
   const term = $('#search').value.trim().toLocaleLowerCase(lang());
   const rows = accounts.filter(a => a.name.toLocaleLowerCase(lang()).includes(term));
-  const markup = rows.map(account => sidebarAccount(account, page !== 'add' && account.id === selectedId)).join('')
+  const markup = rows.map(account => sidebarAccount(account, $('#cli-help').hidden && page !== 'add' && account.id === selectedId)).join('')
     || `<p class="rail-note">${term ? t('noMatch') : t('emptyList')}</p>`;
   if (list._markup === markup) return;
   const focusedId = document.activeElement?.closest('[data-select]')?.dataset.select;
@@ -242,6 +244,10 @@ function codeResultHtml(result) {
 
 function render(force = false) {
   renderAccounts();
+  if (!$('#cli-help').hidden) {
+    window.CusageCliGuide?.refresh();
+    return;
+  }
   const a = getAccount();
   if (page !== 'add' && !a) page = accounts.length ? 'overview' : 'add';
   const isAdd = page === 'add';
@@ -346,18 +352,57 @@ async function refresh() {
   return refreshRunning;
 }
 
+function workspaceScroller() {
+  return matchMedia('(max-width:640px)').matches ? document.scrollingElement : $('#workspace');
+}
+
+function pageStart(scroller) {
+  return scroller === $('#workspace') ? 0 : scroller.scrollTop + $('#workspace').getBoundingClientRect().top;
+}
+
+function openCliGuide() {
+  const help = $('#cli-help');
+  if (!help.hidden) return;
+  const scroller = workspaceScroller();
+  accountScroll = scroller.scrollTop;
+  $('#content').hidden = true;
+  $('#workspace').classList.add('showing-help');
+  help.hidden = false;
+  $('#open-cli-help').setAttribute('aria-current', 'page');
+  renderAccounts();
+  window.CusageCliGuide.open();
+  scroller.scrollTop = helpScroll ?? pageStart(scroller);
+}
+
 function showPage(next, focusInput = false) {
   clearError();
+  const help = $('#cli-help');
+  const fromHelp = !help.hidden;
+  const scroller = workspaceScroller();
+  const returning = fromHelp && next === page && panelKey === `${page}/${page === 'add' ? '' : selectedId}`;
+  if (fromHelp) {
+    helpScroll = scroller.scrollTop;
+    help.hidden = true;
+    $('#content').hidden = false;
+    $('#workspace').classList.remove('showing-help');
+    $('#open-cli-help').removeAttribute('aria-current');
+  }
   page = next;
   render(true);
-  if (focusInput) $('#account-name')?.focus();
+  if (focusInput) $('#account-name')?.focus({preventScroll:fromHelp});
+  else if (fromHelp) $('#workspace').focus({preventScroll:true});
+  if (fromHelp) scroller.scrollTop = returning ? accountScroll : pageStart(scroller);
 }
+
 
 $('#add').addEventListener('click', () => { if (loaded) showPage('add', true); });
 $('#search').addEventListener('input', renderAccounts);
 $('#accounts').addEventListener('click', (event) => {
   const item = event.target.closest('[data-select]');
-  if (item) { remember(item.dataset.select); showPage('overview'); }
+  if (!item) return;
+  const resumeSettings = !$('#cli-help').hidden && item.dataset.select === selectedId && page === 'settings';
+  remember(item.dataset.select);
+  showPage(resumeSettings ? 'settings' : 'overview');
 });
 
 $('#content').addEventListener('submit', async (event) => {
@@ -380,7 +425,8 @@ $('#content').addEventListener('submit', async (event) => {
       if (!added) throw new Error(t('checkList'));
       remember(added.id);
       $('#search').value = '';
-      showPage('settings');
+      if ($('#cli-help').hidden) showPage('settings');
+      else { page = 'settings'; render(); }
       toast(t('added'));
     } else {
       const id = selectedId;

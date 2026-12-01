@@ -3,8 +3,6 @@
 globalThis.CusageHelpLocales = {
   "uk": {
     "title": "Довідка CLI",
-    "close": "Закрити",
-    "closeAria": "Закрити довідку",
     "intro": "Команда <code>cusage</code> входить до застосунку. Вона працює з тими самими акаунтами й лімітами навіть після закриття графічного вікна.",
     "first": "Перша команда",
     "paste": "Вставте команду в термінал{shell}, щоб побачити список акаунтів.",
@@ -50,8 +48,6 @@ globalThis.CusageHelpLocales = {
   },
   "en": {
     "title": "CLI guide",
-    "close": "Close",
-    "closeAria": "Close CLI guide",
     "intro": "The app includes the <code>cusage</code> command. It uses the same accounts and limits, even after you close the app window.",
     "first": "First command",
     "paste": "Paste this command into your terminal{shell} to list your accounts.",
@@ -97,8 +93,6 @@ globalThis.CusageHelpLocales = {
   },
   "es": {
     "title": "Guía de la CLI",
-    "close": "Cerrar",
-    "closeAria": "Cerrar la guía de la CLI",
     "intro": "La aplicación incluye el comando <code>cusage</code>. Accede a las mismas cuentas y límites incluso después de cerrar la ventana.",
     "first": "Primer comando",
     "paste": "Pega este comando en la terminal{shell} para ver tus cuentas.",
@@ -144,8 +138,6 @@ globalThis.CusageHelpLocales = {
   },
   "pt": {
     "title": "Guia da CLI",
-    "close": "Fechar",
-    "closeAria": "Fechar o guia da CLI",
     "intro": "O aplicativo inclui o comando <code>cusage</code>. Ele acessa as mesmas contas e limites mesmo depois que você fecha a janela.",
     "first": "Primeiro comando",
     "paste": "Cole este comando no terminal{shell} para ver suas contas.",
@@ -191,8 +183,6 @@ globalThis.CusageHelpLocales = {
   },
   "it": {
     "title": "Guida alla CLI",
-    "close": "Chiudi",
-    "closeAria": "Chiudi la guida alla CLI",
     "intro": "Il comando <code>cusage</code> è incluso nell’app. Accede agli stessi account e limiti anche dopo la chiusura della finestra.",
     "first": "Primo comando",
     "paste": "Incolla questo comando nel terminale{shell} per visualizzare gli account.",
@@ -238,8 +228,6 @@ globalThis.CusageHelpLocales = {
   },
   "de": {
     "title": "CLI-Hilfe",
-    "close": "Schließen",
-    "closeAria": "CLI-Hilfe schließen",
     "intro": "Der Befehl <code>cusage</code> ist in der App enthalten. Er greift auch nach dem Schließen des Fensters auf dieselben Konten und Limits zu.",
     "first": "Erster Befehl",
     "paste": "Füge diesen Befehl im Terminal{shell} ein, um deine Konten aufzulisten.",
@@ -285,8 +273,6 @@ globalThis.CusageHelpLocales = {
   },
   "fr": {
     "title": "Guide de la CLI",
-    "close": "Fermer",
-    "closeAria": "Fermer le guide de la CLI",
     "intro": "La commande <code>cusage</code> est fournie avec l’application. Elle donne accès aux mêmes comptes et limites, même après la fermeture de la fenêtre.",
     "first": "Première commande",
     "paste": "Collez cette commande dans votre terminal{shell} pour afficher vos comptes.",

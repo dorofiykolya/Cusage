@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {openPage} from "./chromium.mjs";
 
-function installFixture() {
+function installFixture(empty) {
   window.fixtureErrors = [];
   window.addEventListener("error",event => window.fixtureErrors.push(event.message));
   const timestamp = Math.floor(Date.now() / 1000);
@@ -18,10 +18,12 @@ function installFixture() {
     account("partial", [quota("five_hour",99,true),quota("seven_day",55)])
   ];
   records[0].name = "W".repeat(68) + " Ω кінець";
+  if (empty) records.length = 0;
   const fixture = window.fixture = {records, language:"en", polls:0};
   window.__TAURI__ = {core:{invoke:async (command, {action,params} = {}) => {
     if (command !== "dispatch") return {mode:"portable", stage:"idle", current:"test"};
     if (action === "list") { fixture.polls++; return structuredClone(records); }
+    if (action === "cli_info") return {command:"cusage", path:"/fixture/bin/cusage", shell:"Bash", on_path:true};
     if (action === "get_language") return fixture.language;
     if (action === "set_language") fixture.language = params.language;
   }}};
@@ -63,7 +65,7 @@ function readSidebar() {
     overflow:document.documentElement.scrollWidth - window.innerWidth};
 }
 
-test("sidebar rings, narrow translated layouts, and keyboard state across polls", {timeout:45000}, async t => {
+async function openDashboard(t, empty = false) {
   const {send,evaluate} = await openPage(t);
   const waitFor = async predicate => {
     for (let attempt = 0; attempt < 100; attempt++) {
@@ -74,10 +76,23 @@ test("sidebar rings, narrow translated layouts, and keyboard state across polls"
     assert.fail("Dashboard did not reach " + predicate + ": " + JSON.stringify(details));
   };
   await send("Page.enable");
-  await send("Page.addScriptToEvaluateOnNewDocument",{source:`(${installFixture})()`});
+  await send("Page.addScriptToEvaluateOnNewDocument",{source:`(${installFixture})(${empty})`});
   await send("Page.navigate",{url:new URL("../ui/index.html",import.meta.url).href});
   await send("Page.bringToFront");
-  await waitFor('document.querySelectorAll("#accounts [data-select]").length === 6');
+  await waitFor(empty ? `!!document.querySelector('[data-form="add"]')` :
+    'document.querySelectorAll("#accounts [data-select]").length === 6');
+  return {send, evaluate, waitFor};
+}
+
+test("sidebar rings, narrow translated layouts, and keyboard state across polls", {timeout:45000}, async t => {
+  const {send, evaluate, waitFor} = await openDashboard(t);
+  const addInsets = await evaluate(`(() => {
+    const button = document.querySelector('#add').getBoundingClientRect();
+    const mark = document.querySelector('#add .plus-mark').getBoundingClientRect();
+    return [mark.left - button.left, button.right - mark.right, mark.top - button.top, button.bottom - mark.bottom];
+  })()`);
+  assert.equal(addInsets[0], addInsets[1]);
+  assert.equal(addInsets[2], addInsets[3]);
   for (const width of [320,590,800]) {
     await send("Emulation.setDeviceMetricsOverride",{width,height:760,deviceScaleFactor:1,mobile:false});
     for (const language of ["en","es","pt","it","de","uk","fr"]) {
@@ -117,10 +132,75 @@ test("sidebar rings, narrow translated layouts, and keyboard state across polls"
     document.activeElement.selectionStart, document.activeElement.selectionEnd]`),
     ["account-name","Unsaved rename",2,7]);
 
-  await evaluate(`document.querySelector('#open-updates').click()`);
-  assert.deepEqual(await evaluate(`[getComputedStyle(document.querySelector('.shell')).filter,
-    getComputedStyle(document.querySelector('#updates-panel')).filter]`), ["blur(2px)", "none"]);
-  await evaluate(`document.querySelector('#updates-close').click()`);
-  await waitFor(`!document.body.classList.contains('updates-open')`);
-  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.shell')).filter`), "none");
+});
+
+const guideActive = `document.querySelector("#workspace #cli-guide").checkVisibility()
+  && document.querySelector('#open-cli-help').getAttribute("aria-current") === "page"`;
+const commands = `Array.from(document.querySelectorAll("#cli-guide .cli-command code"), e => e.textContent)`;
+
+test("CLI menu opens in the workspace and preserves the account across polls, translations and Updates", {timeout:45000}, async t => {
+  const {send, evaluate, waitFor} = await openDashboard(t);
+  await send("Emulation.setDeviceMetricsOverride",{width:1100,height:760,deviceScaleFactor:1,mobile:false});
+  await evaluate(`document.querySelector('[data-select="medium"]').click();
+    document.querySelector('[data-page="settings"]').click();
+    document.querySelector("#account-name").value = "My unsaved draft";
+    document.querySelector("#open-cli-help").click()`);
+  await waitFor(`${guideActive} && ${commands}.includes("cusage show medium")`);
+  assert.ok(await evaluate(`(() => {
+    const menu = document.querySelector(".rail #open-cli-help");
+    const panel = document.getElementById(menu.getAttribute("aria-controls")).getBoundingClientRect();
+    const rail = menu.closest(".rail").getBoundingClientRect();
+    const workspace = document.querySelector("#workspace").getBoundingClientRect();
+    return panel.width > 0 && panel.left >= rail.right - 1 && panel.right <= workspace.right + 1;
+  })()`),"CLI guide should render to the right of the sidebar within the workspace");
+  assert.deepEqual(await evaluate(`[document.querySelector(".rail #open-cli-help").hasAttribute("aria-haspopup"),
+    !!document.querySelector("dialog:modal"), !!document.querySelector("#accounts [aria-current=page]"),
+    document.querySelector("#cli-title").checkVisibility(), getComputedStyle(document.querySelector(".shell")).filter]`),
+    [false,false,false,true,"none"]);
+
+  await evaluate(`fixture.records[1].windows[0].used_percent = 100; fixture.poll()`);
+  await waitFor(`document.querySelector('[data-select="medium"] .quota-ring').dataset.level === "low"`);
+  assert.ok(await evaluate(`${guideActive} && ${commands}.includes("cusage watch medium --interval 5")`));
+  await evaluate(`const language = document.querySelector("#language-choice");
+    language.value = "uk"; language.dispatchEvent(new Event("change"))`);
+  await waitFor(`document.documentElement.lang === "uk"
+    && document.querySelector("#cli-title").textContent === CusageHelpLocales.uk.title`);
+  assert.ok(await evaluate(`${guideActive} && ${commands}.includes("cusage show medium")`));
+
+  await evaluate(`document.querySelector("#open-updates").click()`);
+  await waitFor(`document.querySelector("#updates-panel").matches(":modal")`);
+  assert.deepEqual(await evaluate(`[getComputedStyle(document.querySelector(".shell")).filter,
+    getComputedStyle(document.querySelector("#updates-panel")).filter,
+    document.querySelector("#updates-panel").contains(document.activeElement),
+    !!document.getElementById(document.querySelector("#updates-panel").getAttribute("aria-labelledby"))?.textContent.trim()]`),
+    ["blur(2px)","none",true,true]);
+  await evaluate(`document.querySelector("#updates-close").click()`);
+  await waitFor(`!document.querySelector("dialog:modal") && ${guideActive}
+    && getComputedStyle(document.querySelector(".shell")).filter === "none"`);
+
+  await evaluate(`document.querySelector('[data-select="medium"]').click()`);
+  await waitFor(`!document.querySelector("#cli-help").checkVisibility() && document.querySelector("#account-name")?.checkVisibility()`);
+  assert.equal(await evaluate(`document.querySelector("#account-name").value`),"My unsaved draft");
+  assert.equal(await evaluate(`document.querySelector('#accounts [aria-current="page"]').dataset.select`),"medium");
+  await evaluate(`document.querySelector("#open-cli-help").click();
+    document.querySelector('[data-select="low"]').click()`);
+  await waitFor(`!document.querySelector("#cli-help").checkVisibility()
+    && document.querySelector('#accounts [aria-current="page"]')?.dataset.select === "low"`);
+  await evaluate(`document.querySelector("#open-cli-help").click()`);
+  await waitFor(`${guideActive} && ${commands}.includes("cusage show low")`);
+  assert.deepEqual(await evaluate("window.fixtureErrors"),[]);
+});
+
+test("CLI menu is available before adding an account", {timeout:45000}, async t => {
+  const {evaluate, waitFor} = await openDashboard(t,true);
+  await evaluate(`document.querySelector("#account-name").value = "New account draft";
+    document.querySelector("#open-cli-help").click()`);
+  await waitFor(`${guideActive} && ${commands}.includes("cusage show work")`);
+  await evaluate(`fixture.lastPoll = fixture.polls; fixture.poll()`);
+  await waitFor(`fixture.polls > fixture.lastPoll && ${guideActive}`);
+  assert.equal(await evaluate(`!!document.querySelector("dialog:modal")`),false);
+  await evaluate(`document.querySelector("#add").click()`);
+  await waitFor(`document.querySelector('[data-form="add"] input')?.checkVisibility()`);
+  assert.equal(await evaluate(`document.querySelector("#account-name").value`),"New account draft");
+  assert.deepEqual(await evaluate("window.fixtureErrors"),[]);
 });
