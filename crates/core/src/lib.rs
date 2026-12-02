@@ -119,6 +119,7 @@ pub struct Account {
     /// A collector has verified the identity of this account.
     pub authenticated: bool,
     pub browser_paired: bool,
+    pub code_paired: bool,
     /// Time of last quota observation, independent of billing observations.
     pub sources: BTreeMap<String, i64>,
     pub windows: Vec<Window>,
@@ -322,7 +323,10 @@ fn store_snapshot(
     data: &Snapshot,
     at: i64,
 ) -> Result<()> {
-    ensure!(matches!(source, "browser" | "code"), "Невідоме джерело");
+    ensure!(
+        matches!(source, "browser" | "code" | "code_usage"),
+        "Невідоме джерело"
+    );
     let has_usage = !data.windows.is_empty() || data.bonus.is_some();
     ensure!(
         has_usage || data.billing.is_some(),
@@ -347,7 +351,8 @@ fn store_snapshot(
     );
     let write = |section: &str, value: String| -> Result<()> {
         tx.execute("INSERT INTO observations VALUES (?1,?2,?3,?4,?5)
-            ON CONFLICT(account_id,source,section) DO UPDATE SET observed_at=excluded.observed_at,payload=excluded.payload",
+            ON CONFLICT(account_id,source,section) DO UPDATE SET observed_at=excluded.observed_at,payload=excluded.payload
+            WHERE excluded.observed_at >= observations.observed_at",
             params![id,source,section,at,value])?;
         Ok(())
     };
@@ -376,12 +381,19 @@ pub fn get_account(id: &str) -> Result<Account> {
 
 fn read_accounts(db: &Connection, id: Option<&str>) -> Result<Vec<Account>> {
     let mut stmt = db.prepare(
-        "SELECT a.id,a.name,a.created_at,o.source,o.section,o.observed_at,o.payload,w.directory,
-                i.email IS NOT NULL, b.account_id IS NOT NULL
-        FROM accounts a LEFT JOIN observations o ON a.id=o.account_id
+        "SELECT a.id,a.name,a.created_at,
+                CASE o.source WHEN 'code_usage' THEN 'code' ELSE o.source END,
+                o.section,o.observed_at,o.payload,w.directory,
+                i.email IS NOT NULL, b.account_id IS NOT NULL, COALESCE(p.profile_id,a.id)
+        FROM accounts a LEFT JOIN observations o ON a.id=o.account_id AND
+            (o.source <> 'code' OR NOT EXISTS (
+                SELECT 1 FROM observations report WHERE report.account_id=a.id
+                AND report.source='code_usage' AND report.section='windows'
+                AND report.observed_at >= o.observed_at))
         LEFT JOIN identities i ON a.id=i.account_id
         LEFT JOIN browser_pairings b ON a.id=b.account_id
         LEFT JOIN account_workspaces w ON a.id=w.account_id
+        LEFT JOIN account_code_profiles p ON a.id=p.account_id
         WHERE (?1 IS NULL OR a.id=?1)
         ORDER BY a.name COLLATE NOCASE,a.id,o.observed_at,o.source DESC,o.section",
     )?;
@@ -390,13 +402,15 @@ fn read_accounts(db: &Connection, id: Option<&str>) -> Result<Vec<Account>> {
     while let Some(row) = rows.next()? {
         let account_id: String = row.get(0)?;
         if accounts.last().map(|a| &a.id) != Some(&account_id) {
+            let authenticated = row.get(8)?;
             accounts.push(Account {
                 id: account_id,
                 name: row.get(1)?,
                 created_at: row.get(2)?,
                 workspace_dir: row.get(7)?,
-                authenticated: row.get(8)?,
+                authenticated,
                 browser_paired: row.get(9)?,
+                code_paired: authenticated && code::is_paired(&row.get::<_, String>(10)?),
                 ..Default::default()
             });
         }

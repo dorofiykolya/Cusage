@@ -30,7 +30,7 @@
     return `<p class="muted">${label('session')}</p><div class="actions">${button('open', 'open')}${button('code', 'code', true)}</div>`;
   }
   window.CusageWorkspaces = {
-    openCodeButton() { return button('code', 'code', true); },
+    openCodeButton() { return button('code', 'code'); },
     overview(account) {
       const preview = account.workspace_dir ? `<code class="path">${html(account.workspace_dir)}</code>` : label('unset');
       return `<section class="section" data-ws-section="${html(account.id)}"><h2 class="section-title">${label('workspace')}</h2>

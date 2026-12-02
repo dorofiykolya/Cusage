@@ -1,6 +1,8 @@
-//! Collect quota windows from Claude Code's documented statusLine input.
+//! Collect quota windows from Claude Code's usage report and status line.
 //! Claude owns the isolated profile's sign-in and credential storage.
 pub mod signin;
+mod usage;
+pub use usage::refresh_usage;
 
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -36,6 +38,10 @@ fn profile_path(id: &str) -> Result<PathBuf> {
         "Invalid account ID"
     );
     Ok(crate::data_dir()?.join("claude-code").join(id))
+}
+
+pub(crate) fn is_paired(profile_id: &str) -> bool {
+    profile_path(profile_id).is_ok_and(|dir| dir.join(PAIR).is_file())
 }
 
 fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>> {

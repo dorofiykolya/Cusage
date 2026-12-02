@@ -2,6 +2,7 @@
   "root": "Panel local de uso de Claude",
   "list": "Muestra las cuentas y sus cuotas restantes",
   "show": "Muestra todos los datos de uso de una cuenta",
+  "refresh": "Consultar los límites actuales de la suscripción en Claude Code",
   "watch": "Sigue las cuotas y los tiempos de restablecimiento en el terminal",
   "add": "Añade una cuenta local",
   "rename": "Cambia el nombre de una cuenta local",

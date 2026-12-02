@@ -92,6 +92,7 @@
     const accounts = [
       `<p class="muted">${accountNote}</p>`,
       commandRow(t.show, cmd(`show ${id}`)),
+      commandRow(t.refreshUsage, cmd(`refresh ${id}`)),
       commandRow(t.watch, cmd(`watch ${id} --interval 5`)),
       `<p class="muted">${t.stop}</p>`,
       commandRow(t.json, cmd(`show ${id} --json`)),

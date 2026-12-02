@@ -79,6 +79,11 @@ fn perform(action: &str, p: &Value) -> Result<Value> {
             Ok(Value::Null)
         }
         "list" => Ok(serde_json::to_value(core::list_accounts()?)?),
+        "usage_refresh" => {
+            let id = field("id")?;
+            core::code::refresh_usage(id)?;
+            Ok(serde_json::to_value(core::get_account(id)?)?)
+        }
         "add" => Ok(serde_json::to_value(core::add_account(field("name")?)?)?),
         "rename" => {
             core::rename_account(field("id")?, field("name")?)?;

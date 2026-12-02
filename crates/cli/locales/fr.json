@@ -2,6 +2,7 @@
   "root": "Tableau de bord local de l’utilisation de Claude",
   "list": "Afficher les comptes et les quotas restants",
   "show": "Afficher toutes les données d’utilisation d’un compte",
+  "refresh": "Récupérer les limites actuelles de l’abonnement depuis Claude Code",
   "watch": "Suivre les quotas et les délais de réinitialisation dans le terminal",
   "add": "Ajouter un compte local",
   "rename": "Renommer un compte local",

@@ -2,6 +2,7 @@
   "root": "Lokale Übersicht zur Claude-Nutzung",
   "list": "Konten und verbleibende Kontingente anzeigen",
   "show": "Alle Nutzungsdaten eines Kontos anzeigen",
+  "refresh": "Aktuelle Abonnementlimits von Claude Code abrufen",
   "watch": "Kontingente und Rücksetzzeiten im Terminal verfolgen",
   "add": "Ein lokales Konto hinzufügen",
   "rename": "Ein lokales Konto umbenennen",

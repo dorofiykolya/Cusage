@@ -28,6 +28,11 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    Refresh {
+        id: String,
+        #[arg(long)]
+        json: bool,
+    },
     Watch {
         id: Option<String>,
         #[arg(long, default_value_t=5, value_parser=clap::value_parser!(u64).range(1..=3600))]
@@ -257,6 +262,9 @@ fn details(a: &Account, l: &Catalog) -> String {
 
 fn run(command: Cmd, l: &Catalog) -> Result<()> {
     let exe = std::env::current_exe()?;
+    if let Cmd::Refresh { id, .. } = &command {
+        core::code::refresh_usage(id)?;
+    }
     match command {
         Cmd::List { json } => {
             let a = core::list_accounts()?;
@@ -269,7 +277,7 @@ fn run(command: Cmd, l: &Catalog) -> Result<()> {
                 }
             );
         }
-        Cmd::Show { id, json } => {
+        Cmd::Show { id, json } | Cmd::Refresh { id, json } => {
             let a = core::get_account(&id)?;
             println!(
                 "{}",

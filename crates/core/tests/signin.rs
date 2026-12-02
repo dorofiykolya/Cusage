@@ -13,6 +13,23 @@ use std::{env,fs,path::PathBuf,thread,time::Duration};
 fn main() {
     let dir = PathBuf::from(env::var_os("CLAUDE_CONFIG_DIR").unwrap());
     let source = PathBuf::from(env::var_os("CUSAGE_TEST_AUTH").unwrap());
+    let args: Vec<_> = env::args().skip(1).collect();
+    if args == ["--version"] {
+        print!("{}",fs::read_to_string(source.join("version")).unwrap());
+        return;
+    }
+    if args.first().map(String::as_str) == Some("-p") {
+        assert_eq!(args,["-p","/usage","--safe-mode","--tools","","--strict-mcp-config",
+            "--no-session-persistence","--max-turns","0","--output-format","stream-json","--verbose"]);
+        assert_ne!(env::current_dir().unwrap(), dir);
+        assert!(env::var_os("ANTHROPIC_API_KEY").is_none());
+        fs::write(source.join("usage-called"),"").unwrap();
+        if source.join("switch").exists() {
+            fs::copy(source.join("switch"), dir.join("fixture-status")).unwrap();
+        }
+        print!("{}",fs::read_to_string(source.join("usage")).unwrap());
+        return;
+    }
     match env::args().nth(2).as_deref() {
         Some("login") => {
             fs::write(source.join("opened"),dir.to_str().unwrap()).unwrap();
@@ -41,6 +58,77 @@ fn completed(auth: &SignIn) -> Snapshot {
         assert!(Instant::now() < deadline, "Sign-in did not finish");
         sleep(Duration::from_millis(40));
     }
+}
+
+fn refresh_fixture(source: &Path, profile: &Path, id: &str) -> anyhow::Result<()> {
+    use cusage_core::{code::refresh_usage, get_account};
+    use serde_json::json;
+    let save_report = |limits: serde_json::Value| {
+        fs::write(
+            source.join("usage"),
+            format!(
+                "{}\n{}\n",
+                json!({"type":"assistant","usage_report":{"rate_limits":{"limits":limits}}}),
+                json!({"type":"result","subtype":"success","local_command":"usage","is_error":false,"num_turns":0})
+            ),
+        )
+    };
+    let rows = json!([
+        {"kind":"weekly_all","percent":12.5,"resets_at":"2027-01-01T01:00:00+01:00"},
+        {"kind":"weekly_scoped","percent":0,"resets_at":null,"scope":{"model":{"display_name":"Fable"}}},
+        {"kind":"weekly_scoped","percent":33,"scope":{"surface":{"display_name":"Claude Code"}}}
+    ]);
+    save_report(rows.clone())?;
+    fs::write(source.join("version"), "2.1.272 (Claude Code)")?;
+    assert!(refresh_usage(id)
+        .unwrap_err()
+        .to_string()
+        .contains("2.1.273"));
+    assert!(!source.join("usage-called").exists());
+    fs::write(source.join("version"), "2.1.302 (Claude Code)")?;
+    refresh_usage(id)?;
+    let reading = get_account(id)?;
+    assert_eq!(reading.windows.len(), 3);
+    assert!(reading
+        .windows
+        .iter()
+        .all(|w| w.source == "code" && w.observed_at > 0));
+    let week = reading
+        .windows
+        .iter()
+        .find(|w| w.key == "seven_day")
+        .unwrap();
+    assert_eq!(week.used_percent, 12.5);
+    assert_eq!(week.reset_at, Some(1798761600));
+    let fable = reading
+        .windows
+        .iter()
+        .find(|w| w.key == "seven_day_fable")
+        .unwrap();
+    assert_eq!(fable.used_percent, 0.0);
+    assert_eq!(fable.reset_at, None);
+    assert!(reading.windows.iter().any(|w| w.label == "Claude Code"));
+    // Missing rows and an account switch during the fetch keep the prior report.
+    save_report(serde_json::Value::Null)?;
+    assert!(refresh_usage(id).is_err());
+    save_report(json!([{"kind":"session","percent":99}]))?;
+    let auth_status = profile.join("fixture-status");
+    let original = fs::read(&auth_status)?;
+    fs::write(
+        source.join("switch"),
+        r#"{"loggedIn":true,"authMethod":"claude.ai","email":"other@example.org","orgId":"one"}"#,
+    )?;
+    assert!(refresh_usage(id)
+        .unwrap_err()
+        .to_string()
+        .contains("different Claude account"));
+    assert_eq!(
+        serde_json::to_value(get_account(id)?.windows)?,
+        serde_json::to_value(reading.windows)?
+    );
+    fs::write(auth_status, original)?;
+    fs::remove_file(source.join("switch"))?;
+    Ok(())
 }
 
 #[test]
@@ -106,6 +194,7 @@ fn isolated_browser_signin_cancels_verifies_and_reuses_accounts() -> anyhow::Res
     assert_eq!(profile, Path::new(&dir_during_login));
     assert!(profile.join("settings.json").is_file());
     assert_eq!(auth.cancel().state, Stage::Connected);
+    refresh_fixture(source, &profile, &id)?;
 
     auth.start(None, &stub)?;
     let repeat = completed(&auth);

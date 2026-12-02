@@ -24,6 +24,7 @@ function installFixture(empty) {
     let entry = records.find(row => row.id === id);
     if (!entry) { entry = {id, name:"verified@example.test", windows:[], sources:{}}; records.push(entry); }
     entry.authenticated = true;
+    entry.code_paired = !fixture.noCli;
     fixture.auth = {state:"connected", id};
   };
   window.__TAURI__ = {core:{invoke:async (command, {action,params} = {}) => {
@@ -34,6 +35,16 @@ function installFixture(empty) {
     if (action === "auth_cancel") return fixture.auth = {state:"idle"};
     if (action === "browser_pairing") return fixture.receipt;
     if (action === "setup_browser") return {path:"/demo/extensions/Cusage"};
+    if (action === "usage_refresh") {
+      if (fixture.holdUsage) await new Promise(resolve => { fixture.finishUsage = resolve; });
+      if (fixture.usageError) throw new Error(fixture.usageError);
+      const account = records.find(a => a.id === params.id);
+      if (fixture.reportUsage) {
+        account.windows = pair(32,12).map(w => ({...w,observed_at:Math.floor(Date.now()/1000)}));
+        account.sources.code = account.windows[0].observed_at;
+      }
+      return structuredClone(account);
+    }
     if (action === "list") { fixture.polls++; return structuredClone(records); }
     if (action === "remove") {
       if (fixture.holdRemove) await new Promise(resolve => {fixture.releaseRemove = resolve;});
@@ -165,7 +176,7 @@ test("CLI menu opens in the workspace and preserves the account across polls, tr
     document.querySelector('[data-page="settings"]').click();
     document.querySelector("#account-name").value = "My unsaved draft";
     document.querySelector("#open-cli-help").click()`);
-  await waitFor(`${guideActive} && ${commands}.includes("cusage show medium")`);
+  await waitFor(`${guideActive} && ${commands}.includes("cusage show medium") && ${commands}.includes("cusage refresh medium")`);
   assert.ok(await evaluate(`(() => {
     const menu = document.querySelector(".rail #open-cli-help");
     const panel = document.getElementById(menu.getAttribute("aria-controls")).getBoundingClientRect();
@@ -263,9 +274,18 @@ test("browser sign-in precedes creation, settings and quota configuration", {tim
   await evaluate(`fixture.confirm("verified"); fixture.poll()`);
   await waitFor(exists('[data-page="settings"]'));
   assert.equal(await evaluate(`document.querySelector('#accounts [aria-current]').dataset.select`),"verified");
-  assert.ok(await evaluate(exists('.soft-box [data-ws-action="code"]')));
-  await click('[data-action="browser-settings"]');
-  assert.equal(await evaluate("document.activeElement.id"),"browser-settings");
+  await waitFor(`document.querySelector('.soft-box')?.textContent.includes(CusageI18n.t("usageEmpty"))`);
+  assert.equal(await evaluate(`fixture.calls.filter(c=>c.action==="usage_refresh" && c.params.id==="verified").length`),1);
+  await click('[data-action="connect-browser"]');
+  await waitFor(exists('.soft-box [data-action="open_extension"]'));
+  assert.equal(await evaluate("document.activeElement.id"),"first-usage-title");
+  assert.ok(await evaluate(`document.querySelector(".soft-box").innerText.includes("/demo/extensions/Cusage")
+    && document.querySelector(".soft-box").innerText.includes("verified@example.test")
+    && document.documentElement.scrollWidth <= innerWidth + 1`));
+  await click('.soft-box [data-action="open_usage"]');
+  assert.equal(await evaluate(`fixture.calls.filter(c=>c.action==="open_usage").length`),1);
+  await click('[data-action="close-browser-setup"]');
+  assert.equal(await evaluate("document.activeElement.dataset.action"),"connect-browser");
   assert.equal(await evaluate(`fixture.calls.filter(c=>c.action==="auth_start").length`),3);
   assert.equal(await evaluate(`fixture.calls.some(c=>c.action==="add")`),false);
   assert.deepEqual(await evaluate("window.fixtureErrors"),[]);
@@ -287,6 +307,35 @@ test("missing CLI opens Claude in browser and waits for a fresh verified extensi
     && !!document.querySelector('[data-page="settings"]')`);
   assert.ok(await evaluate(`document.querySelector(".soft-box").textContent.includes(CusageI18n.t("authBrowserQuota"))
     && !document.querySelector('.soft-box [data-ws-action="code"]')`));
+  assert.equal(await evaluate('fixture.calls.some(c=>c.action==="usage_refresh")'),false);
+  assert.deepEqual(await evaluate("window.fixtureErrors"),[]);
+});
+
+test("selected Claude Code profiles check and retry usage without duplicate or cross-account reads", {timeout:45000}, async t => {
+  const {evaluate,waitFor} = await openDashboard(t);
+  const calls = 'fixture.calls.filter(c=>c.action==="usage_refresh")';
+  const read = '[data-action="read-usage"]';
+  await evaluate(`fixture.holdUsage = true;
+    const profile = fixture.records.find(a=>a.id==="missing");
+    profile.code_paired = true; profile.authenticated = true;
+    fixture.poll();`);
+  await evaluate(`document.querySelector('[data-select="missing"]').click()`);
+  await waitFor(`document.querySelector('${read}')?.getAttribute('aria-busy')==='true' && typeof fixture.finishUsage==="function"`);
+  await evaluate(`fixture.poll(); document.querySelector('[data-select="low"]').click()`);
+  assert.equal(await evaluate(`document.querySelector('${read}')===null`),true);
+  await evaluate(`fixture.usageError = "Profile is offline"; fixture.holdUsage = false; fixture.finishUsage()`);
+  await waitFor(`!document.querySelector(".usage-error")`);
+  await evaluate(`document.querySelector('[data-select="missing"]').click()`);
+  await waitFor(`document.querySelector(".usage-error")?.textContent==="Profile is offline" && document.querySelector('${read}').getAttribute('aria-busy')==='false'`);
+  assert.deepEqual(await evaluate(`${calls}.map(c=>c.params.id)`),["missing"]);
+  await evaluate(`fixture.usageError = ""; fixture.reportUsage = true; document.querySelector('${read}').click()`);
+  await waitFor(`document.querySelectorAll(".meter").length===2 && document.querySelector('${read}').getAttribute('aria-busy')==='false'`);
+  assert.ok(await evaluate(`document.querySelector(".meter progress").value===68 && !document.querySelector(".usage-error")`));
+  await evaluate(`const realNow = Date.now; const started = realNow(); Date.now = () => started + 14*60*1000; fixture.poll()`);
+  assert.equal(await evaluate(`${calls}.length`),2);
+  await evaluate(`Date.now = () => started + 16*60*1000; fixture.poll()`);
+  await waitFor(`${calls}.length===3 && document.querySelector('${read}').getAttribute('aria-busy')==='false'`);
+  assert.deepEqual(await evaluate(`${calls}.map(c=>c.params.id)`),["missing","missing","missing"]);
   assert.deepEqual(await evaluate("window.fixtureErrors"),[]);
 });
 

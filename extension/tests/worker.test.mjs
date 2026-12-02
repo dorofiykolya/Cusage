@@ -153,3 +153,68 @@ test("removal forgets an offline profile's binding and stops sync before reading
   assert.equal((await request("refresh")).ok,false);
   assert.ok(messages.every(op => op === "list"));
 });
+
+test("reads the first snapshot after navigation and recovers a repurposed tab on manual refresh", async () => {
+  const local = storage(), session = storage(), events = {};
+  const listen = event => ({addListener:fn => {events[event] = fn;}});
+  const url = "https://claude.ai/settings/usage";
+  const email = "work@example.test";
+  await local.set({binding:{id:"work", email, paused:false}});
+  const tabs = new Map([[1, {id:1, url, status:"complete"}]]); // The user's ordinary settings tab.
+  const reads = [], reloads = [];
+  let allocated = 1, pendingReads = 0, writes = 0;
+  const popup = {id:"extension", url:"chrome-extension://extension/popup.html"};
+  const chrome = {
+    storage:{local,session}, alarms:{get:async () => ({periodInMinutes:5}), onAlarm:listen("alarm")},
+    tabs:{
+      query:async () => [...tabs.values()],
+      create:async ({url:pendingUrl}) => {
+        const tab = {id:++allocated, url:"about:blank", pendingUrl, status:"loading"};
+        tabs.set(tab.id,tab);
+        return tab;
+      },
+      get:async id => {
+        const tab = tabs.get(id);
+        if (tab.pendingUrl && ++pendingReads % 3 === 0) {
+          // The sign-in return stripped the marker and added a trailing slash.
+          Object.assign(tab,{url:url + "/", status:"complete"});
+          delete tab.pendingUrl;
+        }
+        return tab;
+      },
+      reload:async id => { reloads.push(id); }
+    },
+    scripting:{executeScript:async ({target,files}) => {
+      if (files) return [];
+      reads.push(target.tabId);
+      return [{result:{email,data:{windows:[{key:"five_hour",label:"Current session",used_percent:2}]}}}];
+    }},
+    runtime:{id:popup.id,getURL:() => popup.url,onMessage:listen("message"),onStartup:listen("startup"),
+      onInstalled:listen("installed"),sendNativeMessage:async (_,msg) => {
+        if (msg.op === "list") return {ok:true,result:{accounts:[{id:"work"}]}};
+        if (msg.op === "ingest") writes++;
+        return {ok:true,result:{}};
+      }}
+  };
+  runInNewContext(await readFile(new URL("../worker.js",import.meta.url),"utf8"),{chrome,setTimeout:f=>f(),Date});
+  const refresh = () => new Promise(resolve => events.message({op:"refresh"},popup,resolve));
+  assert.equal((await refresh()).result.binding.status.reports.usage.key,"updated");
+  assert.deepEqual(reads,[2]);
+  assert.deepEqual(reloads,[]);
+  assert.equal(writes,1);
+  assert.equal((await refresh()).result.binding.status.reports.usage.key,"updated");
+  assert.deepEqual(reloads,[2]); // Reuse our tab after its redirect.
+
+  // Background sync leaves a repurposed tab alone, including when its URL
+  // resembles the allowed host. Explicit refresh opens a new managed tab.
+  tabs.get(2).url = "https://claude.ai.example.test/settings/usage";
+  await events.startup();
+  assert.equal((await local.get("binding")).binding.status.reports.usage.key,"wrong_page");
+  assert.equal(allocated,2);
+  assert.equal(writes,2);
+  assert.equal((await refresh()).result.binding.status.reports.usage.key,"updated");
+  assert.deepEqual(reloads,[2]);
+  assert.deepEqual(reads,[2,2,3]);
+  assert.equal(writes,3);
+  assert.equal((await session.get("managed_usage")).managed_usage,3);
+});

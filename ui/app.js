@@ -33,7 +33,10 @@ let accountScroll = 0;
 let helpScroll = null;
 let nativeError = false;
 const codeResults = new Map();
+const usageChecks = new Map();
+const usageInterval = 15 * 60;
 let browserResult = '';
+let browserSetupId = '';
 const removalDialog = $('#remove-account-dialog');
 let removing = false;
 
@@ -150,19 +153,70 @@ function observed(x) {
   return validTime(x?.observed_at) ? `<p class="timestamp">${html(sourceLabel(x.source))}, ${html(stamp(x.observed_at))}</p>` : '';
 }
 
+async function readUsage(id) {
+  if (usageChecks.get(id)?.pending) return;
+  const check = {started:now(), pending:true};
+  usageChecks.set(id, check);
+  try {
+    const account = await dispatch('usage_refresh', {id});
+    if (account?.id !== id || !Array.isArray(account.windows)) throw new Error(t('badResponse'));
+    if (refreshRunning) await refreshRunning;
+    await refresh();
+  } catch (err) {
+    check.error = err?.message || String(err);
+  } finally {
+    check.pending = false;
+    if (getAccount()?.id === id && page === 'overview') render();
+  }
+}
+
+function checkUsageIfDue(a) {
+  if (document.hidden || !a.code_paired) return;
+  const check = usageChecks.get(a.id);
+  const since = now() - usageInterval;
+  if (check?.pending || check?.started > since) return;
+  if ((a.windows || []).some(w => usable(w) && w.observed_at > since)) return;
+  void readUsage(a.id);
+}
+
+function usageButton(check, primary = false) {
+  return `<button type="button" class="btn${primary ? ' primary' : ''}" data-action="read-usage" aria-busy="${!!check?.pending}" aria-disabled="${!!check?.pending}">${t(check?.pending ? 'checkingUsage' : 'refreshUsage')}</button>`;
+}
+
+function browserSteps(a) {
+  return `<li>${t('browserStep2',{chrome:'<code>chrome://extensions</code>',edge:'<code>edge://extensions</code>'})}</li>
+    <li>${t('browserStep3')}</li><li>${t('browserStep4',{name:html(a.name)})}</li>`;
+}
+
+function firstUsage(a, check) {
+  const settingUp = browserSetupId === a.id && !a.browser_paired;
+  const title = settingUp ? 'authInstallExtension' : check?.error ? 'usageFailed'
+    : check && !check.pending ? 'usageEmpty' : 'awaitLimits';
+  const explanation = check?.pending ? 'readingProfile' : a.browser_paired ? 'authBrowserQuota'
+    : a.code_paired ? 'browserAlternative' : 'authQuota';
+  return `<div class="soft-box">
+    <h3 id="first-usage-title" tabindex="-1">${t(title)}</h3>
+    ${settingUp ? `<p class="muted">${t('browserIntro')}</p><ol class="steps">${browserSteps(a)}</ol><code class="path source-path">${html(browserResult)}</code>
+      <div class="actions">${button('open_extension', t('folder'), true)}${button('open_usage', t('usagePage'))}${button('close-browser-setup', t('backToLimits'))}</div>` :
+      `<p class="muted">${t(explanation)}</p>
+      ${check?.error ? `<p class="muted usage-error" role="status">${html(check.error)}</p>` : ''}
+      <div class="actions" data-ws-section="${html(a.id)}">
+        ${a.code_paired ? usageButton(check, true) : ''}
+        ${a.browser_paired ? button('open_usage', t('usagePage'), !a.code_paired) : button('connect-browser', t('connectBrowser'), !a.code_paired)}
+        ${!a.code_paired && !a.browser_paired ? CusageWorkspaces.openCodeButton() : ''}
+      </div>`}
+  </div>`;
+}
+
 function overview(a) {
   const windows = visibleWindows(a);
+  const check = usageChecks.get(a.id);
   const bonus = a.bonus;
   const expired = bonus && validTime(bonus.expires_at) && bonus.expires_at <= now();
   let bonusText = t('bonusUnknown');
   if (bonus?.available === true) bonusText = expired ? t('expired') : t('available');
   if (bonus?.available === false) bonusText = t('unavailable');
   const hasSource = Boolean(lastSeen(a) || a.billing);
-  const blank = `<div class="soft-box">
-    <h3>${t('awaitLimits')}</h3>
-    <p class="muted">${t(a.browser_paired ? 'authBrowserQuota' : hasSource ? 'awaitIntro' : 'authQuota')}</p>
-    <div class="actions" data-ws-section="${html(a.id)}">${a.browser_paired || hasSource ? button('browser-settings', t('sources')) : CusageWorkspaces.openCodeButton() + button('browser-settings', t('authExtension'))}</div>
-  </div>`;
   const billing = a.billing;
   let billingRows = '';
   if (billing) {
@@ -177,11 +231,12 @@ function overview(a) {
     billingRows = `<div class="detail-row"><h3>${t('billing')}</h3><div><p class="value">${html(billing?.detail || t('noBilling'))}</p>${observed(billing)}</div></div>`;
   }
   return `<section class="section">
-    <h2 class="section-title">${t('limits')}</h2>
-    ${windows.length ? `<div class="windows">${windows.map(meter).join('')}</div>` : blank}
+    <div class="profile-heading"><h2 class="section-title">${t('limits')}</h2>${windows.length && a.code_paired ? usageButton(check) : ''}</div>
+    ${windows.length ? `<div class="windows">${windows.map(meter).join('')}</div>
+      ${check?.error ? `<p class="muted usage-error" role="status">${t('usageFailed')}. ${html(check.error)}</p>` : ''}` : firstUsage(a, check)}
   </section>
-  ${windows.length || hasSource || a.browser_paired ? CusageWorkspaces.overview(a) : ''}
-  <section class="section">
+  ${windows.length || hasSource || a.code_paired || a.browser_paired ? CusageWorkspaces.overview(a) : ''}
+  ${windows.length || a.billing || bonus ? `<section class="section">
     <h2 class="section-title">${t('resets')}</h2>
     <div class="detail-list">
       <div class="detail-row"><h3>${t('bonus')}</h3><div>
@@ -192,7 +247,7 @@ function overview(a) {
       </div></div>
       ${billingRows}
     </div>
-  </section>`;
+  </section>` : ''}`;
 }
 
 function settings(a) {
@@ -211,9 +266,7 @@ function settings(a) {
         <p class="muted">${t('browserIntro')}</p>
         <ol class="steps">
           <li>${t('browserStep1')}</li>
-          <li>${t('browserStep2',{chrome:'<code>chrome://extensions</code>',edge:'<code>edge://extensions</code>'})}</li>
-          <li>${t('browserStep3')}</li>
-          <li>${t('browserStep4',{name:html(a.name)})}</li>
+          ${browserSteps(a)}
         </ol>
         <div class="actions">${button('setup_browser', t('enableBrowser'), true)}${button('open_extension', t('folder'))}</div>
         <div id="browser-result" class="result" ${browserResult ? '' : 'hidden'}>${html(browserResultText())}</div>
@@ -254,9 +307,10 @@ function render(force = false) {
   if (page !== 'add' && !a) page = accounts.length ? 'overview' : 'add';
   const isAdd = page === 'add';
   const needsSignIn = isAdd || !signIn.confirmed(a);
+  if (!needsSignIn && page === 'overview') checkUsageIfDue(a);
   $('#trail').innerHTML = `${t('accounts')} <span>/</span> ${isAdd ? t('adding') : html(a?.name)}`;
   // Polls must leave a partially edited name and the user's keyboard focus in place.
-  const signature = needsSignIn ? `auth:${isAdd ? '' : a.id}:${isAdd ? '' : a.name}:${accounts.length > 0}:${signIn.signature}` : page === 'settings' ? `settings:${a.id}:${a.name}:${a.workspace_dir || ''}` : `overview:${JSON.stringify(a)}:${Math.floor(now()/60)}:${visibleWindows(a).map(usable)}`;
+  const signature = needsSignIn ? `auth:${isAdd ? '' : a.id}:${isAdd ? '' : a.name}:${accounts.length > 0}:${signIn.signature}` : page === 'settings' ? `settings:${a.id}:${a.name}:${a.workspace_dir || ''}` : `overview:${JSON.stringify(a)}:${Math.floor(now()/60)}:${visibleWindows(a).map(usable)}:${JSON.stringify(usageChecks.get(a.id))}:${browserSetupId === a.id}`;
   if (!force && signature === panelSignature) {
     if (a && !isAdd) {
       const time = $('#last-seen');
@@ -312,6 +366,10 @@ function remember(id) {
 function setAccounts(data) {
   const oldIndex = accounts.findIndex(a => a.id === selectedId);
   accounts = data;
+  for (const id of usageChecks.keys()) {
+    if (!accounts.some(a => a.id === id)) usageChecks.delete(id);
+  }
+  if (browserSetupId && !accounts.some(a => a.id === browserSetupId && !a.browser_paired)) browserSetupId = '';
   if (oldIndex >= 0 && !getAccount()) {
     codeResults.delete(selectedId);
     remember(accounts[Math.min(oldIndex, accounts.length - 1)]?.id || '');
@@ -525,21 +583,37 @@ $('#content').addEventListener('input', (event) => {
 
 $('#content').addEventListener('click', async (event) => {
   const control = event.target.closest('[data-action], [data-page]');
-  if (!control || control.disabled) return;
+  if (!control || control.disabled || control.getAttribute('aria-disabled') === 'true') return;
   if (control.dataset.page) { showPage(control.dataset.page); return; }
   const action = control.dataset.action;
   if (action === 'request-remove') { requestRemoval(control); return; }
-  if (action === 'browser-settings') {
-    showPage('settings');
-    $('#browser-settings').focus();
+  if (action === 'close-browser-setup') {
+    browserSetupId = '';
+    render();
+    $('#content [data-action="connect-browser"]')?.focus({preventScroll:true});
     return;
   }
   if (action === 'settings' || action === 'cancel-add') { showPage(action === 'settings' ? 'settings' : 'overview'); return; }
   const id = selectedId;
+  if (action === 'read-usage') {
+    if (getAccount()?.code_paired) {
+      void readUsage(id);
+      render();
+    }
+    return;
+  }
   control.disabled = true;
   clearError();
   try {
-    const result = await dispatch(action, action === 'setup_code' ? { id } : {});
+    const result = await dispatch(action === 'connect-browser' ? 'setup_browser' : action, action === 'setup_code' ? { id } : {});
+    if (action === 'connect-browser') {
+      browserResult = result?.path || '';
+      browserSetupId = id;
+      if (selectedId === id && page === 'overview') {
+        render(true);
+        $('#first-usage-title')?.focus({preventScroll:true});
+      }
+    }
     if (action === 'setup_browser') {
       browserResult = result?.path || true;
       if ($('#browser-result')) { $('#browser-result').textContent = browserResultText(); $('#browser-result').hidden = false; }

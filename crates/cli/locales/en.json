@@ -2,6 +2,7 @@
   "root": "Local Claude usage dashboard",
   "list": "List accounts and their remaining quotas",
   "show": "Show all usage details for one account",
+  "refresh": "Fetch current subscription limits from Claude Code",
   "watch": "Watch quotas and reset timers in the terminal",
   "add": "Add a local account",
   "rename": "Rename a local account",

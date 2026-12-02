@@ -55,13 +55,25 @@ async function canSync(binding) {
   return Boolean(result.binding);
 }
 
+// A Claude sign-in redirect can drop our fragment. Only the previously tracked
+// tab may be recognized without it; discovery below still requires the marker.
+function tabState(tab, page) {
+  const matches = url => typeof url === "string" &&
+    url.split(/[?#]/, 1)[0].replace(/\/$/, "") === "https://claude.ai/settings/" + page;
+  if (tab.incognito) return "away";
+  if (tab.pendingUrl) return matches(tab.pendingUrl) ? "loading" : "away";
+  if (matches(tab.url)) return tab.status === "complete" ? "ready" : "loading";
+  if (tab.status === "loading" && (!tab.url || tab.url === "about:blank")) return "loading";
+  return "away";
+}
+
 async function managedTab(page, create, focus = false, recover = false) {
   const sessionKey = "managed_" + page;
   const cachedId = (await chrome.storage.session.get(sessionKey))[sessionKey];
   let tab = cachedId == null ? null : await chrome.tabs.get(cachedId).catch(() => null);
   // A known tab can be at the official sign-in flow. Wait for the user, without
   // opening another one every five minutes or navigating a repurposed tab.
-  if (tab && tab.url !== settingsUrl(page)) {
+  if (tab && tabState(tab, page) === "away") {
     if (!focus && !recover) return tab;
     tab = null;
   }
@@ -78,16 +90,17 @@ async function inspect(page, {create = false, reload = false, recover = false} =
   if (!tab) return {problem:"missing"};
   if (reload) {
     // Navigate to this safe settings URL only. Never reload a tab that navigated elsewhere.
-    if ((await chrome.tabs.get(tab.id)).url !== settingsUrl(page)) return {problem:"wrong_page"};
-    await chrome.tabs.reload(tab.id);
+    const status = tabState(await chrome.tabs.get(tab.id), page);
+    if (status === "away") return {problem:"wrong_page"};
+    if (status === "ready") await chrome.tabs.reload(tab.id);
   }
   let last = {problem:"loading"};
   // A settings page may first render its shell and then its authenticated account menu.
   for (let attempt = 0; attempt < 10; attempt++) {
     if (attempt || reload || create) await sleep(attempt < 3 ? 250 : 600);
-    const current = await chrome.tabs.get(tab.id);
-    if (current.url !== settingsUrl(page)) return {problem:"wrong_page"};
-    if (current.status !== "complete") continue;
+    const status = tabState(await chrome.tabs.get(tab.id), page);
+    if (status === "away") return {problem:"wrong_page"};
+    if (status === "loading") continue;
     try {
       await chrome.scripting.executeScript({target:{tabId:tab.id},files:["parser.js"]});
       const [capture] = await chrome.scripting.executeScript({
@@ -100,12 +113,12 @@ async function inspect(page, {create = false, reload = false, recover = false} =
   return last;
 }
 
-async function sync(binding, reload) {
+async function sync(binding, reload, recover = false) {
   if (!await canSync(binding)) return false;
   const reports = {};
   const pages = binding.billing ? ["usage","billing"] : ["usage"];
   const reads = await Promise.all(pages.map(async page => {
-    try { return await inspect(page,{create:true,reload}); } catch (e) { return {problem:"error",error:e.message}; }
+    try { return await inspect(page,{create:true,reload,recover}); } catch (e) { return {problem:"error",error:e.message}; }
   }));
   if (reads.some(read => read.problem === "workspace" || (read.email && read.email !== binding.email))) {
     binding.paused = true;
@@ -198,7 +211,7 @@ async function command(msg) {
         await save(binding);
         await schedule(binding);
       }
-      if (msg.op !== "pause" && !await sync(binding,true)) return {};
+      if (msg.op !== "pause" && !await sync(binding,true,true)) return {};
       if (msg.op === "refresh" && binding.status.reports?.usage?.key === "updated") {
         // The user can confirm an existing connection from the extension's connected screen.
         try { await native({op:"bind", id:binding.id, email:binding.email}); }

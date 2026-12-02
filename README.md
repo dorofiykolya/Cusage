@@ -37,7 +37,7 @@ The release also includes portable archives and a `SHA256SUMS` file. On Linux, t
 
 Open Cusage and choose **Sign in to Claude**. To add another account later, click **+**. Your default browser opens the official Claude sign-in page. Choose the subscription you want to connect there, then return to Cusage. Once Claude confirms your identity, the account appears in the sidebar. You can rename it and choose a project folder in **Settings**.
 
-Cusage uses the official Claude Code client for this sign-in and checks for the client included in supported Claude Desktop and VS Code installations. Open **Claude Code workspace** for the connected account and use it normally. When Claude Code reports a quota after a model response, Cusage displays it. [Claude Code authentication](https://code.claude.com/docs/en/authentication) · [Usage fields](https://code.claude.com/docs/en/statusline#rate-limit-usage)
+Cusage uses the official Claude Code client for this sign-in and checks for the client included in supported Claude Desktop and VS Code installations. With Claude Code 2.x starting at 2.1.273, opening the account overview fetches its subscription limits using Claude’s built-in `/usage` report. You can work in Claude Desktop, VS Code or your browser. The overview checks again when its readings are 15 minutes old while it is visible. Choose **Refresh limits** or run `cusage refresh <id>` to check immediately. The report includes the windows and reset times that Claude publishes for that subscription. [Claude Code usage report](https://code.claude.com/docs/en/agent-sdk/typescript#sdkusagereport)
 
 ### Sync usage from Claude Desktop and the browser
 
@@ -95,7 +95,7 @@ Cusage stores observations, account links and preferences in the operating syste
 
 ## Troubleshooting and development
 
-- **No data yet** — open the extension menu in the bound browser profile, check the email, and refresh. Make sure Claude’s English Usage page opens when signed in. For isolated Claude Code, send a request first and check whether that subscription supplies rate-limit data.
+- **No limits after sign-in** — select the account, open **Overview** and choose **Refresh limits**. If the installed Claude Code predates 2.1.273, update it or connect the browser extension. For a browser-only account, open the extension in its paired profile and select **Refresh**. Individual windows appear when Claude reports them.
 - **Browser cannot reach Cusage** — open the app and rerun browser setup, especially after moving a portable install. Reload the unpacked extension on the browser’s extensions page after an upgrade. Sandboxed Linux browsers may require native messaging support from their distributor.
 - **Billing or resets are unknown** — check what the signed-in Usage and Billing pages actually display. Include a redacted description of the labels if Cusage misses a field. A screenshot with synthetic data is ideal.
 - **Contribute or report a problem** — use the [issue forms](https://github.com/dorofiykolya/Cusage/issues/new/choose), [development guide](CONTRIBUTING.md), [release guide](docs/releases.md) or [private security reporting](SECURITY.md).

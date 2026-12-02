@@ -871,5 +871,41 @@
     "Während der Anmeldung wurde ein Konto entfernt. Melde dich erneut an, um dieses Konto hinzuzufügen.",
     "Під час входу видалено один з акаунтів. Почніть вхід знову, щоб додати цей акаунт.",
     "Un compte a été retiré pendant la connexion. Recommencez pour ajouter ce compte."
+  ],
+  "Claude Code did not return subscription limits. Try again or connect the browser extension": [
+    "Claude Code did not return subscription limits. Try again or connect the browser extension",
+    "Claude Code no devolvió los límites de la suscripción. Inténtalo de nuevo o conecta la extensión del navegador",
+    "O Claude Code não retornou os limites da assinatura. Tente novamente ou conecte a extensão do navegador",
+    "Claude Code non ha restituito i limiti dell’abbonamento. Riprova o collega l’estensione del browser",
+    "Claude Code hat keine Abonnementlimits gemeldet. Versuche es erneut oder verbinde die Browser-Erweiterung",
+    "Claude Code не повернув лімітів підписки. Спробуйте ще раз або підключіть розширення браузера",
+    "Claude Code n’a pas renvoyé les limites de l’abonnement. Réessayez ou connectez l’extension du navigateur"
+  ],
+  "Claude Code usage refresh timed out. Try again": [
+    "Claude Code usage refresh timed out. Try again",
+    "Claude Code tardó demasiado en devolver los límites. Inténtalo de nuevo",
+    "O Claude Code demorou para retornar os limites. Tente novamente",
+    "Claude Code non ha risposto in tempo. Riprova",
+    "Die Abfrage der Limits bei Claude Code hat zu lange gedauert. Versuche es erneut",
+    "Claude Code не встиг повернути ліміти. Спробуйте ще раз",
+    "Claude Code n’a pas renvoyé les limites à temps. Réessayez"
+  ],
+  "Claude Code could not complete the usage refresh. Try again": [
+    "Claude Code could not complete the usage refresh. Try again",
+    "Claude Code no pudo actualizar los límites. Inténtalo de nuevo",
+    "O Claude Code não conseguiu atualizar os limites. Tente novamente",
+    "Claude Code non è riuscito ad aggiornare i limiti. Riprova",
+    "Claude Code konnte die Limits nicht aktualisieren. Versuche es erneut",
+    "Claude Code не вдалося оновити ліміти. Спробуйте ще раз",
+    "Claude Code n’a pas pu actualiser les limites. Réessayez"
+  ],
+  "Refreshing usage requires Claude Code 2.1.273 or later in the 2.x series": [
+    "Refreshing usage requires Claude Code 2.1.273 or later in the 2.x series",
+    "Para actualizar los límites se necesita Claude Code 2.x a partir de la versión 2.1.273",
+    "Para atualizar os limites, use o Claude Code 2.x a partir da versão 2.1.273",
+    "Per aggiornare i limiti serve Claude Code 2.x dalla versione 2.1.273",
+    "Für die Aktualisierung der Limits ist Claude Code 2.x ab Version 2.1.273 erforderlich",
+    "Щоб оновити ліміти, потрібен Claude Code серії 2.x, починаючи з версії 2.1.273",
+    "Pour actualiser les limites, utilisez Claude Code 2.x à partir de la version 2.1.273"
   ]
 }

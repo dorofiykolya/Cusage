@@ -2,6 +2,7 @@
   "root": "Pannello locale di utilizzo di Claude",
   "list": "Elenca gli account e le quote rimanenti",
   "show": "Mostra tutti i dati di utilizzo di un account",
+  "refresh": "Leggi i limiti attuali dell’abbonamento da Claude Code",
   "watch": "Monitora quote e tempi di ripristino nel terminale",
   "add": "Aggiunge un account locale",
   "rename": "Rinomina un account locale",

@@ -249,7 +249,7 @@ fn quick_auth(program: &Path, dir: &Path, verb: &str) -> Option<std::process::Ou
     child.wait_with_output().ok()
 }
 
-fn quiet_command(program: &Path, dir: &Path) -> Command {
+pub(super) fn quiet_command(program: &Path, dir: &Path) -> Command {
     let mut command = Command::new(program);
     command
         .current_dir(dir)
