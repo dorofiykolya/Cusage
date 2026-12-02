@@ -39,6 +39,14 @@ Open Cusage and choose **Sign in to Claude**. To add another account later, clic
 
 Cusage uses the official Claude Code client for this sign-in and checks for the client included in supported Claude Desktop and VS Code installations. With Claude Code 2.x starting at 2.1.273, opening the account overview fetches its subscription limits using Claude’s built-in `/usage` report. You can work in Claude Desktop, VS Code or your browser. The overview checks again when its readings are 15 minutes old while it is visible. Choose **Refresh limits** or run `cusage refresh <id>` to check immediately. The report includes the windows and reset times that Claude publishes for that subscription. [Claude Code usage report](https://code.claude.com/docs/en/agent-sdk/typescript#sdkusagereport)
 
+### Account details
+
+The overview shows the subscription tier, verified email and organization reported for the selected account. Expand its details to see the sign-in method, provider, CLI version, profile folders, analytics setting and login expiry when available. A browser-only connection shows its verified email and any plan, price or renewal information collected from Billing.
+
+When Claude reports usage credits, Cusage shows whether they are enabled and the reported spend, monthly cap, currency and utilization. These charges are separate from the price of the subscription. The last observation time accompanies the credit reading. Claude also supplies the scope and status of individual quota windows. [Claude usage report](https://code.claude.com/docs/en/agent-sdk/typescript#sdkusagereport)
+
+The profile settings section shows values explicitly saved for that account’s isolated Claude Code profile. These can include its model, reasoning effort, language, output style, permission mode, update channel, thinking mode, automatic memory, fast mode and history retention. The CLI reads the same information with `cusage show <id>`. To fetch current values use `cusage refresh <id>`. Both commands support `--json`. JSON output includes the account email, organization identifiers and local paths, so redact it before sharing in a public issue. [Claude Code settings](https://code.claude.com/docs/en/settings)
+
 ### Sync usage from Claude Desktop and the browser
 
 Use the browser extension if you want background updates from the subscription’s Usage page or plan and renewal details from Billing. You can also connect this way on a computer without Claude Code.

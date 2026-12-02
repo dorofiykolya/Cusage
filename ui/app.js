@@ -146,7 +146,9 @@ function meter(w) {
   if (expired) reset = t('nextData');
   else if (validTime(w.reset_at)) reset = t('resetIn',{time:relative(w.reset_at - now())});
   else if (w.reset_text) reset = t('atCheck',{value:w.reset_text});
-  return `<article class="meter ${w.key.startsWith('seven_day') ? 'weekly' : ''} ${current && left <= 10 ? 'low' : ''}"><div class="meter-head"><h3>${html(title)}</h3><span class="source">${html(sourceLabel(w.source))}</span></div>${counter}<p class="meter-foot">${html(reset)}</p>${validTime(w.reset_at) ? `<p class="timestamp">${html(stamp(w.reset_at))}</p>` : ''}<p class="timestamp">${html(t('checked',{time:age(w.observed_at)}))}</p></article>`;
+  const alert = current && ['warning','critical'].includes(w.severity)
+    ? `<p class="limit-alert">${html(t('severity'))} · ${html(severityLabel(w.severity))}</p>` : '';
+  return `<article class="meter ${w.key.startsWith('seven_day') ? 'weekly' : ''} ${current && left <= 10 ? 'low' : ''}"><div class="meter-head"><h3>${html(title)}</h3><span class="source">${html(sourceLabel(w.source))}</span></div>${counter}<p class="meter-foot">${html(reset)}</p>${validTime(w.reset_at) ? `<p class="timestamp">${html(stamp(w.reset_at))}</p>` : ''}<p class="timestamp">${html(t('checked',{time:age(w.observed_at)}))}</p>${alert}${windowDetails(w)}</article>`;
 }
 
 function observed(x) {
@@ -160,14 +162,14 @@ async function readUsage(id) {
   try {
     const account = await dispatch('usage_refresh', {id});
     if (account?.id !== id || !Array.isArray(account.windows)) throw new Error(t('badResponse'));
-    if (refreshRunning) await refreshRunning;
-    await refresh();
   } catch (err) {
     check.error = err?.message || String(err);
-  } finally {
-    check.pending = false;
-    if (getAccount()?.id === id && page === 'overview') render();
   }
+  // A successful identity check can update the profile even if the quota request fails.
+  if (refreshRunning) await refreshRunning;
+  await refresh();
+  check.pending = false;
+  if (getAccount()?.id === id && page === 'overview') render();
 }
 
 function checkUsageIfDue(a) {
@@ -175,7 +177,7 @@ function checkUsageIfDue(a) {
   const check = usageChecks.get(a.id);
   const since = now() - usageInterval;
   if (check?.pending || check?.started > since) return;
-  if ((a.windows || []).some(w => usable(w) && w.observed_at > since)) return;
+  if (validTime(a.details?.observed_at) && (a.windows || []).some(w => usable(w) && w.observed_at > since)) return;
   void readUsage(a.id);
 }
 
@@ -220,31 +222,33 @@ function overview(a) {
   const billing = a.billing;
   let billingRows = '';
   if (billing) {
+    const duplicatePlan = billing.plan && profilePlan(a.details?.subscription_type).toLocaleLowerCase() === billing.plan.trim().toLocaleLowerCase();
     const lines = [
-      [t('plan'), billing.plan],
+      [t('plan'), duplicatePlan ? '' : billing.plan],
       [t('price'), billing.price],
       [t('payment'), validTime(billing.renewal_at) ? stamp(billing.renewal_at) : billing.renewal_text],
     ].filter(([, value]) => value);
     billingRows = lines.map(([label, value], i) => `<div class="detail-row"><h3>${label}</h3><div><p class="value">${html(value)}</p>${i === lines.length - 1 ? observed(billing) : ''}</div></div>`).join('');
-  }
-  if (!billingRows) {
-    billingRows = `<div class="detail-row"><h3>${t('billing')}</h3><div><p class="value">${html(billing?.detail || t('noBilling'))}</p>${observed(billing)}</div></div>`;
+    if (!billingRows && !duplicatePlan && billing.detail) {
+      billingRows = `<div class="detail-row"><h3>${t('billing')}</h3><div><p class="value">${html(billing.detail)}</p>${observed(billing)}</div></div>`;
+    }
   }
   return `<section class="section">
     <div class="profile-heading"><h2 class="section-title">${t('limits')}</h2>${windows.length && a.code_paired ? usageButton(check) : ''}</div>
     ${windows.length ? `<div class="windows">${windows.map(meter).join('')}</div>
       ${check?.error ? `<p class="muted usage-error" role="status">${t('usageFailed')}. ${html(check.error)}</p>` : ''}` : firstUsage(a, check)}
   </section>
+  ${profileInfo(a)}
   ${windows.length || hasSource || a.code_paired || a.browser_paired ? CusageWorkspaces.overview(a) : ''}
-  ${windows.length || a.billing || bonus ? `<section class="section">
+  ${billingRows || bonus ? `<section class="section">
     <h2 class="section-title">${t('resets')}</h2>
     <div class="detail-list">
-      <div class="detail-row"><h3>${t('bonus')}</h3><div>
+      ${bonus ? `<div class="detail-row"><h3>${t('bonus')}</h3><div>
         <p class="value ${bonus?.available && !expired ? 'strong' : ''}">${html(bonusText)}</p>
         ${bonus?.detail ? `<p class="muted">${html(bonus.detail)}</p>` : ''}
         ${validTime(bonus?.expires_at) ? `<p class="muted">${html(t('until',{time:stamp(bonus.expires_at)}))}</p>` : ''}
         ${observed(bonus)}
-      </div></div>
+      </div></div>` : ''}
       ${billingRows}
     </div>
   </section>` : ''}`;
@@ -343,9 +347,12 @@ function render(force = false) {
   }
   panelKey = key;
   panelSignature = signature;
-  const extensionDetailsOpen = samePanel && content.querySelector('.auth-extension')?.open;
+  const openDetails = samePanel ? [...content.querySelectorAll('details[data-keep-open][open]')].map(el => el.id) : [];
   content.innerHTML = needsSignIn ? signIn.markup(isAdd ? null : a) : accountHeader(a) + (page === 'settings' ? settings(a) : overview(a));
-  if (extensionDetailsOpen && content.querySelector('.auth-extension')) content.querySelector('.auth-extension').open = true;
+  for (const id of openDetails) {
+    const detail = document.getElementById(id);
+    if (detail) detail.open = true;
+  }
   for (const draft of drafts) {
     const input = document.getElementById(draft.id);
     if (input) input.value = draft.value;

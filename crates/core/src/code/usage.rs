@@ -1,8 +1,8 @@
 //! Read the structured SDKUsageReport emitted by Claude Code's built-in /usage.
 use super::{profile, read_json, signin, status_identity, Identity, PAIR};
-use crate::{Snapshot, Window};
+use crate::{AccountDetails, ExtraUsage, Window};
 use anyhow::{bail, ensure, Context, Result};
-use chrono::DateTime;
+use chrono::{DateTime, NaiveDate};
 use serde_json::{json, Value};
 use std::io::{Read, Seek};
 use std::path::Path;
@@ -20,6 +20,12 @@ struct Client<'a> {
     profile: &'a Path,
     cwd: &'a Path,
     deadline: Instant,
+}
+
+struct PublicStatus {
+    identity: Identity,
+    email: String,
+    fields: Value,
 }
 
 impl Client<'_> {
@@ -61,44 +67,115 @@ impl Client<'_> {
         Ok((exit.success(), bytes))
     }
 
-    fn identity(&self) -> Result<(Identity, String)> {
+    fn auth_status(&self) -> Result<PublicStatus> {
         let (success, bytes) = self.run(&["auth", "status"])?;
-        status_identity(success, &bytes)
+        let (identity, email) = status_identity(success, &bytes)?;
+        Ok(PublicStatus {
+            identity,
+            email,
+            fields: serde_json::from_slice(&bytes)?,
+        })
+    }
+
+    fn usage(&self) -> Result<Report> {
+        // This is a static local command. Leave time to confirm the identity
+        // again even if the request to the usage service times out.
+        let query = Client {
+            deadline: self.deadline - Duration::from_secs(5),
+            ..*self
+        };
+        let (ok, bytes) = query.run(&[
+            "-p",
+            "/usage",
+            "--safe-mode",
+            "--tools",
+            "",
+            "--strict-mcp-config",
+            "--no-session-persistence",
+            "--max-turns",
+            "0",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+        ])?;
+        ensure!(ok, FAILED);
+        parse_report(&bytes)
     }
 }
 
-fn supported_version(output: &[u8]) -> bool {
-    let Ok(text) = std::str::from_utf8(output) else {
-        return false;
-    };
-    let Some(version) = text.trim().strip_suffix(" (Claude Code)") else {
-        return false;
-    };
+fn official_version(output: &[u8]) -> Option<(&str, bool)> {
+    let version = std::str::from_utf8(output)
+        .ok()?
+        .trim()
+        .strip_suffix(" (Claude Code)")?;
     let mut parts = version.split('.').map(str::parse::<u32>);
-    matches!((parts.next(), parts.next(), parts.next(), parts.next()),
-        (Some(Ok(2)), Some(Ok(minor)), Some(Ok(patch)), None) if (minor, patch) >= (1, 273))
+    let [major, minor, patch] = [
+        parts.next()?.ok()?,
+        parts.next()?.ok()?,
+        parts.next()?.ok()?,
+    ];
+    parts
+        .next()
+        .is_none()
+        .then_some((version, major == 2 && (minor, patch) >= (1, 273)))
 }
 
-fn scope_label<'a>(row: &'a Value, scope: &str) -> Option<&'a str> {
-    row["scope"][scope]["display_name"]
+fn text(value: &Value, max: usize) -> Option<&str> {
+    value
         .as_str()
         .map(str::trim)
-        .filter(|name| {
-            !name.is_empty() && name.chars().count() <= 100 && !name.chars().any(char::is_control)
-        })
+        .filter(|s| !s.is_empty() && s.chars().count() <= max && !s.chars().any(char::is_control))
+}
+
+fn details(value: &Value, email: &str, version: &str, at: i64) -> AccountDetails {
+    let field = |name: &str, size| text(&value[name], size).map(str::to_owned);
+    let directory = |name: &str| field(name, 4096).filter(|s| Path::new(s).is_absolute());
+    let expiry = text(&value["loginExpiresAt"], 64).filter(|v| {
+        NaiveDate::parse_from_str(v, "%Y-%m-%d").is_ok() || DateTime::parse_from_rfc3339(v).is_ok()
+    });
+    AccountDetails {
+        observed_at: at,
+        email: Some(email.to_owned()),
+        subscription_type: field("subscriptionType", 100),
+        organization_name: field("orgName", 256),
+        organization_id: field("orgId", 128),
+        auth_method: field("authMethod", 100),
+        api_provider: field("apiProvider", 100),
+        analytics_disabled: value["analyticsDisabled"].as_bool(),
+        config_directory: directory("configDirectory"),
+        projects_directory: directory("projectsDirectory"),
+        login_expires_at: expiry.map(str::to_owned),
+        client_version: Some(version.to_owned()),
+        ..AccountDetails::default()
+    }
+}
+
+fn credits(value: &Value) -> Option<ExtraUsage> {
+    let number = |name: &str| value[name].as_f64().filter(|n| n.is_finite() && *n >= 0.0);
+    let currency = text(&value["currency"], 3)
+        .filter(|c| c.len() == 3 && c.bytes().all(|b| b.is_ascii_alphabetic()));
+    Some(ExtraUsage {
+        observed_at: crate::now(),
+        is_enabled: value["is_enabled"].as_bool()?,
+        monthly_limit: number("monthly_limit"),
+        used_credits: number("used_credits"),
+        utilization: number("utilization"),
+        currency: currency.map(str::to_ascii_uppercase),
+    })
 }
 
 fn report_window(row: &Value) -> Option<Window> {
     let used = row["percent"]
         .as_f64()
         .filter(|n| (0.0..=100.0).contains(n))?;
-    let kind = row["kind"].as_str()?;
+    let kind = text(&row["kind"], 80)?;
+    let group = text(&row["group"], 80);
+    let model = text(&row["scope"]["model"]["display_name"], 100);
+    let surface = text(&row["scope"]["surface"]["display_name"], 100);
     let (key, label) = match kind {
         "session" => ("five_hour".to_owned(), "5 hours".to_owned()),
         "weekly_all" => ("seven_day".to_owned(), "7 days".to_owned()),
         "weekly_scoped" => {
-            let model = scope_label(row, "model");
-            let surface = scope_label(row, "surface");
             let name = match (model, surface) {
                 (Some(model), Some(surface)) => format!("{model} · {surface}"),
                 (Some(label), None) | (None, Some(label)) => label.to_owned(),
@@ -119,7 +196,20 @@ fn report_window(row: &Value) -> Option<Window> {
             };
             (key, name)
         }
-        _ => return None,
+        _ => {
+            // Preserve new server meter kinds without assigning a duration.
+            let hash = crate::digest(&json!([kind, group, model, surface]).to_string());
+            let key = format!(
+                "reported_{:016x}",
+                u64::from_be_bytes(hash[..8].try_into().unwrap())
+            );
+            let mut label = kind.replace('_', " ");
+            for scope in [model, surface].into_iter().flatten() {
+                label.push_str(" · ");
+                label.push_str(scope);
+            }
+            (key, label)
+        }
     };
     let reset_at = row["resets_at"]
         .as_str()
@@ -131,12 +221,24 @@ fn report_window(row: &Value) -> Option<Window> {
         label,
         used_percent: used,
         reset_at,
+        kind: Some(kind.to_owned()),
+        group: group.map(str::to_owned),
+        model: model.map(str::to_owned),
+        surface: surface.map(str::to_owned),
+        severity: text(&row["severity"], 64).map(str::to_owned),
+        is_active: row["is_active"].as_bool(),
         ..Window::default()
     })
 }
 
-fn parse_report(bytes: &[u8]) -> Result<Vec<Window>> {
-    let mut windows = Vec::new();
+#[derive(Default)]
+struct Report {
+    windows: Vec<Window>,
+    extra_usage: Option<ExtraUsage>,
+}
+
+fn parse_report(bytes: &[u8]) -> Result<Report> {
+    let mut report = Report::default();
     let mut completed = false;
     for line in bytes
         .split(|b| *b == b'\n')
@@ -145,8 +247,15 @@ fn parse_report(bytes: &[u8]) -> Result<Vec<Window>> {
         let frame: Value = serde_json::from_slice(line).context(FAILED)?;
         match frame["type"].as_str() {
             Some("assistant") => {
-                if let Some(limits) = frame["usage_report"]["rate_limits"]["limits"].as_array() {
-                    windows = limits.iter().filter_map(report_window).collect();
+                if let Some(limits) = frame["usage_report"]["rate_limits"].as_object() {
+                    report.windows = limits
+                        .get("limits")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(report_window)
+                        .collect();
+                    report.extra_usage = limits.get("extra_usage").and_then(credits);
                 }
             }
             Some("result") => {
@@ -161,8 +270,7 @@ fn parse_report(bytes: &[u8]) -> Result<Vec<Window>> {
         }
     }
     ensure!(completed, FAILED);
-    ensure!(!windows.is_empty(), NO_LIMITS);
-    Ok(windows)
+    Ok(report)
 }
 
 pub fn refresh_usage(id: &str) -> Result<()> {
@@ -178,49 +286,48 @@ pub fn refresh_usage(id: &str) -> Result<()> {
         cwd: cwd.path(),
         deadline: Instant::now() + Duration::from_secs(35),
     };
-    let (ok, version) = client.run(&["--version"])?;
-    ensure!(ok && supported_version(&version), UPDATE);
-    let before = client.identity()?;
-    ensure!(bound == before.0, WRONG_ACCOUNT);
-    // A static built-in on supported versions only. There is no model prompt,
-    // project context, attached tool, or persisted chat session.
-    let (ok, bytes) = client.run(&[
-        "-p",
-        "/usage",
-        "--safe-mode",
-        "--tools",
-        "",
-        "--strict-mcp-config",
-        "--no-session-persistence",
-        "--max-turns",
-        "0",
-        "--output-format",
-        "stream-json",
-        "--verbose",
-    ])?;
-    ensure!(ok, FAILED);
-    let windows = parse_report(&bytes)?;
-    let at = crate::now();
-    ensure!(before == client.identity()?, WRONG_ACCOUNT);
-    crate::bind_email(id, &before.1)?;
-    let snapshot = Snapshot {
-        windows,
-        billing: None,
-        bonus: None,
+    let (ok, raw_version) = client.run(&["--version"])?;
+    ensure!(ok, UPDATE);
+    let (version, has_usage_report) = official_version(&raw_version).context(UPDATE)?;
+    let before = client.auth_status()?;
+    ensure!(bound == before.identity, WRONG_ACCOUNT);
+    let report = if has_usage_report {
+        client.usage()
+    } else {
+        Err(anyhow::anyhow!(UPDATE))
     };
-    crate::store_snapshot(&mut crate::database()?, id, "code_usage", &snapshot, at)
+    let at = crate::now();
+    let after = client.auth_status()?;
+    ensure!(
+        before.identity == after.identity && before.email == after.email,
+        WRONG_ACCOUNT
+    );
+    let mut account = details(&after.fields, &after.email, version, crate::now());
+    let (report, error) = match report {
+        Ok(report) => (report, None),
+        Err(error) => (Report::default(), Some(error)),
+    };
+    account.extra_usage = report.extra_usage;
+    let has_windows = !report.windows.is_empty();
+    crate::store_usage_report(id, at, report.windows, &account)?;
+    if let Some(error) = error {
+        return Err(error);
+    }
+    ensure!(has_windows, NO_LIMITS);
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::supported_version;
+    use super::official_version;
 
     #[test]
     fn native_usage_version_boundary() {
         for version in ["2.1.273", "2.2.0"] {
-            assert!(supported_version(
-                format!("{version} (Claude Code)\n").as_bytes()
-            ));
+            assert!(
+                official_version(format!("{version} (Claude Code)\n").as_bytes())
+                    .is_some_and(|(_, usable)| usable)
+            );
         }
         for version in [
             "3.0.0",
@@ -231,10 +338,11 @@ mod tests {
             "2.1.beta",
             "",
         ] {
-            assert!(!supported_version(
-                format!("{version} (Claude Code)\n").as_bytes()
-            ));
+            assert!(
+                !official_version(format!("{version} (Claude Code)\n").as_bytes())
+                    .is_some_and(|(_, usable)| usable)
+            );
         }
-        assert!(!supported_version(b"2.1.300 (another program)"));
+        assert!(official_version(b"2.1.300 (another program)").is_none());
     }
 }

@@ -29,7 +29,7 @@ fn profile(id: &str) -> Result<PathBuf> {
     profile_path(&profile_id)
 }
 
-fn profile_path(id: &str) -> Result<PathBuf> {
+pub(crate) fn profile_path(id: &str) -> Result<PathBuf> {
     ensure!(
         !id.is_empty()
             && id

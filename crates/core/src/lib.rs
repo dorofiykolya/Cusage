@@ -1,6 +1,9 @@
 //! Local account inventory shared by the GUI, CLI and collectors.
 pub mod browser;
 pub mod code;
+mod details;
+use details::store_usage_report;
+pub use details::{AccountDetails, ExtraUsage};
 pub mod integration;
 pub mod language;
 pub mod workspace;
@@ -65,6 +68,10 @@ fn database() -> Result<Connection> {
             profile_hash BLOB NOT NULL, pairing_sequence INTEGER NOT NULL, pending_profile TEXT
         );
         CREATE TABLE IF NOT EXISTS account_workspaces (account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, directory TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS account_details (
+            account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+            observed_at INTEGER NOT NULL, payload TEXT NOT NULL, credits_at INTEGER, credits TEXT
+        );
         CREATE TABLE IF NOT EXISTS observations (
             account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
             source TEXT NOT NULL, section TEXT NOT NULL, observed_at INTEGER NOT NULL,
@@ -80,6 +87,18 @@ pub struct Window {
     pub used_percent: f64,
     pub reset_at: Option<i64>,
     pub reset_text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub surface: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub severity: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_active: Option<bool>,
     #[serde(default)]
     pub observed_at: i64,
     #[serde(default)]
@@ -120,6 +139,8 @@ pub struct Account {
     pub authenticated: bool,
     pub browser_paired: bool,
     pub code_paired: bool,
+    pub verified_email: Option<String>,
+    pub details: Option<AccountDetails>,
     /// Time of last quota observation, independent of billing observations.
     pub sources: BTreeMap<String, i64>,
     pub windows: Vec<Window>,
@@ -323,6 +344,19 @@ fn store_snapshot(
     data: &Snapshot,
     at: i64,
 ) -> Result<()> {
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    write_snapshot(&tx, id, source, data, at)?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn write_snapshot(
+    tx: &rusqlite::Transaction<'_>,
+    id: &str,
+    source: &str,
+    data: &Snapshot,
+    at: i64,
+) -> Result<()> {
     ensure!(
         matches!(source, "browser" | "code" | "code_usage"),
         "Невідоме джерело"
@@ -343,7 +377,6 @@ fn store_snapshot(
             "Некоректний ліміт"
         );
     }
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     ensure!(
         tx.prepare("SELECT 1 FROM accounts WHERE id=?1")?
             .exists([id])?,
@@ -365,7 +398,6 @@ fn store_snapshot(
     if let Some(billing) = &data.billing {
         write("billing", serde_json::to_string(billing)?)?;
     }
-    tx.commit()?;
     Ok(())
 }
 
@@ -384,7 +416,7 @@ fn read_accounts(db: &Connection, id: Option<&str>) -> Result<Vec<Account>> {
         "SELECT a.id,a.name,a.created_at,
                 CASE o.source WHEN 'code_usage' THEN 'code' ELSE o.source END,
                 o.section,o.observed_at,o.payload,w.directory,
-                i.email IS NOT NULL, b.account_id IS NOT NULL, COALESCE(p.profile_id,a.id)
+                i.email, b.account_id IS NOT NULL, COALESCE(p.profile_id,a.id), d.payload, d.credits
         FROM accounts a LEFT JOIN observations o ON a.id=o.account_id AND
             (o.source <> 'code' OR NOT EXISTS (
                 SELECT 1 FROM observations report WHERE report.account_id=a.id
@@ -394,6 +426,7 @@ fn read_accounts(db: &Connection, id: Option<&str>) -> Result<Vec<Account>> {
         LEFT JOIN browser_pairings b ON a.id=b.account_id
         LEFT JOIN account_workspaces w ON a.id=w.account_id
         LEFT JOIN account_code_profiles p ON a.id=p.account_id
+        LEFT JOIN account_details d ON a.id=d.account_id
         WHERE (?1 IS NULL OR a.id=?1)
         ORDER BY a.name COLLATE NOCASE,a.id,o.observed_at,o.source DESC,o.section",
     )?;
@@ -402,13 +435,28 @@ fn read_accounts(db: &Connection, id: Option<&str>) -> Result<Vec<Account>> {
     while let Some(row) = rows.next()? {
         let account_id: String = row.get(0)?;
         if accounts.last().map(|a| &a.id) != Some(&account_id) {
-            let authenticated = row.get(8)?;
+            let verified_email: Option<String> = row.get(8)?;
+            let authenticated = verified_email.is_some();
+            let mut details: Option<AccountDetails> = row
+                .get::<_, Option<String>>(11)?
+                .as_deref()
+                .map(serde_json::from_str)
+                .transpose()?;
+            if let Some(details) = &mut details {
+                details.extra_usage = row
+                    .get::<_, Option<String>>(12)?
+                    .as_deref()
+                    .map(serde_json::from_str)
+                    .transpose()?;
+            }
             accounts.push(Account {
                 id: account_id,
                 name: row.get(1)?,
                 created_at: row.get(2)?,
                 workspace_dir: row.get(7)?,
                 authenticated,
+                verified_email,
+                details,
                 browser_paired: row.get(9)?,
                 code_paired: authenticated && code::is_paired(&row.get::<_, String>(10)?),
                 ..Default::default()

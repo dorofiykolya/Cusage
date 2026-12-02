@@ -2,6 +2,7 @@ use anyhow::{ensure, Result};
 use chrono::{Local, TimeZone};
 use clap::error::ErrorKind;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
+mod account_info;
 mod locale;
 use cusage_core::{self as core, Account};
 use locale::{Catalog, LANGUAGES};
@@ -257,6 +258,7 @@ fn details(a: &Account, l: &Catalog) -> String {
         })
         .unwrap_or_else(|| l.text("no_data").into());
     lines.push(format!("{}   {billing}", l.text("billing")));
+    account_info::append(&mut lines, a, l);
     lines.join("\n")
 }
 
@@ -378,9 +380,12 @@ fn setup_code(id: &str, exe: &Path, l: &Catalog) -> Result<()> {
     );
     Ok(())
 }
-fn print_error(err: anyhow::Error, lang: &str) -> ! {
+fn print_error(err: anyhow::Error, lang: &str, hint: Option<String>) -> ! {
     let message = core::language::localize_error(&format!("{err:#}"), lang);
     eprintln!("cusage: {message}");
+    if let Some(hint) = hint {
+        eprintln!("{hint}");
+    }
     std::process::exit(1);
 }
 
@@ -391,7 +396,7 @@ fn main() {
         .is_some_and(|arg| arg == core::browser::EXTENSION_ORIGIN)
     {
         if let Err(e) = core::browser::run_native_host() {
-            print_error(e, &core::language::current());
+            print_error(e, &core::language::current(), None);
         }
         return;
     }
@@ -428,8 +433,17 @@ fn main() {
     } else {
         Catalog::new(effective)
     };
+    let refresh = match &cli.command {
+        Cmd::Refresh { id, json } => Some((id.clone(), *json)),
+        _ => None,
+    };
     if let Err(err) = run(cli.command, &l) {
-        print_error(err, effective);
+        let hint = refresh.and_then(|(id, json)| {
+            core::get_account(&id).ok()?.details?;
+            let command = format!("cusage show {id}{}", if json { " --json" } else { "" });
+            Some(l.text("refresh_show").replace("{command}", &command))
+        });
+        print_error(err, effective, hint);
     }
 }
 

@@ -63,32 +63,68 @@ fn completed(auth: &SignIn) -> Snapshot {
 fn refresh_fixture(source: &Path, profile: &Path, id: &str) -> anyhow::Result<()> {
     use cusage_core::{code::refresh_usage, get_account};
     use serde_json::json;
-    let save_report = |limits: serde_json::Value| {
+    let auth_status = profile.join("fixture-status");
+    let mut public_auth: serde_json::Value = serde_json::from_slice(&fs::read(&auth_status)?)?;
+    public_auth["subscriptionType"] = json!("max");
+    public_auth["orgName"] = json!("Example Team");
+    public_auth["apiProvider"] = json!("firstParty");
+    public_auth["analyticsDisabled"] = json!(false);
+    public_auth["loginExpiresAt"] = json!("2027-12-09");
+    public_auth["configDirectory"] = json!(profile);
+    public_auth["projectsDirectory"] = json!(profile.join("projects"));
+    public_auth["otherPrivateField"] = json!("unrecognized fixture value");
+    fs::write(&auth_status, serde_json::to_vec(&public_auth)?)?;
+    let save_report = |limits: serde_json::Value, extra: serde_json::Value| {
         fs::write(
             source.join("usage"),
             format!(
                 "{}\n{}\n",
-                json!({"type":"assistant","usage_report":{"rate_limits":{"limits":limits}}}),
+                json!({"type":"assistant","usage_report":{"rate_limits":{"limits":limits, "extra_usage":extra}}}),
                 json!({"type":"result","subtype":"success","local_command":"usage","is_error":false,"num_turns":0})
             ),
         )
     };
     let rows = json!([
-        {"kind":"weekly_all","percent":12.5,"resets_at":"2027-01-01T01:00:00+01:00"},
+        {"kind":"weekly_all","group":"weekly","severity":"normal","is_active":false,"percent":12.5,"resets_at":"2027-01-01T01:00:00+01:00"},
         {"kind":"weekly_scoped","percent":0,"resets_at":null,"scope":{"model":{"display_name":"Fable"}}},
-        {"kind":"weekly_scoped","percent":33,"scope":{"surface":{"display_name":"Claude Code"}}}
+        {"kind":"weekly_scoped","percent":33,"scope":{"surface":{"display_name":"Claude Code"}}},
+        {"kind":"future_meter","group":"custom","percent":4}
     ]);
-    save_report(rows.clone())?;
+    save_report(
+        rows,
+        json!({"is_enabled":true,"used_credits":0,"monthly_limit":5000.5,"utilization":0,"currency":"eur"}),
+    )?;
     fs::write(source.join("version"), "2.1.272 (Claude Code)")?;
     assert!(refresh_usage(id)
         .unwrap_err()
         .to_string()
         .contains("2.1.273"));
     assert!(!source.join("usage-called").exists());
+    let partial = get_account(id)?;
+    assert!(partial.windows.is_empty());
+    assert!(partial.sources.is_empty());
+    let detail = partial.details.unwrap();
+    assert_eq!(detail.subscription_type.as_deref(), Some("max"));
+    assert_eq!(detail.client_version.as_deref(), Some("2.1.272"));
+    assert!(detail.extra_usage.is_none());
     fs::write(source.join("version"), "2.1.302 (Claude Code)")?;
     refresh_usage(id)?;
     let reading = get_account(id)?;
-    assert_eq!(reading.windows.len(), 3);
+    assert_eq!(reading.windows.len(), 4);
+    let detail = reading.details.as_ref().unwrap();
+    assert_eq!(detail.organization_name.as_deref(), Some("Example Team"));
+    assert_eq!(detail.organization_id.as_deref(), Some("one"));
+    assert_eq!(detail.email.as_deref(), Some("person@example.org"));
+    assert_eq!(detail.analytics_disabled, Some(false));
+    assert_eq!(detail.login_expires_at.as_deref(), Some("2027-12-09"));
+    assert_eq!(detail.config_directory.as_deref(), profile.to_str());
+    assert!(!serde_json::to_string(&reading)?.contains("unrecognized fixture value"));
+    let credits = detail.extra_usage.as_ref().unwrap();
+    assert!(credits.is_enabled);
+    assert_eq!(credits.currency.as_deref(), Some("EUR"));
+    assert_eq!(credits.used_credits, Some(0.0));
+    assert_eq!(credits.monthly_limit, Some(5000.5));
+    assert!(credits.observed_at > 0);
     assert!(reading
         .windows
         .iter()
@@ -100,6 +136,9 @@ fn refresh_fixture(source: &Path, profile: &Path, id: &str) -> anyhow::Result<()
         .unwrap();
     assert_eq!(week.used_percent, 12.5);
     assert_eq!(week.reset_at, Some(1798761600));
+    assert_eq!(week.severity.as_deref(), Some("normal"));
+    assert_eq!(week.group.as_deref(), Some("weekly"));
+    assert_eq!(week.is_active, Some(false));
     let fable = reading
         .windows
         .iter()
@@ -107,12 +146,42 @@ fn refresh_fixture(source: &Path, profile: &Path, id: &str) -> anyhow::Result<()
         .unwrap();
     assert_eq!(fable.used_percent, 0.0);
     assert_eq!(fable.reset_at, None);
-    assert!(reading.windows.iter().any(|w| w.label == "Claude Code"));
+    assert_eq!(fable.model.as_deref(), Some("Fable"));
+    assert!(reading
+        .windows
+        .iter()
+        .any(|w| w.surface.as_deref() == Some("Claude Code")));
+    assert!(reading
+        .windows
+        .iter()
+        .any(|w| w.kind.as_deref() == Some("future_meter")));
     // Missing rows and an account switch during the fetch keep the prior report.
-    save_report(serde_json::Value::Null)?;
+    save_report(json!(null), json!({"is_enabled":false}))?;
     assert!(refresh_usage(id).is_err());
-    save_report(json!([{"kind":"session","percent":99}]))?;
-    let auth_status = profile.join("fixture-status");
+    let disabled = get_account(id)?.details.unwrap().extra_usage.unwrap();
+    assert!(!disabled.is_enabled);
+    assert_eq!(disabled.currency, None);
+    assert_eq!(disabled.used_credits, None);
+    save_report(json!(null), json!(null))?;
+    assert!(refresh_usage(id).is_err());
+    assert_eq!(
+        get_account(id)?
+            .details
+            .unwrap()
+            .extra_usage
+            .unwrap()
+            .observed_at,
+        disabled.observed_at
+    );
+    public_auth["subscriptionType"] = json!("team");
+    public_auth["loginExpiresAt"] = json!("unknown");
+    fs::write(&auth_status, serde_json::to_vec(&public_auth)?)?;
+    fs::write(source.join("usage"), "invalid response")?;
+    assert!(refresh_usage(id).is_err());
+    let changed = get_account(id)?.details.unwrap();
+    assert_eq!(changed.subscription_type.as_deref(), Some("team"));
+    assert!(changed.login_expires_at.is_none());
+    save_report(json!([{"kind":"session","percent":99}]), json!(null))?;
     let original = fs::read(&auth_status)?;
     fs::write(
         source.join("switch"),

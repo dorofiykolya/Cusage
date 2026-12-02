@@ -61,7 +61,7 @@ const signIn = (() => {
       const existing = accounts.find(record => record.id === target);
       body = `<p class="lead">${t('authExtensionIntro')}</p>
         ${existing ? `<p class="muted">${t('authExtensionRecord',{name:html(existing.name)})}</p>` : ''}
-        <details class="auth-extension"><summary>${t('authInstallExtension')}</summary>
+        <details id="auth-extension-help" class="auth-extension" data-keep-open><summary>${t('authInstallExtension')}</summary>
           <p class="muted">${t('browserStep2',{chrome:'<code>chrome://extensions</code>',edge:'<code>edge://extensions</code>'})}</p>
           ${folder ? `<code class="path">${html(folder)}</code>` : ''}
           ${action('folder','folder')}

@@ -166,6 +166,20 @@ h3 { font-size: 15px; line-height: 1.4; font-weight: 650; }
 .detail-list { border-top:1px solid var(--line); }
 .detail-row { display:grid; grid-template-columns:minmax(140px, .9fr) minmax(0,1.55fr); gap:16px; padding:15px 0; border-bottom:1px solid var(--line); }
 .detail-row p, .box p { overflow-wrap: anywhere; }
+.account-facts { display:grid; margin:0; grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr)); gap:16px 24px; }
+.account-facts > div { min-width:0; }
+.account-facts dt { color:var(--muted); font-size:12px; line-height:1.45; }
+.account-facts dd { margin:3px 0 0; font-size:14px; font-weight:550; line-height:1.45; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.account-facts-box > * + * { margin-top:16px; }
+.account-facts-box h3 { margin-bottom:10px; }
+.account-facts + .account-fact-group { margin-top:16px; }
+.account-facts-box > div + .account-fact-group { border-top:1px solid var(--line); padding-top:14px; }
+.account-details-more { border-top:1px solid var(--line); padding-top:12px; }
+.account-details-more summary { width:fit-content; cursor:pointer; font-size:13px; font-weight:600; }
+.account-details-more[open] summary { margin-bottom:12px; }
+.limit-details { margin-top:12px; }
+.limit-alert { color:var(--error-ink); font-size:12px; line-height:1.5; font-weight:600; margin-top:7px; }
+.limit-details .account-facts { grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr)); gap:10px 16px; }
 .value { font-size:14px; line-height:1.5; }
 .strong { color:var(--teal); font-weight:650; }
 .box { padding:20px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }

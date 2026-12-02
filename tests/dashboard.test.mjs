@@ -37,8 +37,9 @@ function installFixture(empty) {
     if (action === "setup_browser") return {path:"/demo/extensions/Cusage"};
     if (action === "usage_refresh") {
       if (fixture.holdUsage) await new Promise(resolve => { fixture.finishUsage = resolve; });
-      if (fixture.usageError) throw new Error(fixture.usageError);
       const account = records.find(a => a.id === params.id);
+      if (fixture.detailsReport) account.details = structuredClone(fixture.detailsReport);
+      if (fixture.usageError) throw new Error(fixture.usageError);
       if (fixture.reportUsage) {
         account.windows = pair(32,12).map(w => ({...w,observed_at:Math.floor(Date.now()/1000)}));
         account.sources.code = account.windows[0].observed_at;
@@ -353,6 +354,78 @@ test("existing empty records sign in in place and retain their display name", {t
   await evaluate(`fixture.confirm("old"); fixture.poll()`);
   await waitFor(`!!document.querySelector('[data-page="settings"]')`);
   assert.equal(await evaluate(`document.querySelector("#content h1").textContent`),"Old project");
+  assert.deepEqual(await evaluate("window.fixtureErrors"),[]);
+});
+
+test("account details show observed fields and preserve disclosure state across updates", {timeout:45000}, async t => {
+  const {send,evaluate,waitFor} = await openDashboard(t);
+  await evaluate(`
+    const person = fixture.records.find(a=>a.id==="long");
+    const at = Math.floor(Date.now()/1000);
+    person.details = {email:"demo@example.test",subscription_type:"max",organization_name:"<b>Example</b>",
+      organization_id:"demo-org",auth_method:"claude.ai",api_provider:"firstParty",client_version:"2.1.273",
+      analytics_disabled:true, login_expires_at:"2027-03-11", config_directory:"/fixture/"+"p".repeat(230),
+      preferences:{model:"sonnet","permissions.defaultMode":"plan",fastMode:false,cleanupPeriodDays:0,
+        env:{PRIVATE:"must-never-render"}},
+      extra_usage:{is_enabled:true,used_credits:0,monthly_limit:2500,utilization:0,currency:"USD",observed_at:at}, observed_at:at};
+    person.billing = {plan:"Max",price:"$20",observed_at:at,source:"browser"};
+    Object.assign(person.windows[0],{group:"subscription",kind:"session",severity:"warning",is_active:false,model:"Haiku"});
+    fixture.poll()`);
+  await waitFor(`document.querySelector("#account-info")?.checkVisibility()`);
+  const info = 'document.querySelector("#account-info")';
+  const facts = `Object.fromEntries(Array.from(${info}.querySelectorAll('dt'),e=>[e.textContent,e.nextElementSibling.textContent]))`;
+  const first = await evaluate(facts);
+  assert.equal(first.Plan,"Max");
+  assert.equal(first.Organization,"<b>Example</b>");
+  assert.equal(await evaluate(`!!${info}.querySelector('b')`),false);
+  assert.equal(first["Extra usage spend"].replace(/\s/g," "),"USD 0.00");
+  assert.equal(first["Monthly spending limit"].replace(/\s/g," "),"USD 25.00");
+  const amounts = await evaluate(`[spendAmount(123.45,"EUR"),spendAmount(125,"JPY"),spendAmount(15,"KWD"),
+    spendAmount(12.04,"XYZ"),spendAmount(11,null)].map(v=>v.replaceAll("\u00a0"," "))`);
+  assert.deepEqual(amounts,["EUR 1.2345","JPY 125","KWD 0.015","12.04 XYZ minor currency units","11 minor currency units"]);
+  assert.ok(await evaluate(`document.querySelector('.limit-alert')?.textContent.includes('Warning')`));
+
+  assert.equal(first["Spending limit used"],"0%");
+  assert.equal(first["Claude Code analytics"],"Off");
+  assert.equal(first["Default permission mode"],"plan");
+  assert.equal(first["Session history retention"],"0 days");
+  assert.ok(!first["Sign-in expires"].includes(":"));
+  assert.equal(await evaluate(`Array.from(document.querySelectorAll('.detail-row h3'),e=>e.textContent).includes('Plan')`),false);
+  assert.equal(await evaluate(`${info}.textContent.includes('must-never-render')`),false);
+  await evaluate(`document.querySelector('#profile-details-toggle').click();
+    document.querySelector('#limit-toggle-five_hour').click(); document.querySelector('#profile-details-toggle').focus();
+    person.details.extra_usage = {is_enabled:false,monthly_limit:null,used_credits:null,utilization:null,observed_at:at};
+    fixture.poll()`);
+  await waitFor(`!${info}.innerText.includes('Monthly spending limit')`);
+  const update = await evaluate(facts);
+  assert.equal(update["Extra usage"],"Off");
+  assert.ok(!Object.hasOwn(update,"Extra usage spend"));
+  assert.ok(await evaluate(`document.querySelector('#claude-profile-details').open && document.querySelector('#limit-detail-five_hour').open
+    && document.activeElement.id==='profile-details-toggle'`));
+  await send("Emulation.setDeviceMetricsOverride",{width:320,height:700,deviceScaleFactor:1,mobile:false});
+  const labels = new Set();
+  for (const lang of ["en","de","es","it","pt","uk","fr"]) {
+    await evaluate(`document.querySelector('#language-choice').value='${lang}';document.querySelector('#language-choice').dispatchEvent(new Event('change'))`);
+    await waitFor(`document.documentElement.lang==='${lang}' && !document.querySelector('#language-choice').disabled`);
+    labels.add(await evaluate(`document.querySelector("#account-info-heading").textContent`));
+    assert.ok(await evaluate(`document.documentElement.scrollWidth <= innerWidth + 1`));
+  }
+  assert.equal(labels.size,7);
+  assert.deepEqual(await evaluate("window.fixtureErrors"),[]);
+});
+
+test("an upgraded Code profile backfills account details even if quotas are fresh and the usage request fails", {timeout:45000}, async t => {
+  const {evaluate,waitFor} = await openDashboard(t);
+  await evaluate(`const a=fixture.records.find(r=>r.id==="medium"); a.code_paired=true;
+    a.windows.forEach(w=>w.observed_at=Math.floor(Date.now()/1000));
+    fixture.detailsReport = {email:"fixture@example.test",subscription_type:"team",observed_at:Math.floor(Date.now()/1000)};
+    fixture.usageError = "No limits for this plan"; fixture.poll()`);
+  await evaluate(`document.querySelector('[data-select="medium"]').click()`);
+  await waitFor(`document.querySelector('#account-info')?.textContent.includes("Team") &&
+     document.querySelector('.usage-error')?.textContent.includes("No limits for this plan")`);
+  assert.equal(await evaluate(`fixture.calls.filter(c=>c.action==="usage_refresh").length`),1);
+  await evaluate(`document.querySelector('[data-select="low"]').click()`);
+  assert.equal(await evaluate(`!!document.querySelector('#account-info')`),false);
   assert.deepEqual(await evaluate("window.fixtureErrors"),[]);
 });
 
