@@ -193,6 +193,7 @@ enum Process {
 
 struct Attempt {
     existing: Option<String>,
+    removal_sequence: i64,
     dir: PathBuf,
     // On successful creation the directory becomes the permanent Claude profile.
     // Moving it after login would change the macOS Keychain service name.
@@ -320,6 +321,11 @@ impl SignIn {
             .open(root.join("signin.lock"))?;
         lock.try_lock()
             .context("Another Cusage window is signing in. Finish or cancel that sign-in first.")?;
+        let removal_sequence = crate::database()?.query_row(
+            "SELECT COALESCE(MAX(sequence),0) FROM retired_accounts",
+            [],
+            |r| r.get(0),
+        )?;
         let (dir, new_dir) = match id {
             Some(id) => (super::setup(id, cli)?, None),
             None => {
@@ -339,6 +345,7 @@ impl SignIn {
         let started = Instant::now();
         session.pending = Some(Attempt {
             existing,
+            removal_sequence,
             dir,
             new_dir,
             program,
@@ -368,11 +375,33 @@ impl SignIn {
     }
 
     pub fn status(&self) -> Snapshot {
-        self.0
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .view
-            .clone()
+        let mut state = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        // The CLI or a second app window may have removed the pending or
+        // previously confirmed account since the last refresh.
+        if let Some(id) = &state.view.id {
+            let retired = crate::database()
+                .and_then(|db| {
+                    Ok(db
+                        .prepare("SELECT 1 FROM retired_accounts WHERE id_hash=?1")?
+                        .exists([crate::digest(id)])?)
+                })
+                .unwrap_or(false);
+            if retired {
+                *state = Session::default();
+            }
+        }
+        state.view.clone()
+    }
+
+    pub fn forget(&self, id: &str) {
+        let mut state = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        if state.view.id.as_deref() == Some(id)
+            || state.pending.as_ref().is_some_and(
+                |a| matches!(&a.phase, Process::VerifyPrior { id: prior, .. } if prior == id),
+            )
+        {
+            *state = Session::default();
+        }
     }
 
     pub fn cancel(&self) -> Snapshot {
@@ -510,6 +539,13 @@ impl Attempt {
         drop(query);
         let (id, name) = match matches.as_slice() {
             [] => {
+                // We only learn the email on callback. If a removal intervened,
+                // require a fresh sign-in before creating a new dashboard record.
+                ensure!(
+                    !tx.prepare("SELECT 1 FROM retired_accounts WHERE sequence>?1")?
+                        .exists([self.removal_sequence])?,
+                    "An account was removed during sign-in. Start again to add this account."
+                );
                 let name: String = email.chars().take(80).collect();
                 let account = crate::insert_account(&tx, &name)?;
                 (account.id, account.name)

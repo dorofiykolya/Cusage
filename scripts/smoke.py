@@ -116,4 +116,32 @@ fi
         assert send(dict(op="bind",id=other,email=email))["ok"]
         assert not send(dict(op="bind",email=email))["ok"]
         assert receipt() == (other,3)
-    print("PASS: framed native host, snapshots, identity, billing, CLI, concurrent writes and embedded extension")
+    # Remove through the CLI and check the view from both collectors, including stale writes.
+    subprocess.run([cli, "remove", work], input="\n", env=env, text=True, capture_output=True)
+    assert account()["id"] == work
+    workspace = Path(folder) / "kept project"
+    workspace.mkdir()
+    file = workspace / "notes.txt"
+    file.write_text("shared project", encoding="utf-8")
+    run("code", "workspace", work, str(workspace))
+    before = {row["id"] for row in json.loads(run("list", "--json"))}
+    run("remove", work, "--yes")
+    assert {row["id"] for row in json.loads(run("list", "--json"))} == before - {work}
+    assert file.read_text(encoding="utf-8") == "shared project"
+    assert work not in {row["id"] for row in send({"op":"list"})["result"]["accounts"]}
+    assert not snapshot({"windows":[window]})["ok"]
+    assert not send(dict(op="bind",id=work,email="work@example.test"))["ok"]
+    assert run("add", "Work") != work
+    assert not snapshot({"windows":[window]})["ok"]
+    generation = send(dict(op="list"))["result"]["removal_sequence"]
+    assert generation > 0
+    stale = dict(op="bind",email="work@example.test",removal_sequence=generation-1)
+    accounts_before_retry = send(dict(op="list"))["result"]["accounts"]
+    assert send(stale)["result"] == {"verify_again": True}
+    assert send(dict(op="list"))["result"]["accounts"] == accounts_before_retry
+    again = send(dict(stale,removal_sequence=generation))["result"]["id"]
+    assert again != work
+    # A stale sequence is harmless if we're confirming an existing identity.
+    assert send(stale)["result"]["id"] == again
+    assert send(dict(stale,id=again))["result"]["id"] == again
+    print("PASS: native messaging, account removal and isolation, billing, CLI, concurrent writes and browser extension")

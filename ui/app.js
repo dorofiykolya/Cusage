@@ -34,6 +34,8 @@ let helpScroll = null;
 let nativeError = false;
 const codeResults = new Map();
 let browserResult = '';
+const removalDialog = $('#remove-account-dialog');
+let removing = false;
 
 function relative(seconds) {
   const minutes = Math.max(1, Math.ceil(seconds / 60));
@@ -109,6 +111,10 @@ function renderAccounts() {
 
 function button(action, label, primary = false) {
   return `<button class="btn${primary ? ' primary' : ''}" type="button" data-action="${action}">${label}</button>`;
+}
+
+function removeAccountButton(a) {
+  return `<button class="btn remove-account" type="button" data-action="request-remove" data-account-id="${html(a.id)}" aria-haspopup="dialog" aria-controls="remove-account-dialog">${t('removeAccount')}</button>`;
 }
 
 function form(kind, value, label, buttonLabel) {
@@ -193,7 +199,7 @@ function settings(a) {
   const codeResult = codeResults.get(a.id);
   return `<div class="settings">
     <section class="section">
-      <h2 class="section-title">${t('profile')}</h2>
+      <div class="profile-heading"><h2 class="section-title">${t('profile')}</h2>${removeAccountButton(a)}</div>
       ${form('rename', a.name, t('accountName'), t('save'))}
       <p class="timestamp">${t('inCli')} <code class="path">cusage show ${html(a.id)}</code></p>
     </section>
@@ -303,6 +309,76 @@ function remember(id) {
   try { localStorage.setItem('cusage-account', id); } catch { /* The account remains selected for this session. */ }
 }
 
+function setAccounts(data) {
+  const oldIndex = accounts.findIndex(a => a.id === selectedId);
+  accounts = data;
+  if (oldIndex >= 0 && !getAccount()) {
+    codeResults.delete(selectedId);
+    remember(accounts[Math.min(oldIndex, accounts.length - 1)]?.id || '');
+    $('#search').value = '';
+    if (page !== 'add') page = accounts.length ? 'overview' : 'add';
+  } else if (!getAccount() && accounts.length) remember(accounts[0].id);
+}
+
+function updateRemovalDialog() {
+  if (!removalDialog.open) return;
+  const a = accounts.find(item => item.id === removalDialog.dataset.accountId);
+  if (a) $('#remove-title').textContent = t('removeTitle', {name:a.name});
+  else if (!removing) removalDialog.close();
+}
+
+function requestRemoval(control) {
+  const a = accounts.find(item => item.id === control.dataset.accountId);
+  if (!a || removing || removalDialog.open || signIn.activeTarget === a.id) return;
+  removalDialog.dataset.accountId = a.id;
+  $('#remove-title').textContent = t('removeTitle', {name:a.name});
+  $('#remove-error').hidden = true;
+  control.focus({preventScroll:true});
+  removalDialog.showModal();
+  $('#remove-cancel').focus({preventScroll:true});
+}
+
+$('#remove-cancel').addEventListener('click', () => { if (!removing) removalDialog.close(); });
+removalDialog.addEventListener('cancel', event => { if (removing) event.preventDefault(); });
+removalDialog.addEventListener('close', () => {
+  if (removalDialog.open) return;
+  const trigger = $('#content [data-action="request-remove"]');
+  const next = trigger?.dataset.accountId === removalDialog.dataset.accountId ? trigger : $('#content h1');
+  if (!$('#content').hidden) next?.focus({preventScroll:true});
+  delete removalDialog.dataset.accountId;
+});
+$('#remove-confirm').addEventListener('click', async () => {
+  if (removing || !removalDialog.open) return;
+  const id = removalDialog.dataset.accountId;
+  removing = true;
+  removalDialog.setAttribute('closedby', 'none');
+  $('#remove-confirm').disabled = $('#remove-cancel').disabled = true;
+  $('#remove-error').hidden = true;
+  try {
+    const result = await dispatch('remove', {id});
+    if (refreshRunning) await refreshRunning;
+    setAccounts(accounts.filter(a => a.id !== id));
+    codeResults.delete(id);
+    render();
+    removalDialog.close();
+    toast(t('removed'));
+    await refresh();
+    if (result?.cleanup_warning) {
+      $('#error').textContent = result.cleanup_warning;
+      $('#error').hidden = false;
+    }
+  } catch (err) {
+    $('#remove-error').textContent = t('failed', {error:err?.message || err});
+    $('#remove-error').hidden = false;
+  } finally {
+    removing = false;
+    removalDialog.removeAttribute('closedby');
+    $('#remove-confirm').disabled = $('#remove-cancel').disabled = false;
+    updateRemovalDialog();
+    if (removalDialog.open) $('#remove-cancel').focus({preventScroll:true});
+  }
+});
+
 function clearError() {
   $('#error').hidden = true;
   $('#error').textContent = '';
@@ -333,11 +409,10 @@ async function refresh() {
       const data = await dispatch('list');
       if (!Array.isArray(data)) throw new Error(t('badResponse'));
       const followLogin = !loaded || page === 'add' || !signIn.confirmed(getAccount());
-      accounts = data;
       if (!loaded) {
         try { selectedId = localStorage.getItem('cusage-account') || ''; } catch { /* Optional UI preference. */ }
       }
-      if (!getAccount() && accounts.length) remember(accounts[0].id);
+      setAccounts(data);
       if (!loaded) page = accounts.length ? 'overview' : 'add';
       if (nativeError) clearError();
       nativeError = false;
@@ -353,6 +428,7 @@ async function refresh() {
         toast(t('authConnected'));
       }
       render();
+      updateRemovalDialog();
       if (focusAfterLogin && !$('#content').hidden) $('#content h1')?.focus({preventScroll:true});
     } catch (err) {
       nativeError = true;
@@ -452,6 +528,7 @@ $('#content').addEventListener('click', async (event) => {
   if (!control || control.disabled) return;
   if (control.dataset.page) { showPage(control.dataset.page); return; }
   const action = control.dataset.action;
+  if (action === 'request-remove') { requestRemoval(control); return; }
   if (action === 'browser-settings') {
     showPage('settings');
     $('#browser-settings').focus();
@@ -478,6 +555,7 @@ window.addEventListener('cusage-languagechange', () => {
   clearError();
   $('#toast').hidden = true;
   if (loaded) render(true);
+  updateRemovalDialog();
 });
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 4000);

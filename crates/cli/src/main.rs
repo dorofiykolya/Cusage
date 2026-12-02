@@ -40,6 +40,12 @@ enum Cmd {
         id: String,
         name: String,
     },
+    #[command(visible_alias = "delete")]
+    Remove {
+        id: String,
+        #[arg(short, long)]
+        yes: bool,
+    },
     Browser {
         #[command(subcommand)]
         command: BrowserCmd,
@@ -289,6 +295,33 @@ fn run(command: Cmd, l: &Catalog) -> Result<()> {
         },
         Cmd::Add { name } => println!("{}", core::add_account(&name)?.id),
         Cmd::Rename { id, name } => core::rename_account(&id, &name)?,
+        Cmd::Remove { id, yes } => {
+            if !yes {
+                let account = core::get_account(&id)?;
+                ensure!(
+                    io::stdin().is_terminal(),
+                    "{}",
+                    l.text("remove_noninteractive")
+                );
+                eprint!(
+                    "{} ",
+                    l.text("remove_question").replace("{name}", &account.name)
+                );
+                io::stderr().flush()?;
+                let mut input = String::new();
+                io::stdin().read_line(&mut input)?;
+                let answer = input.trim().to_lowercase();
+                if !l.text("remove_yes").split('|').any(|word| word == answer) {
+                    eprintln!("{}", l.text("remove_cancelled"));
+                    return Ok(());
+                }
+            }
+            let removed = core::remove_account(&id)?;
+            println!("{}", l.text("removed").replace("{id}", &id));
+            if let Some(warning) = removed.cleanup_warning {
+                anyhow::bail!(warning);
+            }
+        }
         Cmd::Browser { command } => match command {
             BrowserCmd::Setup => {
                 let dir = core::integration::export_extension()?;

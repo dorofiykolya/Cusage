@@ -74,7 +74,8 @@ const signIn = (() => {
         ${failedHere ? `<p class="error" role="alert">${t('authFailed')} ${html(detail)}</p>` : ''}
         <div class="actions">${action('start', failedHere ? 'authRetry' : 'authSignIn',true)}
           ${!account && accounts.length ? button('cancel-add',t('cancel')) : ''}</div>
-        ${secondary('extension','authExtension')}`;
+        ${secondary('extension','authExtension')}
+        ${account ? `<div class="auth-remove">${removeAccountButton(account)}</div>` : ''}`;
     }
     return `<section class="first auth-view" aria-labelledby="auth-title">${heading}${body}</section>`;
   }
@@ -146,11 +147,22 @@ const signIn = (() => {
 
   async function observe(records, initial) {
     const atRequest = revision;
+    const wasFinishing = state === 'finishing';
+    if (state !== 'starting' && target && !records.some(a => a.id === target)) {
+      // Another window or the CLI removed the record while the user was signing in.
+      if (state === 'pending') await dispatch('auth_cancel');
+      if (atRequest === revision) reset();
+      return;
+    }
     if (initial || state === 'pending') {
       const reply = await dispatch('auth_status');
       if (atRequest !== revision) return;
       // Completed results are sticky on the host. A reload only restores an active attempt.
       if (initial && reply?.state === 'pending') {
+        if (reply.id && !records.some(a => a.id === reply.id)) {
+          await dispatch('auth_cancel');
+          return;
+        }
         target = reply.id || null;
         apply(reply);
         if (target) remember(target);
@@ -160,7 +172,7 @@ const signIn = (() => {
     if (state === 'extension') {
       const receipt = await dispatch('browser_pairing', target ? {id:target} : {});
       if (atRequest !== revision) return;
-      if (receipt?.id && receipt.sequence !== sequence && (!target || target === receipt.id)) {
+      if (receipt?.id && receipt.sequence > (sequence ?? 0) && (!target || target === receipt.id)) {
         connectedId = receipt.id;
         change('finishing');
       }
@@ -170,6 +182,7 @@ const signIn = (() => {
       reset();
       return id;
     }
+    if (wasFinishing && !records.some(a => a.id === connectedId)) reset();
   }
 
   document.addEventListener('click', event => {

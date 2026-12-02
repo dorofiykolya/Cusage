@@ -71,5 +71,12 @@
   "code.workspace": "Afficher, définir ou dissocier le dossier de projet de ce profil",
   "arg.path": "Chemin absolu ou relatif du dossier de projet",
   "arg.clear": "Dissocier le dossier de projet enregistré",
-  "path_token": "CHEMIN"
+  "path_token": "CHEMIN",
+  "remove": "Retirer un compte et ses données d’utilisation de Cusage",
+  "arg.yes": "Confirmer sans demander",
+  "remove_question": "Retirer « {name} » et ses données d’utilisation de Cusage ? [o/N]",
+  "remove_yes": "o|oui|y|yes",
+  "remove_cancelled": "Suppression annulée.",
+  "remove_noninteractive": "Dans un script, utilisez --yes pour confirmer la suppression du compte.",
+  "removed": "Le compte {id} a été retiré de Cusage."
 }

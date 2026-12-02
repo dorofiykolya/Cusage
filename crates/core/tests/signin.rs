@@ -146,5 +146,26 @@ fn isolated_browser_signin_cancels_verifies_and_reuses_accounts() -> anyhow::Res
     auth.start(None, &stub)?;
     assert_eq!(completed(&auth).state, Stage::Failed);
     assert_eq!(cusage_core::list_accounts()?.len(), 3);
+
+    // An untargeted browser sign-in does not know its account until Claude
+    // confirms, possibly after the same record was removed from another window.
+    set_reply("person@example.org", "one")?;
+    fs::remove_file(source.join("continue"))?;
+    auth.start(None, &stub)?;
+    cusage_core::remove_account(&id)?;
+    auth.forget(&id);
+    fs::write(source.join("continue"), "")?;
+    assert_eq!(completed(&auth).state, Stage::Failed);
+    assert_eq!(cusage_core::list_accounts()?.len(), 2);
+    auth.start(None, &stub)?;
+    let replacement = completed(&auth);
+    assert_eq!(replacement.state, Stage::Connected);
+    assert_ne!(replacement.id.as_deref(), Some(id.as_str()));
+    fs::remove_file(source.join("continue"))?;
+    auth.start(Some(&draft.id), &stub)?;
+    cusage_core::remove_account(&draft.id)?;
+    assert_eq!(auth.status().state, Stage::Idle);
+    auth.forget(&draft.id);
+    assert!(cusage_core::get_account(&draft.id).is_err());
     Ok(())
 }

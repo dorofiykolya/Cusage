@@ -121,5 +121,11 @@
   },
   "upgrade_host": {
     "message": "Aktualisiere Cusage und aktiviere die Browserverbindung erneut in der App."
+  },
+  "account_removed": {
+    "message": "Dieses Konto wurde aus Cusage entfernt. Bestätige deine E-Mail-Adresse, um dieses Browserprofil erneut zu verbinden."
+  },
+  "verify_again": {
+    "message": "Ein Konto wurde aus Cusage entfernt. Bestätige deine E-Mail-Adresse erneut, um das Profil zu verbinden."
   }
 }

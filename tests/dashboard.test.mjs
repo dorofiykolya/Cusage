@@ -35,6 +35,14 @@ function installFixture(empty) {
     if (action === "browser_pairing") return fixture.receipt;
     if (action === "setup_browser") return {path:"/demo/extensions/Cusage"};
     if (action === "list") { fixture.polls++; return structuredClone(records); }
+    if (action === "remove") {
+      if (fixture.holdRemove) await new Promise(resolve => {fixture.releaseRemove = resolve;});
+      if (fixture.removeError) throw new Error(fixture.removeError);
+      const index = records.findIndex(a => a.id === params.id);
+      if (index < 0) throw new Error("Unknown account");
+      records.splice(index, 1);
+      return {cleanup_warning:fixture.cleanupWarning || null};
+    }
     if (action === "cli_info") return {command:"cusage", path:"/fixture/bin/cusage", shell:"Bash", on_path:true};
     if (action === "get_language") return fixture.language;
     if (action === "set_language") fixture.language = params.language;
@@ -265,16 +273,16 @@ test("browser sign-in precedes creation, settings and quota configuration", {tim
 
 test("missing CLI opens Claude in browser and waits for a fresh verified extension pairing", {timeout:45000}, async t => {
   const {evaluate,waitFor} = await openDashboard(t,true);
-  await evaluate(`fixture.noCli = true; fixture.receipt = {id:"earlier",sequence:1};
+  await evaluate(`fixture.noCli = true; fixture.receipt = {id:"other",sequence:3};
     document.querySelector('[data-auth="start"]').click()`);
   await waitFor(`!!document.querySelector(".auth-extension")`);
   assert.deepEqual(await evaluate(`fixture.calls.filter(c=>["auth_start","browser_pairing","setup_browser","open_usage"].includes(c.action)).map(c=>c.action)`),
     ["auth_start","browser_pairing","setup_browser","open_usage"]);
   assert.equal(await evaluate("fixture.records.length"),0);
-  await evaluate(`fixture.confirm("earlier"); fixture.records[0].browser_paired = true; fixture.poll()`);
+  await evaluate(`fixture.receipt = {id:"earlier",sequence:1}; fixture.confirm("earlier"); fixture.records[0].browser_paired = true; fixture.poll()`);
   await waitFor(`!!document.querySelector('[data-select="earlier"]')`);
   assert.ok(await evaluate(`!!document.querySelector(".auth-extension")`),"Old receipt cannot complete new sign-in");
-  await evaluate(`fixture.receipt = {id:"earlier",sequence:2}; fixture.poll()`);
+  await evaluate(`fixture.receipt = {id:"earlier",sequence:4}; fixture.poll()`);
   await waitFor(`document.querySelector('#accounts [aria-current]')?.dataset.select === "earlier"
     && !!document.querySelector('[data-page="settings"]')`);
   assert.ok(await evaluate(`document.querySelector(".soft-box").textContent.includes(CusageI18n.t("authBrowserQuota"))
@@ -296,5 +304,67 @@ test("existing empty records sign in in place and retain their display name", {t
   await evaluate(`fixture.confirm("old"); fixture.poll()`);
   await waitFor(`!!document.querySelector('[data-page="settings"]')`);
   assert.equal(await evaluate(`document.querySelector("#content h1").textContent`),"Old project");
+  assert.deepEqual(await evaluate("window.fixtureErrors"),[]);
+});
+
+test("removal confirms the named account, keeps drafts on cancel and selects a neighbor", {timeout:45000}, async t => {
+  const {send, evaluate, waitFor} = await openDashboard(t);
+  const modal = 'document.querySelector("#remove-account-dialog")';
+  const trigger = '[data-action="request-remove"]';
+  const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  await click('[data-select="medium"]');
+  await click('[data-page="settings"]');
+  await evaluate('document.querySelector("#account-name").value = "My draft"');
+  await click(trigger);
+  assert.equal(await evaluate(`${modal}.matches(":modal") && document.activeElement.id === "remove-cancel"`), true);
+  assert.equal(await evaluate('document.querySelector("#remove-title").textContent'), 'Remove “medium” from Cusage?');
+  await evaluate('fixture.poll()');
+  await send("Input.dispatchKeyEvent", {type:"keyDown",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+  await send("Input.dispatchKeyEvent", {type:"keyUp",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+  await waitFor(`!${modal}.open && document.activeElement.matches('${trigger}')`);
+  assert.deepEqual(await evaluate('[document.querySelector("#account-name").value,fixture.calls.filter(c=>c.action==="remove").length]'), ["My draft",0]);
+
+  await click(trigger);
+  await evaluate('fixture.removeError = "Fixture error"');
+  await click('#remove-confirm');
+  await waitFor('document.querySelector("#remove-error").textContent.includes("Fixture error")');
+  assert.equal(await evaluate(`${modal}.open && !document.querySelector("#remove-cancel").disabled`),true);
+  await evaluate('fixture.removeError = ""; fixture.holdRemove = true; fixture.cleanupWarning = "Local profile needs attention";');
+  await click('#remove-confirm');
+  await waitFor('typeof fixture.releaseRemove === "function"');
+  await click('#remove-confirm');
+  await send("Input.dispatchKeyEvent", {type:"keyDown",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+  assert.equal(await evaluate(`${modal}.open && document.querySelector("#remove-cancel").disabled`),true);
+  await evaluate('fixture.releaseRemove()');
+  await waitFor(`!${modal}.open && !document.querySelector('[data-select="medium"]') && document.querySelector('#accounts [aria-current]')?.dataset.select === "low"`);
+  assert.deepEqual(await evaluate('fixture.calls.filter(c=>c.action==="remove").map(c=>c.params.id)'),["medium","medium"]);
+  assert.equal(await evaluate("document.querySelector('#content h1').textContent"),"low");
+  await waitFor(`!document.querySelector("#error").hidden && document.querySelector("#error").textContent === fixture.cleanupWarning`);
+
+  await click('[data-page="settings"]');
+  await click(trigger);
+  await evaluate('fixture.records.splice(1,1); fixture.poll()');
+  await waitFor(`!${modal}.open && !document.querySelector('[data-select="low"]')`);
+  assert.equal(await evaluate('fixture.calls.filter(c=>c.action==="remove").length'),2);
+  assert.deepEqual(await evaluate("window.fixtureErrors"),[]);
+});
+
+test("an unconnected or last account can be removed and pending sign-in follows external removal", {timeout:45000}, async t => {
+  const {evaluate,waitFor} = await openDashboard(t,true);
+  const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  await evaluate(`fixture.records.push({id:"local",name:"<Local & Co>",windows:[],sources:{}},
+    {id:"extra",name:"Another account",windows:[],sources:{}}); fixture.poll()`);
+  await waitFor(`!!document.querySelector('[data-select="local"]')`);
+  await click('[data-select="local"]');
+  await click('[data-auth="start"]');
+  await waitFor(`!!document.querySelector('[data-auth="cancel"]:not(:disabled)')`);
+  assert.equal(await evaluate(`!!document.querySelector('[data-action="request-remove"]')`),false);
+  await evaluate('fixture.records.shift(); fixture.poll()');
+  await waitFor(`document.querySelector("#auth-title")?.textContent === "Another account" && fixture.auth.state === "idle"`);
+  await click('[data-action="request-remove"]');
+  await click('#remove-confirm');
+  await waitFor(`!document.querySelector("#remove-account-dialog").open && !document.querySelector("[data-select]") && !!document.querySelector('[data-auth="start"]')`);
+  assert.equal(await evaluate(`!!document.querySelector('[data-action="request-remove"]')`),false);
+  assert.equal(await evaluate('localStorage.getItem("cusage-account")'),"");
   assert.deepEqual(await evaluate("window.fixtureErrors"),[]);
 });

@@ -62,6 +62,15 @@
       </section>
     </main>
   </div>
+  <dialog id="remove-account-dialog" aria-labelledby="remove-title" aria-describedby="remove-detail">
+    <h2 id="remove-title"></h2>
+    <p class="muted" id="remove-detail" data-i18n="removeDetail"></p>
+    <p id="remove-error" role="alert" class="error" hidden></p>
+    <div class="actions">
+      <button type="button" class="btn" id="remove-cancel" data-i18n="cancel" autofocus></button>
+      <button type="button" class="btn remove-confirm" id="remove-confirm" data-i18n="removeAccount"></button>
+    </div>
+  </dialog>
   <dialog id="updates-panel" aria-labelledby="updates-title">
     <header class="cli-head"><h2 id="updates-title">Оновлення</h2><form method="dialog"><button type="submit" id="updates-close" class="cli-close" autofocus>Закрити</button></form></header>
     <div class="cli-scroll updates-body">

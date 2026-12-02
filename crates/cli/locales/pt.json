@@ -71,5 +71,12 @@
   "code.workspace": "Mostrar, guardar ou remover a pasta do projeto deste perfil",
   "arg.path": "Caminho absoluto ou relativo da pasta do projeto",
   "arg.clear": "Remover a pasta do projeto guardada",
-  "path_token": "CAMINHO"
+  "path_token": "CAMINHO",
+  "remove": "Remover uma conta e os dados de uso do Cusage",
+  "arg.yes": "Confirmar sem perguntar",
+  "remove_question": "Remover «{name}» e os dados de uso do Cusage? [s/N]",
+  "remove_yes": "s|sim|y|yes",
+  "remove_cancelled": "Remoção cancelada.",
+  "remove_noninteractive": "Use --yes para confirmar a remoção da conta em um script.",
+  "removed": "A conta {id} foi removida do Cusage."
 }

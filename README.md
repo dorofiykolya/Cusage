@@ -50,6 +50,12 @@ Use the browser extension if you want background updates from the subscription�
 
 While that browser profile is running, the extension refreshes its Usage tab and optional Billing tab about every five minutes. Cusage can be closed. Reopen it or run `cusage list` to see the latest observations. The extension menu offers refresh, pause and disconnect. A changed identity pauses collection. The dashboard shows when each reading was taken.
 
+### Remove an account
+
+Select the account in the sidebar, open **Settings → Profile → Remove account**, and confirm its name in the dialog. If you have a record awaiting its first sign-in, **Remove account** is on its sign-in screen.
+
+Cusage removes the local account, its saved quota and billing readings, and its browser and workspace links. Your Claude subscription, project files and Claude Code profile (including its login and conversations) stay available. From a terminal, use `cusage list` to find the ID, then run `cusage remove <id>`. Scripts can pass `--yes` to confirm.
+
 ## What the numbers mean
 
 | Reading | What Cusage shows |

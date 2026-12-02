@@ -826,5 +826,50 @@
     "In einem anderen Cusage-Fenster läuft eine Anmeldung. Schließe sie zuerst ab oder brich sie ab.",
     "В іншому вікні Cusage уже триває вхід. Спершу завершіть або скасуйте його там.",
     "Une connexion est en cours dans une autre fenêtre de Cusage. Terminez-la ou annulez-la d’abord."
+  ],
+  "Could not clean up Cusage integration files in {value}": [
+    "Could not clean up Cusage integration files in {value}",
+    "No se pudieron quitar los archivos de integración de Cusage en {value}",
+    "Não foi possível remover os arquivos de integração do Cusage em {value}",
+    "Impossibile rimuovere i file di integrazione di Cusage in {value}",
+    "Die Cusage-Integrationsdateien in {value} konnten nicht entfernt werden",
+    "Не вдалося очистити файли інтеграції Cusage у {value}",
+    "Impossible de retirer les fichiers d’intégration de Cusage dans {value}"
+  ],
+  "Claude Code is using the profile": [
+    "Claude Code is using the profile",
+    "Claude Code está usando el perfil",
+    "O Claude Code está usando o perfil",
+    "Claude Code sta usando il profilo",
+    "Claude Code verwendet das Profil",
+    "Claude Code використовує цей профіль",
+    "Claude Code utilise ce profil"
+  ],
+  "Expected a local profile directory": [
+    "Expected a local profile directory",
+    "Se esperaba un directorio local del perfil",
+    "Esperava-se uma pasta local do perfil",
+    "Era prevista una cartella locale del profilo",
+    "Ein lokaler Profilordner wurde erwartet",
+    "Очікувалась локальна папка профілю",
+    "Un dossier de profil local était attendu"
+  ],
+  "Expected a local settings file": [
+    "Expected a local settings file",
+    "Se esperaba un archivo local de ajustes",
+    "Esperava-se um arquivo local de configurações",
+    "Era previsto un file di impostazioni locale",
+    "Eine lokale Einstellungsdatei wurde erwartet",
+    "Очікувався локальний файл налаштувань",
+    "Un fichier de paramètres local était attendu"
+  ],
+  "An account was removed during sign-in. Start again to add this account.": [
+    "An account was removed during sign-in. Start again to add this account.",
+    "Se quitó una cuenta durante el inicio de sesión. Vuelve a empezar para añadir esta cuenta.",
+    "Uma conta foi removida durante o login. Entre novamente para adicionar esta conta.",
+    "Un account è stato rimosso durante l’accesso. Ricomincia per aggiungere questo account.",
+    "Während der Anmeldung wurde ein Konto entfernt. Melde dich erneut an, um dieses Konto hinzuzufügen.",
+    "Під час входу видалено один з акаунтів. Почніть вхід знову, щоб додати цей акаунт.",
+    "Un compte a été retiré pendant la connexion. Recommencez pour ajouter ce compte."
   ]
 }

@@ -44,7 +44,8 @@ globalThis.CusageHelpLocales = {
     "enableError": "Не вдалося ввімкнути команду.",
     "saveWorkspace": "Зберегти поточну теку як теку проєкту для цього акаунта",
     "showWorkspace": "Показати збережену теку проєкту",
-    "clearWorkspace": "Скинути збережену теку проєкту"
+    "clearWorkspace": "Скинути збережену теку проєкту",
+    "remove": "Видалити локальний акаунт після підтвердження"
   },
   "en": {
     "title": "CLI guide",
@@ -89,7 +90,8 @@ globalThis.CusageHelpLocales = {
     "enableError": "Could not enable the command.",
     "saveWorkspace": "Save the current directory as this account’s project folder",
     "showWorkspace": "Show the saved project folder",
-    "clearWorkspace": "Clear the saved project folder"
+    "clearWorkspace": "Clear the saved project folder",
+    "remove": "Remove the local account after confirmation"
   },
   "es": {
     "title": "Guía de la CLI",
@@ -134,7 +136,8 @@ globalThis.CusageHelpLocales = {
     "enableError": "No se pudo habilitar el comando.",
     "saveWorkspace": "Guardar el directorio actual como carpeta del proyecto de esta cuenta",
     "showWorkspace": "Mostrar la carpeta del proyecto guardada",
-    "clearWorkspace": "Borrar la carpeta del proyecto guardada"
+    "clearWorkspace": "Borrar la carpeta del proyecto guardada",
+    "remove": "Eliminar la cuenta local tras confirmar"
   },
   "pt": {
     "title": "Guia da CLI",
@@ -179,7 +182,8 @@ globalThis.CusageHelpLocales = {
     "enableError": "Não foi possível ativar o comando.",
     "saveWorkspace": "Guardar o diretório atual como pasta de projeto desta conta",
     "showWorkspace": "Mostrar a pasta de projeto guardada",
-    "clearWorkspace": "Limpar a pasta de projeto guardada"
+    "clearWorkspace": "Limpar a pasta de projeto guardada",
+    "remove": "Remover a conta local após confirmação"
   },
   "it": {
     "title": "Guida alla CLI",
@@ -224,7 +228,8 @@ globalThis.CusageHelpLocales = {
     "enableError": "Impossibile abilitare il comando.",
     "saveWorkspace": "Salva la directory corrente come cartella del progetto di questo account",
     "showWorkspace": "Mostra la cartella del progetto salvata",
-    "clearWorkspace": "Rimuovi la cartella del progetto salvata"
+    "clearWorkspace": "Rimuovi la cartella del progetto salvata",
+    "remove": "Rimuovere l’account locale dopo la conferma"
   },
   "de": {
     "title": "CLI-Hilfe",
@@ -269,7 +274,8 @@ globalThis.CusageHelpLocales = {
     "enableError": "Der Befehl konnte nicht aktiviert werden.",
     "saveWorkspace": "Aktuelles Verzeichnis als Projektordner dieses Kontos speichern",
     "showWorkspace": "Gespeicherten Projektordner anzeigen",
-    "clearWorkspace": "Gespeicherten Projektordner zurücksetzen"
+    "clearWorkspace": "Gespeicherten Projektordner zurücksetzen",
+    "remove": "Das lokale Konto nach Bestätigung entfernen"
   },
   "fr": {
     "title": "Guide de la CLI",
@@ -314,6 +320,7 @@ globalThis.CusageHelpLocales = {
     "enableError": "Impossible d’activer la commande.",
     "saveWorkspace": "Enregistrer le répertoire courant comme dossier de projet de ce compte",
     "showWorkspace": "Afficher le dossier de projet enregistré",
-    "clearWorkspace": "Effacer le dossier de projet enregistré"
+    "clearWorkspace": "Effacer le dossier de projet enregistré",
+    "remove": "Retirer le compte local après confirmation"
   }
 };

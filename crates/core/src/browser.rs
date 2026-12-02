@@ -18,6 +18,7 @@ enum Message {
     Bind {
         id: Option<String>,
         email: String,
+        removal_sequence: Option<i64>,
     },
     Ingest {
         id: String,
@@ -106,7 +107,15 @@ pub fn latest_pairing(id: Option<&str>) -> Result<Option<Value>> {
     ).optional()?)
 }
 
-fn pair_profile(requested: Option<&str>, email: &str) -> Result<Value> {
+fn removal_sequence(db: &rusqlite::Connection) -> rusqlite::Result<i64> {
+    db.query_row(
+        "SELECT COALESCE(MAX(sequence),0) FROM retired_accounts",
+        [],
+        |row| row.get(0),
+    )
+}
+
+fn pair_profile(requested: Option<&str>, email: &str, verified_at: Option<i64>) -> Result<Value> {
     validate_identity(requested, email)?;
     let email = crate::normalized_email(email)?;
     let mut db = crate::database()?;
@@ -123,7 +132,14 @@ fn pair_profile(requested: Option<&str>, email: &str) -> Result<Value> {
         );
         match first {
             Some(id) => id,
-            None => crate::insert_account(&tx, &email.chars().take(80).collect::<String>())?.id,
+            None => {
+                if let Some(sequence) = verified_at {
+                    if sequence != removal_sequence(&tx)? {
+                        return Ok(json!({"verify_again":true}));
+                    }
+                }
+                crate::insert_account(&tx, &email.chars().take(80).collect::<String>())?.id
+            }
         }
     };
     crate::store_email(&tx, &id, &email)?;
@@ -132,7 +148,8 @@ fn pair_profile(requested: Option<&str>, email: &str) -> Result<Value> {
     })?;
     tx.execute(
         "INSERT INTO browser_pairings(account_id, sequence)
-                VALUES(?1, (SELECT COALESCE(MAX(sequence),0)+1 FROM browser_pairings))
+                VALUES(?1, MAX((SELECT COALESCE(MAX(sequence),0) FROM browser_pairings),
+                               (SELECT COALESCE(MAX(pairing_sequence),0) FROM retired_accounts)) + 1)
                 ON CONFLICT(account_id) DO UPDATE SET sequence=excluded.sequence",
         params![id],
     )?;
@@ -144,13 +161,21 @@ fn handle(value: &[u8]) -> Result<Value> {
     match serde_json::from_slice(value).context("Invalid native message")? {
         Message::Language => Ok(json!({"language": crate::language::current()})),
         Message::List => {
-            let accounts: Vec<_> = crate::list_accounts()?
-                .into_iter()
-                .map(|account| json!({ "id": account.id, "name": account.name }))
-                .collect();
-            Ok(json!({ "accounts": accounts }))
+            let mut db = crate::database()?;
+            let tx = db.transaction()?;
+            let accounts = tx
+                .prepare("SELECT id,name FROM accounts ORDER BY name COLLATE NOCASE,id")?
+                .query_map([], |row| {
+                    Ok(json!({"id":row.get::<_,String>(0)?, "name":row.get::<_,String>(1)?}))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(json!({"accounts":accounts, "removal_sequence":removal_sequence(&tx)?}))
         }
-        Message::Bind { id, email } => pair_profile(id.as_deref(), &email),
+        Message::Bind {
+            id,
+            email,
+            removal_sequence,
+        } => pair_profile(id.as_deref(), &email, removal_sequence),
         Message::Ingest { id, email, data } => {
             validate_identity(Some(&id), &email)?;
             ensure!(data.windows.len() <= 24, "Too many usage windows");

@@ -5,7 +5,7 @@ const intervalMinutes = 5;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const settingsUrl = page => "https://claude.ai/settings/" + page + TAG;
 const state = async () => (await chrome.storage.local.get("binding")).binding;
-const save = binding => chrome.storage.local.set({binding});
+const save = binding => chrome.storage.local.set({binding, accountRemoved:false});
 // Persist message keys so previously recorded results follow later language changes.
 function issue(key, detail) {
   return detail ? {key, detail} : {key};
@@ -20,6 +20,40 @@ const native = async message => {
   if (!reply?.ok) throw fail("storage_failed", reply?.error);
   return reply.result;
 };
+
+async function disconnect(removed = false) {
+  if (removed) await chrome.storage.local.set({binding:null, accountRemoved:true});
+  else await chrome.storage.local.remove(["binding","accountRemoved"]);
+  await chrome.alarms.clear(ALARM);
+  await chrome.storage.session.remove(["managed_usage","managed_billing"]);
+}
+
+async function connection(binding) {
+  let accounts;
+  try {
+    ({accounts} = await native({op:"list"}));
+    if (!Array.isArray(accounts)) throw fail("unavailable");
+  } catch (e) {
+    if (!binding) throw e;
+    return {binding, problem:e.issue || issue("unavailable", e.message)};
+  }
+  if (binding) {
+    if (accounts.some(account => account.id === binding.id)) return {binding};
+    await disconnect(true);
+    return {accounts, removed:true};
+  }
+  return {accounts, removed:(await chrome.storage.local.get("accountRemoved")).accountRemoved};
+}
+
+async function canSync(binding) {
+  const result = await connection(binding);
+  if (result.problem) {
+    binding.status = result.problem;
+    await save(binding);
+    return false;
+  }
+  return Boolean(result.binding);
+}
 
 async function managedTab(page, create, focus = false, recover = false) {
   const sessionKey = "managed_" + page;
@@ -67,6 +101,7 @@ async function inspect(page, {create = false, reload = false, recover = false} =
 }
 
 async function sync(binding, reload) {
+  if (!await canSync(binding)) return false;
   const reports = {};
   const pages = binding.billing ? ["usage","billing"] : ["usage"];
   const reads = await Promise.all(pages.map(async page => {
@@ -84,12 +119,17 @@ async function sync(binding, reload) {
         try {
           await native({op:"ingest",id:binding.id,email:read.email,data:read.data});
           reports[page] = {key:"updated", at:Date.now()};
-        } catch (e) { reports[page] = e.issue || issue("storage_failed", e.message); }
+        } catch (e) {
+          // A deletion can commit while a settings page is loading.
+          if (e.issue?.key === "storage_failed" && !await canSync(binding)) return false;
+          reports[page] = e.issue || issue("storage_failed", e.message);
+        }
       }
     }
     binding.status = {reports};
   }
   await save(binding);
+  return true;
 }
 
 async function schedule(binding) {
@@ -113,39 +153,39 @@ async function command(msg) {
       catch { return {}; }
     }
     case "state": {
-      if (binding) return {binding};
-      const {accounts} = await native({op:"list"});
-      return {accounts};
+      const result = await connection(binding);
+      if (result.problem) return {binding:{...binding, status:result.problem}};
+      return result;
     }
     case "open":
       if (!["usage","billing"].includes(msg.page)) throw fail("unknown_page");
       await managedTab(msg.page,true,true);
       return {};
     case "identify": {
+      const {removal_sequence} = await native({op:"list"});
       const read = await inspect("usage", {create:true, recover:true});
       if (read.problem === "workspace") throw fail("workspace");
       if (!read.email) throw fail(read.problem || "identity");
-      return {email:read.email};
+      return {email:read.email, removal_sequence};
     }
     case "connect": {
       if (binding) throw fail("disconnect_first");
       const read = await inspect("usage");
       if (read.problem === "workspace") throw fail("workspace");
       if (!read.email || read.email !== msg.email) throw fail("changed");
-      const account = await native({op:"bind", id:msg.id || undefined, email:read.email});
+      const fields = {op:"bind", id:msg.id || undefined, email:read.email};
+      if (!msg.id && Number.isSafeInteger(msg.removal_sequence)) fields.removal_sequence = msg.removal_sequence;
+      const account = await native(fields);
+      if (account?.verify_again) throw fail("verify_again");
       if (!account?.id) throw fail("upgrade_host");
       binding = {id:account.id, name:account.name, email:read.email, billing:msg.billing === true, paused:false,
         status:issue("connected")};
-      if (binding.billing) await managedTab("billing",true);
       await save(binding);
       await schedule(binding);
-      await sync(binding,false);
-      return {binding};
+      return await sync(binding,false) ? {binding} : {};
     }
     case "disconnect":
-      await chrome.alarms.clear(ALARM);
-      await chrome.storage.local.remove("binding");
-      await chrome.storage.session.remove(["managed_usage","managed_billing"]);
+      await disconnect();
       return {};
     case "pause":
     case "resume":
@@ -158,10 +198,14 @@ async function command(msg) {
         await save(binding);
         await schedule(binding);
       }
-      if (msg.op !== "pause") await sync(binding,true);
+      if (msg.op !== "pause" && !await sync(binding,true)) return {};
       if (msg.op === "refresh" && binding.status.reports?.usage?.key === "updated") {
         // The user can confirm an existing connection from the extension's connected screen.
-        await native({op:"bind", id:binding.id, email:binding.email});
+        try { await native({op:"bind", id:binding.id, email:binding.email}); }
+        catch (e) {
+          if (e.issue?.key === "storage_failed" && !await canSync(binding)) return {};
+          throw e;
+        }
       }
       return {binding};
     default:
@@ -183,10 +227,7 @@ chrome.alarms.onAlarm.addListener(alarm => {
 chrome.runtime.onStartup.addListener(() => serial(async () => {
   const binding = await state();
   await schedule(binding);
-  if (binding && !binding.paused) {
-    await managedTab("usage",true);
-    if (binding.billing) await managedTab("billing",true);
-    await sync(binding,true);
-  }
+  if (binding?.paused) await canSync(binding);
+  else if (binding) await sync(binding,true);
 }));
 chrome.runtime.onInstalled.addListener(() => serial(async () => schedule(await state())));

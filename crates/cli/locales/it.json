@@ -71,5 +71,12 @@
   "code.workspace": "Mostra, imposta o rimuovi la cartella del progetto per questo profilo",
   "arg.path": "Percorso assoluto o relativo della cartella del progetto",
   "arg.clear": "Rimuovi la cartella del progetto salvata",
-  "path_token": "PERCORSO"
+  "path_token": "PERCORSO",
+  "remove": "Rimuovere un account e i dati di utilizzo da Cusage",
+  "arg.yes": "Conferma senza chiedere",
+  "remove_question": "Rimuovere «{name}» e i suoi dati di utilizzo da Cusage? [s/N]",
+  "remove_yes": "s|sì|si|y|yes",
+  "remove_cancelled": "Rimozione annullata.",
+  "remove_noninteractive": "Usa --yes per confermare la rimozione dell’account in uno script.",
+  "removed": "Account {id} rimosso da Cusage."
 }

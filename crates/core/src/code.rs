@@ -123,7 +123,10 @@ pub fn setup(id: &str, cli: &Path) -> Result<PathBuf> {
     );
     let dir = profile(id)?;
     prepare_dir(&dir)?;
-    configure(&dir, &collector_command(cli, id)?)?;
+    let _lock = profile_lock(&dir)?;
+    // A delete may have committed while this writer waited for the profile.
+    ensure!(profile(id)? == dir, "Акаунт {id} не знайдено");
+    configure_locked(&dir, &collector_command(cli, id)?)?;
     Ok(dir)
 }
 
@@ -139,6 +142,10 @@ fn prepare_dir(dir: &Path) -> Result<()> {
 
 fn configure(dir: &Path, command: &str) -> Result<()> {
     let _lock = profile_lock(dir)?;
+    configure_locked(dir, command)
+}
+
+fn configure_locked(dir: &Path, command: &str) -> Result<()> {
     let path = dir.join("settings.json");
     let mut settings: Value = read_json(&path)?.unwrap_or_else(|| json!({}));
     let top = settings
@@ -181,6 +188,76 @@ fn configure(dir: &Path, command: &str) -> Result<()> {
     status.insert("type".into(), json!("command"));
     status.insert("command".into(), json!(command));
     save_json(&path, &settings)
+}
+
+/// Remove Cusage's hook from its managed directory without touching Claude's
+/// credentials, conversation history, or the project the user selected.
+pub(crate) fn detach(profile_id: &str) -> Result<()> {
+    let dir = profile_path(profile_id)?;
+    let cleanup = || -> Result<()> {
+        if !dir.try_exists()? {
+            return Ok(());
+        }
+        ensure!(
+            dir.parent()
+                .context("Missing profile directory")?
+                .symlink_metadata()?
+                .is_dir(),
+            "Expected a local profile directory"
+        );
+        ensure!(
+            dir.symlink_metadata()?.is_dir(),
+            "Expected a local profile directory"
+        );
+        let lock = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(dir.join("cusage.lock"))?;
+        lock.try_lock()
+            .context("Claude Code is using the profile")?;
+        let settings_path = dir.join("settings.json");
+        let bridge = read_json::<Bridge>(&dir.join(BRIDGE))?;
+        if let Some(bridge) = bridge {
+            if let Some(mut settings) = read_json::<Value>(&settings_path)? {
+                let current = settings["statusLine"]["command"].as_str();
+                if current.is_some_and(|s| {
+                    s == bridge.command || Some(s) == bridge.old_command.as_deref()
+                }) {
+                    // Keep independently edited settings and user-owned status line handlers.
+                    ensure!(
+                        settings_path.symlink_metadata()?.is_file(),
+                        "Expected a local settings file"
+                    );
+                    if let Some(previous) = bridge.forward {
+                        settings["statusLine"]["command"] = json!(previous);
+                    } else if let Some(line) = settings["statusLine"].as_object_mut() {
+                        line.remove("command");
+                        line.remove("type");
+                        if line.is_empty() {
+                            settings.as_object_mut().unwrap().remove("statusLine");
+                        }
+                    }
+                    save_json(&settings_path, &settings)?;
+                }
+            }
+        }
+        for file in [BRIDGE, PAIR, "cusage-recent-responses.json"] {
+            match fs::remove_file(dir.join(file)) {
+                Ok(()) => (),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => (),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Ok(())
+    };
+    cleanup().with_context(|| {
+        format!(
+            "Could not clean up Cusage integration files in {}",
+            dir.display()
+        )
+    })
 }
 
 fn claude(dir: &Path) -> Command {

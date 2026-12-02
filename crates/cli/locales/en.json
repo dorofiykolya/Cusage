@@ -71,5 +71,12 @@
   "code.workspace": "Show, set or clear the project folder for this profile",
   "arg.path": "Project folder path (absolute or relative)",
   "arg.clear": "Clear the saved project folder",
-  "path_token": "PATH"
+  "path_token": "PATH",
+  "remove": "Remove an account and its saved usage from Cusage",
+  "arg.yes": "Confirm removal without prompting",
+  "remove_question": "Remove “{name}” and its saved usage from Cusage? [y/N]",
+  "remove_yes": "y|yes",
+  "remove_cancelled": "Removal cancelled.",
+  "remove_noninteractive": "Use --yes to confirm account removal in a script.",
+  "removed": "Removed {id} from Cusage."
 }

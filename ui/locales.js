@@ -96,7 +96,11 @@ window.CusageLocales = {
     "authUsage": "Open Claude in the browser",
     "authConnected": "Account connected",
     "authQuota": "Send a message from this Claude Code workspace. Limits appear when Claude includes them in a reply for your plan. For Claude Desktop or VS Code, connect the browser extension to sync usage and billing.",
-    "authBrowserQuota": "In the Cusage browser extension, choose “Refresh now”. Keep this browser profile open to sync your limits."
+    "authBrowserQuota": "In the Cusage browser extension, choose “Refresh now”. Keep this browser profile open to sync your limits.",
+    "removeAccount": "Remove account",
+    "removeTitle": "Remove “{name}” from Cusage?",
+    "removeDetail": "This removes the Cusage record, its settings, and saved usage and billing data from this device.",
+    "removed": "Account removed"
   },
   "es": {
     "title": "Cusage — límites de las cuentas",
@@ -195,7 +199,11 @@ window.CusageLocales = {
     "authUsage": "Abrir Claude en el navegador",
     "authConnected": "Cuenta conectada",
     "authQuota": "Envía un mensaje desde este espacio de Claude Code. Los límites aparecerán cuando Claude los incluya en una respuesta de tu plan. Para Claude Desktop o VS Code, conecta la extensión del navegador para sincronizar el uso y la facturación.",
-    "authBrowserQuota": "Selecciona «Actualizar ahora» en la extensión Cusage. Mantén abierto este perfil del navegador para sincronizar tus límites."
+    "authBrowserQuota": "Selecciona «Actualizar ahora» en la extensión Cusage. Mantén abierto este perfil del navegador para sincronizar tus límites.",
+    "removeAccount": "Eliminar cuenta",
+    "removeTitle": "¿Eliminar «{name}» de Cusage?",
+    "removeDetail": "Se eliminarán de este dispositivo el registro de Cusage, sus ajustes y los datos guardados de uso y facturación.",
+    "removed": "Cuenta eliminada"
   },
   "pt": {
     "title": "Cusage — limites das contas",
@@ -294,7 +302,11 @@ window.CusageLocales = {
     "authUsage": "Abrir o Claude no navegador",
     "authConnected": "Conta conectada",
     "authQuota": "Envie uma mensagem neste espaço do Claude Code. Os limites aparecerão quando o Claude os incluir em uma resposta do seu plano. Para Claude Desktop ou VS Code, conecte a extensão do navegador para sincronizar uso e cobrança.",
-    "authBrowserQuota": "Na extensão Cusage, selecione “Atualizar agora”. Mantenha este perfil do navegador aberto para sincronizar seus limites."
+    "authBrowserQuota": "Na extensão Cusage, selecione “Atualizar agora”. Mantenha este perfil do navegador aberto para sincronizar seus limites.",
+    "removeAccount": "Remover conta",
+    "removeTitle": "Remover “{name}” do Cusage?",
+    "removeDetail": "O registro no Cusage, as configurações e os dados de uso e cobrança salvos serão removidos deste dispositivo.",
+    "removed": "Conta removida"
   },
   "it": {
     "title": "Cusage — limiti degli account",
@@ -393,7 +405,11 @@ window.CusageLocales = {
     "authUsage": "Apri Claude nel browser",
     "authConnected": "Account collegato",
     "authQuota": "Invia un messaggio da questo spazio Claude Code. I limiti appariranno quando Claude li includerà in una risposta per il tuo piano. Per Claude Desktop o VS Code, collega l’estensione del browser per sincronizzare utilizzo e fatturazione.",
-    "authBrowserQuota": "Nell’estensione Cusage seleziona “Aggiorna ora”. Tieni aperto questo profilo del browser per sincronizzare i limiti."
+    "authBrowserQuota": "Nell’estensione Cusage seleziona “Aggiorna ora”. Tieni aperto questo profilo del browser per sincronizzare i limiti.",
+    "removeAccount": "Rimuovi account",
+    "removeTitle": "Rimuovere «{name}» da Cusage?",
+    "removeDetail": "Verranno rimossi da questo dispositivo la voce in Cusage, le sue impostazioni e i dati salvati di utilizzo e fatturazione.",
+    "removed": "Account rimosso"
   },
   "de": {
     "title": "Cusage — Kontolimits",
@@ -492,7 +508,11 @@ window.CusageLocales = {
     "authUsage": "Claude im Browser öffnen",
     "authConnected": "Konto verbunden",
     "authQuota": "Sende eine Nachricht aus diesem Claude-Code-Arbeitsbereich. Limits erscheinen, sobald Claude sie für deinen Tarif mit einer Antwort übermittelt. Für Claude Desktop oder VS Code kannst du Nutzung und Abrechnung über die Browsererweiterung synchronisieren.",
-    "authBrowserQuota": "Wähle in der Cusage-Browsererweiterung „Jetzt aktualisieren“. Lass dieses Browserprofil geöffnet, um deine Limits zu synchronisieren."
+    "authBrowserQuota": "Wähle in der Cusage-Browsererweiterung „Jetzt aktualisieren“. Lass dieses Browserprofil geöffnet, um deine Limits zu synchronisieren.",
+    "removeAccount": "Konto entfernen",
+    "removeTitle": "„{name}“ aus Cusage entfernen?",
+    "removeDetail": "Der Cusage-Eintrag, seine Einstellungen sowie gespeicherte Nutzungs- und Abrechnungsdaten werden von diesem Gerät entfernt.",
+    "removed": "Konto entfernt"
   },
   "uk": {
     "title": "Cusage — ліміти акаунтів",
@@ -591,7 +611,11 @@ window.CusageLocales = {
     "authUsage": "Відкрити Claude у браузері",
     "authConnected": "Акаунт підключено",
     "authQuota": "Надішліть повідомлення з цього робочого простору Claude Code. Ліміти з’являться, коли Claude передасть їх для вашого тарифу разом із відповіддю. Для Claude Desktop або VS Code під’єднайте розширення браузера, щоб отримувати дані про ліміти й оплату.",
-    "authBrowserQuota": "У розширенні Cusage натисніть «Оновити зараз». Залиште цей профіль браузера відкритим, щоб ліміти оновлювалися автоматично."
+    "authBrowserQuota": "У розширенні Cusage натисніть «Оновити зараз». Залиште цей профіль браузера відкритим, щоб ліміти оновлювалися автоматично.",
+    "removeAccount": "Видалити акаунт",
+    "removeTitle": "Видалити «{name}» із Cusage?",
+    "removeDetail": "З цього пристрою буде видалено запис у Cusage, його налаштування й збережені дані про використання та оплату.",
+    "removed": "Акаунт видалено"
   },
   "fr": {
     "title": "Cusage — limites des comptes",
@@ -690,6 +714,10 @@ window.CusageLocales = {
     "authUsage": "Ouvrir Claude dans le navigateur",
     "authConnected": "Compte connecté",
     "authQuota": "Envoyez un message depuis cet espace Claude Code. Les limites s’afficheront dès que Claude les transmettra avec une réponse pour votre abonnement. Pour Claude Desktop ou VS Code, connectez l’extension du navigateur pour synchroniser l’utilisation et la facturation.",
-    "authBrowserQuota": "Dans l’extension Cusage, choisissez « Actualiser maintenant ». Gardez ce profil de navigateur ouvert pour synchroniser vos limites."
+    "authBrowserQuota": "Dans l’extension Cusage, choisissez « Actualiser maintenant ». Gardez ce profil de navigateur ouvert pour synchroniser vos limites.",
+    "removeAccount": "Retirer le compte",
+    "removeTitle": "Retirer « {name} » de Cusage ?",
+    "removeDetail": "Cette action supprime de cet appareil la fiche Cusage, ses réglages et les données d’utilisation et de facturation enregistrées.",
+    "removed": "Compte retiré"
   }
 };

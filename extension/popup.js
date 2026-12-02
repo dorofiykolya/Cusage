@@ -1,5 +1,5 @@
 const get = id => document.getElementById(id);
-let detectedEmail = "", current, pending = false;
+let detectedEmail = "", removalSequence, current, pending = false;
 let language = "en", messages;
 const supported = new Set(["en", "es", "pt", "it", "de", "uk", "fr"]);
 function message(key) {
@@ -33,7 +33,10 @@ async function chooseLanguage() {
 }
 async function call(op, fields = {}) {
   const resp = await chrome.runtime.sendMessage({op,...fields});
-  if (!resp?.ok) throw new Error(format(resp?.issue || {key:"unavailable",detail:resp?.error}));
+  if (!resp?.ok) {
+    const problem = resp?.issue || {key:"unavailable",detail:resp?.error};
+    throw Object.assign(new Error(format(problem)), {key:problem.key});
+  }
   return resp.result;
 }
 function notice(text) {
@@ -50,19 +53,25 @@ function paint(binding) {
   notice(status(binding));
 }
 async function render() {
-  const {binding,accounts} = await call("state");
+  const {binding,accounts,removed} = await call("state");
+  const wasConnected = Boolean(current);
   current = binding;
   get("setup").hidden = Boolean(binding);
   get("connected").hidden = !binding;
   if (binding) {
     paint(binding);
   } else {
+    if (wasConnected) {
+      clearVerification();
+      get("name").textContent = "";
+      get("email").textContent = "";
+    }
     const picker = get("account"), selected = picker.value;
     picker.replaceChildren(new Option(message("match_email"), ""), ...accounts.map(a => new Option(a.name,a.id)));
     get("picker").hidden = accounts.length === 0;
     if (accounts.some(a => a.id === selected)) picker.value = selected;
     get("connect").disabled = !detectedEmail;
-    notice("");
+    notice(removed ? message("account_removed") : "");
   }
 }
 function action(id, task) {
@@ -89,22 +98,29 @@ function action(id, task) {
 for (const [id,page] of [["usage","usage"],["openUsage","usage"],["openBilling","billing"]]) {
   action(id,async () => { await call("open",{page}); window.close(); });
 }
-action("identify",async () => {
+function clearVerification() {
   detectedEmail = "";
+  removalSequence = undefined;
   get("identity").textContent = "";
   get("connect").disabled = true;
-  const {email} = await call("identify");
+}
+action("identify",async () => {
+  clearVerification();
+  const {email,removal_sequence} = await call("identify");
   detectedEmail = email;
+  removalSequence = removal_sequence;
   get("identity").textContent = "Claude · " + email;
   get("connect").disabled = false;
   notice(message("confirm_email"));
 });
 action("connect",async () => {
   try {
-    await call("connect",{id:get("account").value,email:detectedEmail,billing:get("billingEnabled").checked});
+    await call("connect",{id:get("account").value,email:detectedEmail,
+      removal_sequence:removalSequence,billing:get("billingEnabled").checked});
     await render();
   } catch (e) {
-    get("connect").disabled = !detectedEmail;
+    if (e.key === "verify_again") clearVerification();
+    else get("connect").disabled = !detectedEmail;
     throw e;
   }
 });
@@ -112,13 +128,14 @@ action("toggle",async () => { await call(current.paused ? "resume" : "pause"); a
 action("refresh",async () => { await call("refresh"); await render(); });
 action("disconnect",async () => {
   await call("disconnect");
-  detectedEmail = "";
-  get("identity").textContent = "";
+  clearVerification();
   await render();
 });
 chrome.storage?.onChanged?.addListener((changes, area) => {
-  const binding = changes.binding?.newValue;
-  if (area === "local" && binding && current && !pending) paint(binding);
+  if (area !== "local" || !changes.binding || !current) return;
+  const binding = changes.binding.newValue;
+  if (!binding) render().catch(e => notice(e.message));
+  else if (!pending) paint(binding);
 });
 notice(message("connecting"));
 chooseLanguage().then(render).catch(e => notice(e.message));

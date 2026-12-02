@@ -121,5 +121,11 @@
   },
   "upgrade_host": {
     "message": "Update Cusage, then enable the browser connection again in the app."
+  },
+  "account_removed": {
+    "message": "This account was removed from Cusage. Verify your email to connect this browser profile again."
+  },
+  "verify_again": {
+    "message": "An account was removed from Cusage. Verify your email again to connect."
   }
 }

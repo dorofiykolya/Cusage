@@ -20,7 +20,8 @@ test("a browser profile binds an email, recovers closed tabs, and pauses on an a
   const origin = "chrome-extension://" + id + "/";
   assert.ok(core.includes(origin));
   const tabs = new Map(), calls = [], events = {};
-  let count=0, nextEmail="alex@example.test", alarm;
+  const accounts = new Map([["work",{id:"work",name:"Work"}]]);
+  let count=0, nextEmail="alex@example.test", alarm, removedDuringWrite=false, removalSequence=0;
   const listen = key => ({addListener: fn => {events[key]=fn;}});
   const chrome = {
     storage:{local:storage(),session:storage()},
@@ -39,8 +40,20 @@ test("a browser profile binds an email, recovers closed tabs, and pauses on an a
       sendNativeMessage:async (_, msg) => {
         calls.push(msg);
         if (msg.op === "language") return {ok:true,result:{language:"de"}};
-        if (msg.op === "bind") return {ok:true,result:msg.id ? {id:msg.id,name:"Work"} : {id:"new-user",name:msg.email}};
-        return {ok:true,result:msg.op==="list" ? {accounts:[{id:"work",name:"Work"}]} : {}};
+        if (msg.op === "list") return {ok:true,result:{accounts:[...accounts.values()],removal_sequence:removalSequence}};
+        if (msg.op === "bind") {
+          if (!msg.id && msg.removal_sequence !== undefined && msg.removal_sequence !== removalSequence) {
+            return {ok:true,result:{verify_again:true}};
+          }
+          if (!msg.id) accounts.set("new-user",{id:"new-user",name:msg.email});
+          const account = accounts.get(msg.id || "new-user");
+          return account ? {ok:true,result:account} : {ok:false,error:"missing"};
+        }
+        if (msg.op === "ingest" && removedDuringWrite) {
+          accounts.delete(msg.id);
+          return {ok:false,error:"missing"};
+        }
+        return {ok:true,result:{}};
       }
     },
     alarms:{get:async ()=>alarm,create:(_,v)=>{alarm=v;},clear:async ()=>{alarm=null;},onAlarm:listen("alarm")},
@@ -80,8 +93,63 @@ test("a browser profile binds an email, recovers closed tabs, and pauses on an a
   assert.equal((await request("disconnect")).ok,true);
   assert.equal((await chrome.storage.local.get("binding")).binding,undefined);
   tabs.clear();
-  assert.equal((await request("identify")).result.email,nextEmail);
-  const auto = await request("connect",{email:nextEmail,billing:false});
+  const verified = (await request("identify")).result;
+  assert.equal(verified.email,nextEmail);
+  assert.equal(verified.removal_sequence,0);
+  removalSequence++;
+  assert.equal((await request("connect",verified)).issue.key,"verify_again");
+  assert.equal((await chrome.storage.local.get("binding")).binding,undefined);
+  const fresh = (await request("identify")).result;
+  const auto = await request("connect",{...fresh,billing:false});
   assert.equal(auto.result.binding.id,"new-user");
   assert.equal(auto.result.binding.name,nextEmail);
+  // Refresh must never issue a follow-up bind after a concurrent removal.
+  const bindsBefore = calls.filter(m => m.op === "bind").length;
+  removedDuringWrite = true;
+  assert.equal((await request("refresh")).ok,true);
+  assert.equal((await request("state")).result.removed,true);
+  assert.equal(calls.filter(m => m.op === "bind").length,bindsBefore);
+});
+
+test("removal forgets an offline profile's binding and stops sync before reading Claude", async () => {
+  const events = {}, messages = [];
+  const listen = key => ({addListener:fn => {events[key]=fn;}});
+  const local = storage(), session = storage();
+  await local.set({binding:{id:"retired-id", email:"me@example.test", name:"Work", paused:false}});
+  await session.set({managed_usage:1, managed_billing:2});
+  let available=false, scheduled=false, tabReads=0;
+  const popup = {id:"extension", url:"chrome-extension://extension/popup.html"};
+  const chrome = {
+    storage:{local,session},
+    tabs:{get:async id => {tabReads++; return {id};}, query:async () => {tabReads++; return [];}},
+    runtime:{id:popup.id,getURL:() => popup.url,onMessage:listen("message"),
+      onStartup:listen("startup"),onInstalled:listen("installed"),sendNativeMessage:async (_,msg) => {
+        messages.push(msg.op);
+        if (!available) throw new Error("offline");
+        // A replacement can even have the same display name while having a distinct id.
+        return {ok:true,result:{accounts:[{id:"new-id",name:"Work"}]}};
+      }},
+    alarms:{get:async () => scheduled, create:() => {scheduled=true;},
+      clear:async () => {scheduled=false;},onAlarm:listen("alarm")}
+  };
+  runInNewContext(await readFile(new URL("../worker.js",import.meta.url),"utf8"),{chrome});
+  const request = op => new Promise(resolve => events.message({op},popup,resolve));
+  await events.startup();
+  assert.equal(scheduled,true);
+  assert.equal((await request("state")).result.binding.status.key,"native_offline");
+  assert.equal((await local.get("binding")).binding.id,"retired-id");
+  available=true;
+  events.alarm({name:"read-settings"});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal((await local.get("binding")).binding,null);
+  assert.equal(scheduled,false);
+  const view = (await request("state")).result;
+  assert.equal(view.removed,true);
+  assert.equal(view.binding,undefined);
+  assert.equal(view.accounts[0].id,"new-id");
+  assert.equal((await session.get("managed_usage")).managed_usage,undefined);
+  assert.equal((await session.get("managed_billing")).managed_billing,undefined);
+  assert.equal(tabReads,0);
+  assert.equal((await request("refresh")).ok,false);
+  assert.ok(messages.every(op => op === "list"));
 });

@@ -121,6 +121,15 @@ async fn dispatch(
         let result = (|| -> Result<Value> {
             let auth = app.state::<core::code::signin::SignIn>();
             let mut snapshot = match action.as_str() {
+                "remove" => {
+                    let id = params["id"].as_str().context("Missing account ID")?;
+                    let removal = core::remove_account(id)?;
+                    auth.forget(id);
+                    let warning = removal.cleanup_warning.as_deref().map(|message| {
+                        core::language::localize_error(message, &core::language::preferred())
+                    });
+                    return Ok(json!({"cleanup_warning": warning}));
+                }
                 "auth_start" => auth.start(params["id"].as_str(), &companion()?)?,
                 "auth_status" => auth.status(),
                 "auth_cancel" => auth.cancel(),

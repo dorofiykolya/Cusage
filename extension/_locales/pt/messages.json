@@ -121,5 +121,11 @@
   },
   "upgrade_host": {
     "message": "Atualize o Cusage e ative novamente a conexão com o navegador no aplicativo."
+  },
+  "account_removed": {
+    "message": "Esta conta foi removida do Cusage. Verifique seu e-mail para conectar novamente este perfil do navegador."
+  },
+  "verify_again": {
+    "message": "Uma conta foi removida do Cusage. Verifique seu e-mail novamente para conectar este perfil."
   }
 }

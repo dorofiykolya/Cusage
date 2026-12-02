@@ -121,5 +121,11 @@
   },
   "upgrade_host": {
     "message": "Aggiorna Cusage e riattiva il collegamento al browser nell’app."
+  },
+  "account_removed": {
+    "message": "Questo account è stato rimosso da Cusage. Verifica la tua email per ricollegare questo profilo del browser."
+  },
+  "verify_again": {
+    "message": "Un account è stato rimosso da Cusage. Verifica di nuovo la tua email per collegare il profilo."
   }
 }

@@ -71,5 +71,12 @@
   "code.workspace": "Mostrar, guardar o quitar la carpeta del proyecto de este perfil",
   "arg.path": "Ruta absoluta o relativa de la carpeta del proyecto",
   "arg.clear": "Quitar la carpeta del proyecto guardada",
-  "path_token": "RUTA"
+  "path_token": "RUTA",
+  "remove": "Quitar una cuenta y sus datos de uso de Cusage",
+  "arg.yes": "Confirmar sin preguntar",
+  "remove_question": "¿Quitar «{name}» y sus datos de uso de Cusage? [s/N]",
+  "remove_yes": "s|sí|si|y|yes",
+  "remove_cancelled": "Eliminación cancelada.",
+  "remove_noninteractive": "Usa --yes para confirmar la eliminación de la cuenta en un script.",
+  "removed": "Se quitó {id} de Cusage."
 }

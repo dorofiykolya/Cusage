@@ -7,9 +7,10 @@ pub mod workspace;
 
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use directories::ProjectDirs;
-use rusqlite::{params, Connection, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -59,6 +60,10 @@ fn database() -> Result<Connection> {
             account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, sequence INTEGER UNIQUE NOT NULL
         );
         CREATE TABLE IF NOT EXISTS account_code_profiles (account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, profile_id TEXT NOT NULL UNIQUE);
+        CREATE TABLE IF NOT EXISTS retired_accounts (
+            sequence INTEGER PRIMARY KEY, id_hash BLOB NOT NULL UNIQUE,
+            profile_hash BLOB NOT NULL, pairing_sequence INTEGER NOT NULL, pending_profile TEXT
+        );
         CREATE TABLE IF NOT EXISTS account_workspaces (account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, directory TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS observations (
             account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -147,17 +152,17 @@ fn insert_account(tx: &rusqlite::Transaction<'_>, name: &str) -> Result<Account>
         .collect::<Vec<_>>()
         .join("-");
     let slug: String = slug.chars().take(48).collect();
-    let random: String = tx.query_row("SELECT lower(hex(randomblob(5)))", [], |r| r.get(0))?;
-    let id = if slug.is_empty() {
-        format!("acct-{random}")
-    } else if tx
-        .prepare("SELECT 1 FROM accounts WHERE id=?1")?
-        .exists([&slug])?
-    {
-        format!("{slug}-{random}")
-    } else {
-        slug
-    };
+    let mut id = slug.clone();
+    let mut occupied = tx.prepare(
+        "SELECT 1 FROM accounts WHERE id=?1
+         UNION ALL SELECT 1 FROM account_code_profiles WHERE profile_id=?1 COLLATE NOCASE
+         UNION ALL SELECT 1 FROM retired_accounts WHERE id_hash=?2 OR profile_hash=?2",
+    )?;
+    while id.is_empty() || occupied.exists(params![id, digest(&id)])? {
+        let random: String = tx.query_row("SELECT lower(hex(randomblob(5)))", [], |r| r.get(0))?;
+        let prefix = if slug.is_empty() { "acct" } else { &slug };
+        id = format!("{prefix}-{random}");
+    }
     let created_at = now();
     tx.execute(
         "INSERT INTO accounts VALUES (?1,?2,?3)",
@@ -180,6 +185,83 @@ pub fn rename_account(id: &str, name: &str) -> Result<()> {
         "Акаунт {id} не знайдено"
     );
     Ok(())
+}
+
+fn digest(value: &str) -> [u8; 32] {
+    Sha256::digest(value.as_bytes()).into()
+}
+
+#[derive(Default, Serialize)]
+pub struct Removal {
+    pub cleanup_warning: Option<String>,
+}
+
+pub fn remove_account(id: &str) -> Result<Removal> {
+    let mut db = database()?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let id_hash = digest(id);
+    let details: Option<(String, i64)> = tx
+        .query_row(
+            "SELECT COALESCE(p.profile_id, a.id), COALESCE(b.sequence,0) FROM accounts a
+         LEFT JOIN account_code_profiles p ON p.account_id=a.id
+         LEFT JOIN browser_pairings b ON b.account_id=a.id WHERE a.id=?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let mut profile = match details {
+        Some((profile, sequence)) => {
+            tx.execute(
+                "INSERT INTO retired_accounts(id_hash,profile_hash,pairing_sequence,pending_profile)
+                 VALUES(?1,?2,?3,?4)",
+                params![id_hash, digest(&profile.to_ascii_lowercase()), sequence, profile],
+            )?;
+            tx.execute("DELETE FROM accounts WHERE id=?1", [id])?;
+            Some(profile)
+        }
+        // A retry after an I/O failure only removes this record's remaining
+        // integration files. Two confirmations of the same ID are idempotent.
+        None => tx
+            .query_row(
+                "SELECT pending_profile FROM retired_accounts WHERE id_hash=?1",
+                [id_hash],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| anyhow!("Акаунт {id} не знайдено"))?,
+    };
+    // On case-insensitive volumes a legacy id can name the same directory as
+    // another account's generated profile. Leave the other account's hook intact.
+    if let Some(name) = &profile {
+        let shared = tx
+            .prepare(
+                "SELECT 1 FROM accounts a LEFT JOIN account_code_profiles p ON p.account_id=a.id
+             WHERE COALESCE(p.profile_id,a.id)=?1 COLLATE NOCASE",
+            )?
+            .exists([name])?;
+        if shared {
+            tx.execute(
+                "UPDATE retired_accounts SET pending_profile=NULL WHERE id_hash=?1",
+                [id_hash],
+            )?;
+            profile = None;
+        }
+    }
+    tx.commit()?;
+    // Retire the ID first, so a busy or inaccessible Claude directory can't keep
+    // the account visible or allow another usage write. No Claude data is deleted.
+    let Some(profile) = profile else {
+        return Ok(Removal::default());
+    };
+    let cleanup = code::detach(&profile).and_then(|()| {
+        db.execute(
+            "UPDATE retired_accounts SET pending_profile=NULL WHERE id_hash=?1",
+            [digest(id)],
+        )?;
+        Ok(())
+    });
+    let cleanup_warning = cleanup.err().map(|error| format!("{error:#}"));
+    Ok(Removal { cleanup_warning })
 }
 
 /// Both collectors must observe the same authenticated identity for this local record.

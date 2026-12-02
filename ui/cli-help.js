@@ -97,6 +97,7 @@
       commandRow(t.json, cmd(`show ${id} --json`)),
       commandRow(t.add, cmd('add Work')),
       commandRow(t.rename, cmd(`rename ${id} "Work 2"`)),
+      commandRow(t.remove, cmd(`remove ${id}`)),
     ].join('');
     const sources = [
       commandRow(t.browserSetup, cmd('browser setup')),

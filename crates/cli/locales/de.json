@@ -71,5 +71,12 @@
   "code.workspace": "Den Projektordner dieses Profils anzeigen, festlegen oder zurücksetzen",
   "arg.path": "Absoluter oder relativer Pfad zum Projektordner",
   "arg.clear": "Gespeicherten Projektordner vom Profil lösen",
-  "path_token": "PFAD"
+  "path_token": "PFAD",
+  "remove": "Ein Konto und seine Nutzungsdaten aus Cusage entfernen",
+  "arg.yes": "Ohne Rückfrage bestätigen",
+  "remove_question": "„{name}“ und die zugehörigen Nutzungsdaten aus Cusage entfernen? [j/N]",
+  "remove_yes": "j|ja|y|yes",
+  "remove_cancelled": "Entfernen abgebrochen.",
+  "remove_noninteractive": "Verwende --yes, um das Entfernen des Kontos in einem Skript zu bestätigen.",
+  "removed": "{id} wurde aus Cusage entfernt."
 }
