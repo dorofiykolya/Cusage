@@ -8,7 +8,9 @@ rust-version.workspace = true
 anyhow.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+uuid = "1"
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 tempfile.workspace = true
 directories = "6"
 sys-locale = "0.3"
@@ -18,7 +20,11 @@ rusqlite = { version = "0.38", features = ["bundled"] }
 [target.'cfg(windows)'.dependencies]
 base64 = "0.22"
 winreg = "0.56"
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"
 core-foundation-sys = "0.8"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

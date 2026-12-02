@@ -1,0 +1,654 @@
+//! A selected Claude Code main transcript, scoped to a verified Cusage profile.
+//! Claude itself owns the session format, authentication and resumption.
+use crate::code;
+use anyhow::{bail, ensure, Context, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::HashSet;
+use std::ffi::{OsStr, OsString};
+use std::fs::{self, File, Metadata, OpenOptions};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+use tempfile::{NamedTempFile, TempDir, TempPath};
+
+const PROJECTS: &str = "projects";
+const ARCHIVE: &str = "cusage-chat-archive";
+const UNSAFE: &str = "This transcript cannot be read safely";
+const MISSING: &str = "Claude Code session not found";
+const AMBIGUOUS: &str = "More than one transcript has this session ID";
+const CHANGED: &str = "The transcript changed. Close the session and try again";
+const PROJECT: &str = "Set the original project folder in the selected accounts before continuing";
+const CONFLICT: &str =
+    "A different copy already exists. Start a new branch or archive the existing copy first";
+const SAMPLE: u64 = 128 * 1024;
+const MAX_RECORD: u64 = 64 * 1024 * 1024;
+
+#[derive(Debug, Serialize)]
+pub struct Chat {
+    pub id: String,
+    pub title: String,
+    pub project: String,
+    pub modified_at: i64,
+    pub bytes: u64,
+}
+
+/// Keep this alive until Claude has exited. A native fork receives a standalone
+/// snapshot even when a different transcript with the same ID exists on target.
+pub struct Handoff {
+    pub project: PathBuf,
+    pub transcript: PathBuf,
+    _snapshot: TempDir,
+}
+
+fn valid_id(id: &str) -> Result<String> {
+    ensure!(
+        id.len() == 36 && uuid::Uuid::parse_str(id).is_ok(),
+        "Invalid Claude Code session ID"
+    );
+    Ok(id.to_ascii_lowercase())
+}
+
+fn link(meta: &Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        meta.file_attributes() & 0x400 != 0
+    }
+    #[cfg(not(windows))]
+    meta.file_type().is_symlink()
+}
+
+fn directory(path: &Path) -> Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(m) => {
+            ensure!(!link(&m) && m.is_dir(), UNSAFE);
+            Ok(true)
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(err) => Err(err.into()),
+    }
+}
+
+fn make_directory(path: &Path) -> Result<()> {
+    if !directory(path)? {
+        let builder = &mut fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        if let Err(e) = builder.create(path) {
+            if e.kind() != io::ErrorKind::AlreadyExists {
+                return Err(e.into());
+            }
+        }
+    }
+    ensure!(directory(path)?, UNSAFE);
+    Ok(())
+}
+
+fn verified(account: &str) -> Result<PathBuf> {
+    let dir = code::profile(account)?;
+    directory(dir.parent().context(UNSAFE)?)?;
+    directory(&dir)?;
+    ensure!(code::verified_chat_profile(account)? == dir, CHANGED);
+    Ok(dir)
+}
+
+fn operation_lock() -> Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true).write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let file = options.open(crate::data_dir()?.join("chat-operations.lock"))?;
+    file.lock()?;
+    Ok(file)
+}
+
+fn project(account: &str) -> Result<PathBuf> {
+    let configured = crate::get_account(account)?
+        .workspace_dir
+        .context(PROJECT)?;
+    let path = Path::new(&configured).canonicalize().context(PROJECT)?;
+    ensure!(path.is_dir(), PROJECT);
+    Ok(path)
+}
+
+#[derive(Clone)]
+struct Entry {
+    root: PathBuf,
+    bucket: OsString,
+    name: OsString,
+    id: String,
+}
+
+impl Entry {
+    fn path(&self) -> PathBuf {
+        self.root.join(&self.bucket).join(&self.name)
+    }
+
+    fn metadata(&self) -> Result<Metadata> {
+        ensure!(
+            directory(&self.root)? && directory(&self.root.join(&self.bucket))?,
+            UNSAFE
+        );
+        let meta = fs::symlink_metadata(self.path())?;
+        ensure!(!link(&meta) && meta.is_file(), UNSAFE);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            ensure!(meta.nlink() == 1, UNSAFE);
+        }
+        Ok(meta)
+    }
+
+    fn bucket_in(&self, root: &Path) -> Result<PathBuf> {
+        make_directory(root)?;
+        let bucket = root.join(&self.bucket);
+        make_directory(&bucket)?;
+        Ok(bucket)
+    }
+
+    fn open(&self) -> Result<(File, Metadata)> {
+        let expected = self.metadata()?;
+        let mut options = OpenOptions::new();
+        options.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            options.custom_flags(0x00200000); // FILE_FLAG_OPEN_REPARSE_POINT
+        }
+        let file = options.open(self.path())?;
+        #[cfg(windows)]
+        {
+            use std::os::windows::io::AsRawHandle;
+            use windows_sys::Win32::Storage::FileSystem::{
+                GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+            };
+            let mut info = std::mem::MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
+            // A live owned handle and a full writable output struct are required by Win32.
+            let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle(), info.as_mut_ptr()) };
+            if ok == 0 {
+                return Err(io::Error::last_os_error().into());
+            }
+            ensure!(unsafe { info.assume_init() }.nNumberOfLinks == 1, UNSAFE);
+        }
+        ensure!(
+            unchanged(&expected, &file.metadata()?) && unchanged(&expected, &self.metadata()?),
+            CHANGED
+        );
+        Ok((file, expected))
+    }
+}
+
+fn unchanged(a: &Metadata, b: &Metadata) -> bool {
+    if !b.is_file() || link(b) || a.len() != b.len() || a.modified().ok() != b.modified().ok() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        a.dev() == b.dev()
+            && a.ino() == b.ino()
+            && a.ctime() == b.ctime()
+            && a.ctime_nsec() == b.ctime_nsec()
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        a.creation_time() == b.creation_time()
+    }
+}
+
+// Only direct UUID.jsonl children of project directories can be sessions.
+// Subagents, history, credentials, attachments and links never enter this set.
+fn entries(root: &Path, requested: Option<&str>) -> Result<Vec<Entry>> {
+    let mut result = Vec::new();
+    if !directory(root)? {
+        return Ok(result);
+    }
+    for bucket in fs::read_dir(root)? {
+        let bucket = bucket?;
+        let meta = fs::symlink_metadata(bucket.path())?;
+        if link(&meta) || !meta.is_dir() {
+            continue;
+        }
+        for item in fs::read_dir(bucket.path())? {
+            let item = item?;
+            let name = item.file_name();
+            let Some(stem) = Path::new(&name).file_stem().and_then(OsStr::to_str) else {
+                continue;
+            };
+            if Path::new(&name).extension() != Some(OsStr::new("jsonl")) {
+                continue;
+            }
+            let Ok(id) = valid_id(stem) else {
+                continue;
+            };
+            if requested.is_some_and(|wanted| wanted != id) {
+                continue;
+            }
+            let entry = Entry {
+                root: root.to_owned(),
+                bucket: bucket.file_name(),
+                name,
+                id,
+            };
+            if requested.is_some() {
+                entry.metadata()?;
+            }
+            result.push(entry);
+        }
+    }
+    Ok(result)
+}
+
+fn find(root: &Path, id: &str) -> Result<Option<Entry>> {
+    let mut files = entries(root, Some(id))?;
+    ensure!(files.len() <= 1, AMBIGUOUS);
+    Ok(files.pop())
+}
+
+#[derive(Default)]
+struct Summary {
+    named: Option<String>,
+    generated: Option<String>,
+    prompt: Option<String>,
+    cwd: Option<PathBuf>,
+}
+
+fn label(text: &str) -> Option<String> {
+    let mut result = String::new();
+    let mut space = false;
+    for ch in text.chars().take(1024) {
+        if ch.is_whitespace()
+            || ch.is_control()
+            || matches!(ch, '\u{061c}' | '\u{200e}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        {
+            space = true;
+            continue;
+        }
+        if space && !result.is_empty() {
+            result.push(' ');
+        }
+        result.push(ch);
+        space = false;
+        if result.chars().count() >= 90 {
+            break;
+        }
+    }
+    (!result.is_empty()).then_some(result)
+}
+
+impl Summary {
+    fn read(&mut self, value: &Value) {
+        let kind = value["type"].as_str();
+        if let Some(title) = value["customTitle"].as_str().and_then(label) {
+            self.named = Some(title);
+        }
+        if let Some(title) = value["aiTitle"]
+            .as_str()
+            .or(value["summary"].as_str())
+            .and_then(label)
+        {
+            self.generated = Some(title);
+        }
+        if !matches!(kind, Some("user" | "assistant"))
+            || value["isSidechain"].as_bool() == Some(true)
+        {
+            return;
+        }
+        if self.cwd.is_none() {
+            self.cwd = value["cwd"]
+                .as_str()
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute());
+        }
+        if self.prompt.is_none() && kind == Some("user") && value["isMeta"].as_bool() != Some(true)
+        {
+            let content = &value["message"]["content"];
+            self.prompt = content
+                .as_str()
+                .or_else(|| {
+                    content.as_array()?.iter().find(|b| b["type"] == "text")?["text"].as_str()
+                })
+                .and_then(label);
+        }
+    }
+}
+
+fn sample(file: &mut File, size: u64) -> Result<Summary> {
+    let mut summary = Summary::default();
+    for start in [0, size.saturating_sub(SAMPLE)] {
+        file.seek(SeekFrom::Start(start))?;
+        let mut bytes = Vec::new();
+        file.take(SAMPLE).read_to_end(&mut bytes)?;
+        for (i, line) in bytes.split(|byte| *byte == b'\n').enumerate() {
+            if start != 0 && i == 0 {
+                continue;
+            }
+            if let Ok(value) = serde_json::from_slice(line) {
+                summary.read(&value);
+            }
+        }
+        if size <= SAMPLE {
+            break;
+        }
+    }
+    Ok(summary)
+}
+
+pub fn list(account: &str, archived: bool) -> Result<Vec<Chat>> {
+    let root = verified(account)?.join(if archived { ARCHIVE } else { PROJECTS });
+    let mut chats = Vec::new();
+    let mut ids = HashSet::new();
+    for entry in entries(&root, None)? {
+        let Ok((mut file, metadata)) = entry.open() else {
+            continue;
+        };
+        ensure!(ids.insert(entry.id.clone()), AMBIGUOUS);
+        let summary = sample(&mut file, metadata.len())?;
+        chats.push(Chat {
+            title: summary
+                .named
+                .or(summary.generated)
+                .or(summary.prompt)
+                .unwrap_or_else(|| entry.id.clone()),
+            project: summary
+                .cwd
+                .unwrap_or_else(|| PathBuf::from(entry.bucket))
+                .display()
+                .to_string(),
+            modified_at: metadata
+                .modified()?
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs() as i64,
+            id: entry.id,
+            bytes: metadata.len(),
+        });
+    }
+    chats.sort_by(|a, b| b.modified_at.cmp(&a.modified_at).then(a.id.cmp(&b.id)));
+    Ok(chats)
+}
+
+fn original_project(entry: &Entry, account: &str) -> Result<PathBuf> {
+    let configured = project(account)?;
+    let (file, _) = entry.open()?;
+    let mut lines = BufReader::new(file);
+    let mut bytes = Vec::new();
+    let cwd = loop {
+        let row = next_record(&mut lines, &mut bytes)?.context(PROJECT)?;
+        if matches!(row.kind.as_str(), "user" | "assistant") && row.is_sidechain != Some(true) {
+            if let Some(cwd) = row.cwd {
+                ensure!(cwd.is_absolute(), PROJECT);
+                break cwd.canonicalize().context(PROJECT)?;
+            }
+        }
+    };
+    ensure!(cwd == configured, PROJECT);
+    Ok(configured)
+}
+
+pub fn resume_project(account: &str, id: &str) -> Result<PathBuf> {
+    let id = valid_id(id)?;
+    let profile = verified(account)?;
+    let entry = find(&profile.join(PROJECTS), &id)?.context(MISSING)?;
+    code::require_inactive_session(&profile, &id)?;
+    original_project(&entry, account)
+}
+
+struct Transfer {
+    from: PathBuf,
+    to: PathBuf,
+    entry: Entry,
+    project: PathBuf,
+}
+
+fn transfer(source: &str, target: &str, id: &str) -> Result<Transfer> {
+    let id = valid_id(id)?;
+    const DISTINCT: &str = "Choose two different Claude Code accounts";
+    ensure!(source != target, DISTINCT);
+    let from = verified(source)?;
+    let to = verified(target)?;
+    ensure!(
+        from.canonicalize()? != to.canonicalize()? && !code::same_paired_identity(&from, &to)?,
+        DISTINCT
+    );
+    let entry = find(&from.join(PROJECTS), &id)?.context(MISSING)?;
+    let project = original_project(&entry, source)?;
+    ensure!(self::project(target)? == project, PROJECT);
+    code::require_inactive_session(&from, &id)?;
+    Ok(Transfer {
+        from,
+        to,
+        entry,
+        project,
+    })
+}
+
+/// Validate the GUI selection before opening a terminal. Handoff verifies it
+/// again in the terminal process before publishing the private snapshot.
+pub fn check_handoff(source: &str, target: &str, id: &str) -> Result<()> {
+    transfer(source, target, id).map(|_| ())
+}
+
+// Parsing one bounded JSONL record at a time rejects partial writes, while
+// retaining the exact original bytes and unknown Claude Code record fields.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Record {
+    #[serde(rename = "type")]
+    kind: String,
+    cwd: Option<PathBuf>,
+    is_sidechain: Option<bool>,
+    session_id: Option<String>,
+}
+
+fn next_record(reader: &mut BufReader<File>, bytes: &mut Vec<u8>) -> Result<Option<Record>> {
+    bytes.clear();
+    let size = reader.take(MAX_RECORD + 1).read_until(b'\n', bytes)? as u64;
+    if size == 0 {
+        return Ok(None);
+    }
+    ensure!(
+        size <= MAX_RECORD && bytes.iter().find(|ch| !ch.is_ascii_whitespace()) == Some(&b'{'),
+        UNSAFE
+    );
+    Ok(Some(serde_json::from_slice(bytes).context(UNSAFE)?))
+}
+
+fn snapshot(entry: &Entry, output: &mut File, project: &Path) -> Result<Metadata> {
+    let (source, before) = entry.open()?;
+    let mut source = BufReader::new(source);
+    let mut bytes = Vec::new();
+    let mut consumed = 0;
+    let mut saw_origin = false;
+    let mut has_session_id = false;
+    let mut matching_id = false;
+    while consumed < before.len() {
+        let value = next_record(&mut source, &mut bytes)?.context(CHANGED)?;
+        consumed += bytes.len() as u64;
+        ensure!(consumed <= before.len(), CHANGED);
+        if matches!(value.kind.as_str(), "user" | "assistant") && value.is_sidechain != Some(true) {
+            if let Some(id) = value.session_id {
+                has_session_id = true;
+                matching_id |= id.eq_ignore_ascii_case(&entry.id);
+            }
+            if !saw_origin {
+                if let Some(cwd) = value.cwd {
+                    ensure!(
+                        cwd.is_absolute() && cwd.canonicalize().context(PROJECT)? == project,
+                        PROJECT
+                    );
+                    saw_origin = true;
+                }
+            }
+        }
+        output.write_all(&bytes)?;
+    }
+    ensure!(saw_origin && (!has_session_id || matching_id), UNSAFE);
+    ensure!(
+        unchanged(&before, &source.get_ref().metadata()?) && unchanged(&before, &entry.metadata()?),
+        CHANGED
+    );
+    output.sync_all()?;
+    Ok(before)
+}
+
+fn same_bytes(entry: &Entry, stage: &mut File) -> Result<bool> {
+    let (mut file, before) = entry.open()?;
+    if before.len() != stage.metadata()?.len() {
+        return Ok(false);
+    }
+    stage.rewind()?;
+    let mut a = [0; 32 * 1024];
+    let mut b = [0; 32 * 1024];
+    let mut remaining = before.len();
+    while remaining > 0 {
+        let count = remaining.min(a.len() as u64) as usize;
+        file.read_exact(&mut a[..count])?;
+        stage.read_exact(&mut b[..count])?;
+        if a[..count] != b[..count] {
+            return Ok(false);
+        }
+        remaining -= count as u64;
+    }
+    ensure!(unchanged(&before, &entry.metadata()?), CHANGED);
+    Ok(true)
+}
+
+pub fn copy(source: &str, target: &str, id: &str) -> Result<()> {
+    let _lock = operation_lock()?;
+    let tx = transfer(source, target, id)?;
+    let root = tx.to.join(PROJECTS);
+    let bucket = tx.entry.bucket_in(&root)?;
+    let mut stage = NamedTempFile::new_in(&bucket)?;
+    let before = snapshot(&tx.entry, stage.as_file_mut(), &tx.project)?;
+    ensure!(
+        verified(source)? == tx.from && verified(target)? == tx.to,
+        CHANGED
+    );
+    code::require_inactive_session(&tx.from, &tx.entry.id)?;
+    code::require_inactive_session(&tx.to, &tx.entry.id)?;
+    ensure!(unchanged(&before, &tx.entry.metadata()?), CHANGED);
+    if let Some(existing) = find(&root, &tx.entry.id)? {
+        ensure!(
+            existing.bucket == tx.entry.bucket && same_bytes(&existing, stage.as_file_mut())?,
+            CONFLICT
+        );
+        return Ok(());
+    }
+    ensure!(directory(&root)? && directory(&bucket)?, UNSAFE);
+    ensure!(
+        unchanged(
+            &stage.as_file().metadata()?,
+            &fs::symlink_metadata(stage.path())?
+        ),
+        CHANGED
+    );
+    stage
+        .persist_noclobber(bucket.join(&tx.entry.name))
+        .map_err(|err| {
+            if err.error.kind() == io::ErrorKind::AlreadyExists {
+                anyhow::anyhow!(CONFLICT)
+            } else {
+                err.error.into()
+            }
+        })?;
+    Ok(())
+}
+
+pub fn handoff(source: &str, target: &str, id: &str) -> Result<Handoff> {
+    let _lock = operation_lock()?;
+    let tx = transfer(source, target, id)?;
+    let private = tempfile::Builder::new()
+        .prefix("cusage-handoff-")
+        .tempdir_in(&tx.to)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(private.path(), fs::Permissions::from_mode(0o700))?;
+    }
+    let mut stage = NamedTempFile::new_in(private.path())?;
+    let before = snapshot(&tx.entry, stage.as_file_mut(), &tx.project)?;
+    ensure!(
+        verified(source)? == tx.from && verified(target)? == tx.to,
+        CHANGED
+    );
+    code::require_inactive_session(&tx.from, &tx.entry.id)?;
+    ensure!(unchanged(&before, &tx.entry.metadata()?), CHANGED);
+    let transcript = std::path::absolute(private.path())?.join(&tx.entry.name);
+    stage.persist_noclobber(&transcript)?;
+    Ok(Handoff {
+        project: tx.project,
+        transcript,
+        _snapshot: private,
+    })
+}
+
+fn move_session(account: &str, id: &str, restore: bool) -> Result<()> {
+    let id = valid_id(id)?;
+    let _lock = operation_lock()?;
+    let profile = verified(account)?;
+    let (from, to) = if restore {
+        (ARCHIVE, PROJECTS)
+    } else {
+        (PROJECTS, ARCHIVE)
+    };
+    let entry = find(&profile.join(from), &id)?.context(MISSING)?;
+    let (_file, before) = entry.open()?;
+    let root = profile.join(to);
+    ensure!(find(&root, &id)?.is_none(), CONFLICT);
+    let destination = entry.bucket_in(&root)?.join(&entry.name);
+    ensure!(verified(account)? == profile, CHANGED);
+    code::require_inactive_session(&profile, &id)?;
+    ensure!(unchanged(&before, &entry.metadata()?), CHANGED);
+    ensure!(
+        directory(&root)? && directory(destination.parent().context(UNSAFE)?)?,
+        UNSAFE
+    );
+    // TempPath provides the platform no-replace rename. Disabling cleanup
+    // before the fallible operation preserves the user's source on every error.
+    let mut original = TempPath::try_from_path(entry.path())?;
+    original.disable_cleanup(true);
+    if let Err(error) = original.persist_noclobber(destination) {
+        if error.error.kind() == io::ErrorKind::AlreadyExists {
+            bail!(CONFLICT);
+        }
+        return Err(error.error.into());
+    }
+    Ok(())
+}
+
+pub fn archive(account: &str, id: &str) -> Result<()> {
+    move_session(account, id, false)
+}
+pub fn restore(account: &str, id: &str) -> Result<()> {
+    move_session(account, id, true)
+}
+
+/// Permanently remove only the selected archived main transcript.
+pub fn delete_archived(account: &str, id: &str) -> Result<()> {
+    let id = valid_id(id)?;
+    let _lock = operation_lock()?;
+    let profile = verified(account)?;
+    let entry = find(&profile.join(ARCHIVE), &id)?.context(MISSING)?;
+    let (_file, before) = entry.open()?;
+    code::require_inactive_session(&profile, &id)?;
+    ensure!(
+        verified(account)? == profile && unchanged(&before, &entry.metadata()?),
+        CHANGED
+    );
+    fs::remove_file(entry.path())?;
+    Ok(())
+}

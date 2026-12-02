@@ -117,8 +117,14 @@ pub fn open(id: &str) -> Result<Opened> {
     }
 }
 
+pub use web::WebPage;
+
 pub fn open_web(id: &str) -> Result<Opened> {
-    launch_for(id, "web", web::open)
+    open_web_page(id, WebPage::NewChat)
+}
+
+pub fn open_web_page(id: &str, page: WebPage) -> Result<Opened> {
+    launch_for(id, "web", |path| web::open(path, page))
 }
 
 pub fn open_editor(id: &str) -> Result<Opened> {

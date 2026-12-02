@@ -3,7 +3,7 @@
 pub mod signin;
 mod usage;
 pub use usage::refresh_usage;
-pub(crate) use usage::verified_profile;
+pub(crate) use usage::{require_inactive_session, verified_chat_profile, verified_profile};
 
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -17,7 +17,7 @@ const BRIDGE: &str = "cusage-statusline.json";
 const PAIR: &str = "cusage-account.json";
 pub(crate) const ACTIVE: &str = "CUSAGE_ACTIVE_CODE_PROFILE";
 
-fn profile(id: &str) -> Result<PathBuf> {
+pub(crate) fn profile(id: &str) -> Result<PathBuf> {
     let db = crate::database()?;
     let profile_id: String = db
         .query_row(
@@ -43,6 +43,19 @@ pub(crate) fn profile_path(id: &str) -> Result<PathBuf> {
 
 pub(crate) fn is_paired(profile_id: &str) -> bool {
     profile_path(profile_id).is_ok_and(|dir| dir.join(PAIR).is_file())
+}
+
+/// Public account identity saved by Cusage at sign-in (Claude UUID or email).
+pub(crate) fn paired_person(profile_id: &str) -> Result<Option<String>> {
+    Ok(read_json::<Identity>(&profile_path(profile_id)?.join(PAIR))?.map(|v| v.person))
+}
+
+pub(crate) fn same_paired_identity(left: &Path, right: &Path) -> Result<bool> {
+    let load = |dir: &Path| {
+        read_json::<Identity>(&dir.join(PAIR))?
+            .context("This Claude Code profile needs to sign in again")
+    };
+    Ok(load(left)? == load(right)?)
 }
 
 fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>> {
@@ -417,6 +430,21 @@ pub fn run(id: &str, args: &[String]) -> Result<()> {
     let status = child
         .args(args)
         .env(ACTIVE, id)
+        .status()
+        .context("Cannot start Claude Code")?;
+    ensure!(status.success(), "Claude Code exited with {status}");
+    Ok(())
+}
+
+/// Resume a selected transcript under a freshly verified subscription at its original project.
+pub fn run_session(id: &str, project: &Path, args: &[std::ffi::OsString]) -> Result<()> {
+    let dir = verified_chat_profile(id)?;
+    let program = signin::executable()
+        .context("Cannot start Claude Code; install the official claude CLI and add it to PATH")?;
+    let status = profile_command(&program, &dir)
+        .current_dir(project)
+        .env(ACTIVE, id)
+        .args(args)
         .status()
         .context("Cannot start Claude Code")?;
     ensure!(status.success(), "Claude Code exited with {status}");

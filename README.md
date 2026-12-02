@@ -62,7 +62,7 @@ While that browser profile is running, the extension refreshes its Usage tab and
 
 Select the account in the sidebar, open **Settings → Profile → Remove account**, and confirm its name in the dialog. If you have a record awaiting its first sign-in, **Remove account** is on its sign-in screen.
 
-Cusage removes the local account, its saved quota and billing readings, and its browser and workspace links. Your Claude subscription, project files and Claude Code profile (including its login and conversations) stay available. Desktop, browser and editor profile files also remain on disk. On Windows, Cusage stores native Desktop profiles under `%USERPROFILE%\.cusage\launch-profiles` by default so they survive a Claude Desktop reinstall. To end a Chat session on this computer, sign out in its dedicated window before removing the account. From a terminal, use `cusage list` to find the ID, then run `cusage remove <id>`. Scripts can pass `--yes` to confirm.
+Cusage removes the local account, its imported chat library, saved quota and billing readings, and its browser and workspace links. Your Claude subscription, project files and Claude Code profile (including its login and conversations) stay available. Desktop, browser and editor profile files also remain on disk. On Windows, Cusage stores native Desktop profiles under `%USERPROFILE%\.cusage\launch-profiles` by default so they survive a Claude Desktop reinstall. To end a Chat session on this computer, sign out in its dedicated window before removing the account. From a terminal, use `cusage list` to find the ID, then run `cusage remove <id>`. Scripts can pass `--yes` to confirm.
 
 ## What the numbers mean
 
@@ -108,17 +108,53 @@ cusage watch work --interval 5
 
 Use the ID printed by `add`. Display names can change. `cusage --help` lists commands and `cusage --lang fr list` overrides the saved language for one command. JSON field names stay the same in every language. **CLI guide** in the GUI fills in the selected account ID and quotes the path for your shell.
 
+## Continue a conversation on another subscription
+
+Select the source account in the sidebar and open **Chats**. Choose **Claude Code** for a coding session or **Claude Chat** for a conversation from Desktop or claude.ai. The destination is your choice each time you switch.
+
+### Claude Code sessions
+
+1. In both accounts’ settings, choose the original project folder. The two profiles share the project files on this computer.
+2. Close the session in Claude Code. In **Chats → Claude Code**, find it by title, select it and choose the destination account.
+3. Choose **Continue in new branch**. Cusage starts the official CLI in a terminal with the destination profile and a snapshot of the selected transcript. Type your next message there. Claude assigns the branch its own session ID. To switch back later, select the newer branch under the account where you continued.
+
+**Copy selected** keeps an exact copy of a closed session in the destination profile. Repeating a copy is safe. If the destination already has different messages under that ID, use **Continue in new branch** to keep both histories. To remove sessions from a profile’s active list, select them and choose **Archive selected**. Under **Archived**, you can restore a session or permanently delete its archived main transcript after confirmation.
+
+The list covers main session transcripts saved locally under the account’s connected Claude Code profile, including compatible VS Code sessions launched with that profile. The transfer includes the main transcript. Project files stay in their original folder. Attachments stored separately, subagent transcripts, credentials and account settings stay in their respective profiles. If a session is missing, check which profile created it. Claude Code must support listing active sessions and resuming from a transcript path. [Claude Code sessions](https://code.claude.com/docs/en/sessions) · [Managing sessions across hosts](https://code.claude.com/docs/en/agent-sdk/sessions#resume-across-hosts)
+
+### Claude Chat in Desktop and on the web
+
+1. In **Chats → Claude Chat**, open the source account’s export settings, verify the email in Claude and choose **Export data**. You can also reach that page in Claude under **Settings → Privacy**. Download the export using the link Claude emails you.
+2. In Cusage, open **Chats → Claude Chat → Choose export…** and select the original ZIP or its `conversations.json`. Review the titles, select the conversations you want and import them. The original ZIP gives Cusage more information to check the account where available. If the file lacks owner information, check the selected source account yourself.
+3. Select one conversation and choose a destination. **Continue in new chat…** saves a text file and opens the destination’s dedicated browser profile. Check the email in Claude, attach the file to a new chat and write your next message. Your new conversation will also appear in Claude Desktop when signed in to the same account. Claude’s upload and context limits apply.
+4. To keep several conversations in another account’s local Cusage library, select them and use the copy action. **Delete local copies…** removes only the selected library entries. To delete the original from Claude, use the original account’s chat list from Cusage and confirm deletion in Claude.
+
+Anthropic supports exporting personal Claude data. Its personal accounts have no supported import for native conversations. The local library is a snapshot at the time of export. Import a newer export to pick up later messages. The transcript includes readable user and assistant text on the selected branch. Reattach any files you still need. [Claude data export](https://support.claude.com/en/articles/9450526-export-your-claude-data) · [Upload files](https://support.claude.com/en/articles/8241126-upload-files-to-claude) · [Delete conversations in Claude](https://support.claude.com/en/articles/8230524-delete-or-rename-a-conversation)
+
+In the terminal, start with `cusage chats --help`. In the examples below, replace `work`, `personal` and `CHAT_ID` with IDs from your lists.
+
+```sh
+cusage chats code list work
+cusage chats code continue work personal CHAT_ID
+cusage chats preview conversations.json
+cusage chats import work conversations.json CHAT_ID
+cusage chats list work
+cusage chats continue work personal CHAT_ID conversation.txt
+```
+
 ### Related open source work
 
 Three MIT-licensed projects informed the account launchers. The Desktop launcher uses separate application directories and reactivates the selected macOS window. The editor launcher opens the project with its own VS Code user data and Claude Code profile. [thomasog/multi-claude](https://github.com/thomasog/multi-claude/blob/6e231128ba3c68029f76652d546c07798899b754/README.md) · [swissgrammie/claude-many](https://github.com/swissgrammie/claude-many/blob/491c4b3e3ebedd9e601502b628a55a3b286a8c8e/claude-many/Models/ProfileManager.swift) · [jakoes-wu/multi-claude](https://github.com/jakoes-wu/multi-claude/blob/ce8b7c322b705946de924f579d9d998db463e218/docs/feature/feature-vscode-launch.md)
 
 CodexBar’s pace display inspired the comparison between quota used and time elapsed in each window. Cusage calculates it from the account’s latest reading. [CodexBar pace tracking](https://github.com/steipete/CodexBar/blob/a26ca57b518667a659d69524c473af2735069612/docs/ui.md#pace-tracking)
 
+The export preview and selection workflow draws on session-md. The Claude Code transcript browser also informed how Cusage distinguishes local transcripts from conversations hosted by Claude. [session-md](https://github.com/AlexZeitler/session-md) · [claude-code-transcripts](https://github.com/simonw/claude-code-transcripts/blob/316fd093aca3c9c0ad8aa70092711aee3adacc6e/README.md)
+
 ## Updates and local data
 
 The desktop app checks GitHub Releases at startup and every six hours. On supported installations, enable automatic updates in **Updates** to download signed releases and install them after two minutes of inactivity. Unsaved forms pause installation. You can also check, download and install a release manually. See **Updates** in the GUI for the controls available to your installation. A release upgrades the GUI and its bundled CLI together. For a Debian package, download the new `.deb` and run `sudo apt install ./filename.deb`. For a local Chocolatey installation, download the new `.nupkg` and run `choco upgrade cusage --source="$PWD"`. The Homebrew tap tracks the latest stable release.
 
-Cusage stores observations, account links and preferences in the operating system’s per-user data directory. The GUI and CLI read the same SQLite database. The extension sends recognized usage and billing fields to the local CLI via browser native messaging. Claude handles authentication in its own clients. The dashboard needs no Cusage account or hosted database. `CUSAGE_DATA_DIR` selects a different absolute data directory for development. The browser’s native host, GUI and CLI need the same setting.
+Cusage stores imported chat text, observations, account links and preferences in the operating system’s per-user data directory. The GUI and CLI read the same SQLite database. The extension sends recognized usage and billing fields to the local CLI via browser native messaging. Claude handles authentication in its own clients. The dashboard needs no Cusage account or hosted database. `CUSAGE_DATA_DIR` selects a different absolute data directory for development. The browser’s native host, GUI and CLI need the same setting.
 
 ## Troubleshooting and development
 

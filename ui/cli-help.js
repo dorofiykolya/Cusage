@@ -119,6 +119,12 @@
     </section>
     <div id="cli-access">${accessPanel(data)}</div>
     ${section(t.examples, accounts)}
+    ${section(t.chatHelp, [
+      commandRow(t.listChats, cmd(`chats list ${id}`)),
+      commandRow(t.listSessions, cmd(`chats code list ${id}`)),
+      commandRow(t.continueSession, cmd('chats code continue --help')),
+      commandRow(t.help, cmd('chats --help')),
+    ].join(''))}
     ${section(t.sources, sources)}
     ${section(t.more, [
       commandRow(t.path, data.path),

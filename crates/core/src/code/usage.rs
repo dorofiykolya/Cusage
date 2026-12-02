@@ -266,6 +266,10 @@ fn parse_report(bytes: &[u8]) -> Result<Report> {
 }
 
 pub(crate) fn verified_profile(id: &str) -> Result<std::path::PathBuf> {
+    Ok(verified_status(id)?.0)
+}
+
+fn verified_status(id: &str) -> Result<(std::path::PathBuf, PublicStatus)> {
     let dir = profile(id)?;
     let bound: Identity = read_json(&dir.join(PAIR))?
         .context("Sign in to this Claude Code account with cusage code login first")?;
@@ -283,7 +287,64 @@ pub(crate) fn verified_profile(id: &str) -> Result<std::path::PathBuf> {
         current.identity == bound && account.verified_email.as_deref() == Some(&current.email),
         WRONG_ACCOUNT
     );
+    Ok((dir, current))
+}
+
+pub(crate) fn verified_chat_profile(id: &str) -> Result<std::path::PathBuf> {
+    let (dir, current) = verified_status(id)?;
+    // A redirected history location could mix sessions from multiple profiles.
+    // Older clients omit these fields and follow CLAUDE_CONFIG_DIR by default.
+    for (field, expected) in [
+        ("configDirectory", dir.clone()),
+        ("projectsDirectory", dir.join("projects")),
+    ] {
+        if let Some(actual) = current.fields[field].as_str().map(Path::new) {
+            let matches = actual == expected
+                || actual
+                    .canonicalize()
+                    .is_ok_and(|p| expected.canonicalize().ok() == Some(p))
+                || (field == "projectsDirectory"
+                    && actual.file_name() == expected.file_name()
+                    && actual
+                        .parent()
+                        .and_then(|p| p.canonicalize().ok())
+                        .is_some_and(|p| dir.canonicalize().ok() == Some(p)));
+            ensure!(
+                matches,
+                "Claude Code session storage must be inside the selected Cusage profile"
+            );
+        }
+    }
     Ok(dir)
+}
+
+/// Use Claude's public list instead of reading process state or guessing from file ages.
+pub(crate) fn require_inactive_session(dir: &Path, id: &str) -> Result<()> {
+    const STATUS: &str =
+        "Could not check active Claude Code sessions. Update Claude Code and try again";
+    let program = signin::executable().context(STATUS)?;
+    let client = Client {
+        program: &program,
+        profile: dir,
+        cwd: dir,
+        deadline: Instant::now() + Duration::from_secs(15),
+    };
+    let (ok, raw) = client.run(&["agents", "--json"]).context(STATUS)?;
+    ensure!(ok, STATUS);
+    let sessions: Vec<Value> = serde_json::from_slice(&raw).context(STATUS)?;
+    for row in sessions {
+        // Some CLI versions omit the ID until a new session is fully registered.
+        let live = row
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .filter(|id| uuid::Uuid::parse_str(id).is_ok())
+            .context(STATUS)?;
+        ensure!(
+            !live.eq_ignore_ascii_case(id),
+            "This session is open in Claude Code. Close it and try again"
+        );
+    }
+    Ok(())
 }
 
 pub fn refresh_usage(id: &str) -> Result<()> {

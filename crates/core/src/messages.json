@@ -1015,5 +1015,221 @@
     "Das ausgewählte Konto konnte nicht in VS Code geöffnet werden",
     "Не вдалося відкрити вибраний акаунт у VS Code",
     "Impossible d’ouvrir le compte sélectionné dans VS Code"
+  ],
+  "Invalid Claude Code session ID": [
+    "Invalid Claude Code session ID",
+    "ID de sesión de Claude Code no válido",
+    "ID de sessão do Claude Code inválido",
+    "ID della sessione Claude Code non valido",
+    "Ungültige Claude-Code-Sitzungs-ID",
+    "Некоректний ID сесії Claude Code",
+    "ID de session Claude Code invalide"
+  ],
+  "Claude Code session not found": [
+    "Claude Code session not found",
+    "No se encontró la sesión de Claude Code",
+    "Sessão do Claude Code não encontrada",
+    "Sessione Claude Code non trovata",
+    "Claude-Code-Sitzung nicht gefunden",
+    "Сесію Claude Code не знайдено",
+    "Session Claude Code introuvable"
+  ],
+  "More than one transcript has this session ID": [
+    "More than one transcript has this session ID",
+    "Varias transcripciones tienen este ID de sesión",
+    "Mais de uma transcrição tem este ID de sessão",
+    "Più trascrizioni hanno lo stesso ID di sessione",
+    "Mehrere Protokolle haben diese Sitzungs-ID",
+    "Кілька файлів історії мають однаковий ID сесії",
+    "Plusieurs transcriptions ont cet ID de session"
+  ],
+  "Choose two different Claude Code accounts": [
+    "Choose two different Claude Code accounts",
+    "Selecciona dos cuentas distintas de Claude Code",
+    "Escolha duas contas diferentes do Claude Code",
+    "Scegli due account Claude Code diversi",
+    "Wähle zwei verschiedene Claude-Code-Konten",
+    "Виберіть два різні акаунти Claude Code",
+    "Choisissez deux comptes Claude Code différents"
+  ],
+  "Set the original project folder in the selected accounts before continuing": [
+    "Set the original project folder in the selected accounts before continuing",
+    "Configura la carpeta original del proyecto en las cuentas seleccionadas antes de continuar",
+    "Defina a pasta original do projeto nas contas selecionadas antes de continuar",
+    "Imposta la cartella originale del progetto negli account selezionati prima di continuare",
+    "Lege vor dem Fortfahren in den ausgewählten Konten den ursprünglichen Projektordner fest",
+    "Перед продовженням укажіть початкову теку проєкту в налаштуваннях вибраних акаунтів",
+    "Définissez le dossier d’origine du projet dans les comptes sélectionnés avant de continuer"
+  ],
+  "This session is open in Claude Code. Close it and try again": [
+    "This session is open in Claude Code. Close it and try again",
+    "Esta sesión está abierta en Claude Code. Ciérrala y vuelve a intentarlo",
+    "Esta sessão está aberta no Claude Code. Feche-a e tente novamente",
+    "Questa sessione è aperta in Claude Code. Chiudila e riprova",
+    "Die Sitzung ist in Claude Code geöffnet. Schließe sie und versuche es erneut",
+    "Сесію відкрито у Claude Code. Закрийте її та повторіть спробу",
+    "Cette session est ouverte dans Claude Code. Fermez-la et réessayez"
+  ],
+  "Could not check active Claude Code sessions. Update Claude Code and try again": [
+    "Could not check active Claude Code sessions. Update Claude Code and try again",
+    "No se pudieron comprobar las sesiones activas. Actualiza Claude Code y vuelve a intentarlo",
+    "Não foi possível verificar as sessões ativas. Atualize o Claude Code e tente novamente",
+    "Impossibile verificare le sessioni attive. Aggiorna Claude Code e riprova",
+    "Aktive Sitzungen konnten nicht geprüft werden. Aktualisiere Claude Code und versuche es erneut",
+    "Не вдалося перевірити активні сесії. Оновіть Claude Code та повторіть спробу",
+    "Impossible de vérifier les sessions actives. Mettez Claude Code à jour et réessayez"
+  ],
+  "The transcript changed. Close the session and try again": [
+    "The transcript changed. Close the session and try again",
+    "La transcripción cambió. Cierra la sesión y vuelve a intentarlo",
+    "A transcrição mudou. Feche a sessão e tente novamente",
+    "La trascrizione è cambiata. Chiudi la sessione e riprova",
+    "Das Protokoll hat sich geändert. Schließe die Sitzung und versuche es erneut",
+    "Історія змінилася. Закрийте сесію та повторіть спробу",
+    "La transcription a changé. Fermez la session et réessayez"
+  ],
+  "A different copy already exists. Start a new branch or archive the existing copy first": [
+    "A different copy already exists. Start a new branch or archive the existing copy first",
+    "Ya existe una copia distinta. Abre una rama nueva o archiva primero la copia existente",
+    "Já existe uma cópia diferente. Inicie um novo ramo ou arquive primeiro a cópia existente",
+    "Esiste già una copia diversa. Avvia una nuova diramazione o archivia prima la copia esistente",
+    "Es gibt bereits eine andere Kopie. Erstelle einen neuen Zweig oder archiviere zuerst die vorhandene Kopie",
+    "Існує копія з іншою історією. Створіть нову гілку або спочатку архівуйте наявну копію",
+    "Une copie différente existe déjà. Créez une branche ou archivez d’abord la copie existante"
+  ],
+  "This transcript cannot be read safely": [
+    "This transcript cannot be read safely",
+    "No se puede leer esta transcripción de forma segura",
+    "Não é possível ler esta transcrição em segurança",
+    "Impossibile leggere questa trascrizione in sicurezza",
+    "Dieses Protokoll kann nicht sicher gelesen werden",
+    "Не вдається безпечно прочитати цей файл історії",
+    "Impossible de lire cette transcription en toute sécurité"
+  ],
+  "Select the export file again": [
+    "Select the export file again",
+    "Vuelve a seleccionar el archivo exportado",
+    "Selecione o ficheiro exportado novamente",
+    "Seleziona di nuovo il file esportato",
+    "Wähle die Exportdatei erneut aus",
+    "Виберіть файл експорту ще раз",
+    "Sélectionnez à nouveau le fichier exporté"
+  ],
+  "Choose a Claude conversations.json file or its original export ZIP": [
+    "Choose a Claude conversations.json file or its original export ZIP",
+    "Selecciona conversations.json de Claude o el ZIP de exportación original",
+    "Escolha conversations.json do Claude ou o ZIP original da exportação",
+    "Scegli conversations.json di Claude o lo ZIP originale dell’esportazione",
+    "Wähle die Claude-Datei conversations.json oder das ursprüngliche Export-ZIP",
+    "Виберіть conversations.json від Claude або початковий ZIP-архів експорту",
+    "Choisissez le fichier conversations.json de Claude ou le ZIP d’export d’origine"
+  ],
+  "The Claude export exceeds the supported size or item limit": [
+    "The Claude export exceeds the supported size or item limit",
+    "La exportación supera el límite de tamaño o de elementos",
+    "A exportação excede o limite de tamanho ou de itens",
+    "L’esportazione supera il limite di dimensione o di elementi",
+    "Der Export überschreitet die zulässige Größe oder Anzahl von Einträgen",
+    "Експорт перевищує ліміт розміру або кількості записів",
+    "L’export dépasse la limite de taille ou de nombre d’éléments"
+  ],
+  "Select between 1 and 1000 distinct chats from this account": [
+    "Select between 1 and 1000 distinct chats from this account",
+    "Selecciona entre 1 y 1000 chats distintos de esta cuenta",
+    "Selecione entre 1 e 1000 conversas distintas desta conta",
+    "Seleziona da 1 a 1000 chat distinte di questo account",
+    "Wähle zwischen 1 und 1000 unterschiedliche Chats aus diesem Konto",
+    "Виберіть від 1 до 1000 різних чатів цього акаунта",
+    "Choisissez entre 1 et 1000 discussions distinctes de ce compte"
+  ],
+  "A selected chat is no longer available. Refresh the list": [
+    "A selected chat is no longer available. Refresh the list",
+    "Un chat seleccionado ya no está disponible. Actualiza la lista",
+    "Uma conversa selecionada já não está disponível. Atualize a lista",
+    "Una chat selezionata non è più disponibile. Aggiorna l’elenco",
+    "Ein ausgewählter Chat ist nicht mehr verfügbar. Aktualisiere die Liste",
+    "Один із вибраних чатів уже недоступний. Оновіть список",
+    "Une discussion sélectionnée n’est plus disponible. Actualisez la liste"
+  ],
+  "The export owner does not match this account": [
+    "The export owner does not match this account",
+    "El propietario de la exportación no coincide con esta cuenta",
+    "O titular da exportação não corresponde a esta conta",
+    "Il proprietario dell’esportazione non corrisponde a questo account",
+    "Der Export gehört zu einem anderen Konto",
+    "Експорт належить іншому акаунту",
+    "L’export appartient à un autre compte"
+  ],
+  "A different local copy already exists. Compare the copies before replacing it": [
+    "A different local copy already exists. Compare the copies before replacing it",
+    "Ya existe una copia local distinta. Compara las copias antes de reemplazarla",
+    "Já existe uma cópia local diferente. Compare as cópias antes de a substituir",
+    "Esiste già una copia locale diversa. Confronta le copie prima di sostituirla",
+    "Eine abweichende lokale Kopie liegt vor. Vergleiche die Kopien vor dem Ersetzen",
+    "Локальна копія відрізняється. Порівняйте копії перед заміною",
+    "Une copie locale différente existe déjà. Comparez les copies avant tout remplacement"
+  ],
+  "The export changed after preview. Choose it again": [
+    "The export changed after preview. Choose it again",
+    "La exportación cambió después de la vista previa. Selecciónala de nuevo",
+    "A exportação mudou após a pré-visualização. Selecione-a novamente",
+    "L’esportazione è cambiata dopo l’anteprima. Selezionala di nuovo",
+    "Der Export hat sich nach der Vorschau geändert. Wähle ihn erneut aus",
+    "Файл експорту змінився після перегляду. Виберіть його ще раз",
+    "L’export a changé depuis l’aperçu. Sélectionnez-le à nouveau"
+  ],
+  "This chat has no supported human or assistant text": [
+    "This chat has no supported human or assistant text",
+    "Este chat no contiene texto compatible del usuario ni del asistente",
+    "Esta conversa não contém texto compatível do utilizador ou do assistente",
+    "Questa chat non contiene testo supportato dell’utente o dell’assistente",
+    "Dieser Chat enthält keinen unterstützten Nutzer- oder Assistententext",
+    "У цьому чаті немає підтримуваного тексту користувача чи асистента",
+    "Cette discussion ne contient aucun texte exploitable de l’utilisateur ou de l’assistant"
+  ],
+  "The export does not identify the active chat branch": [
+    "The export does not identify the active chat branch",
+    "La exportación no identifica la rama activa del chat",
+    "A exportação não identifica o ramo ativo da conversa",
+    "L’esportazione non identifica la diramazione attiva della chat",
+    "Der Export kennzeichnet den aktiven Gesprächszweig nicht",
+    "В експорті не вказано активну гілку розмови",
+    "L’export n’identifie pas la branche active de la discussion"
+  ],
+  "Choose a different destination account": [
+    "Choose a different destination account",
+    "Selecciona otra cuenta de destino",
+    "Escolha outra conta de destino",
+    "Scegli un account di destinazione diverso",
+    "Wähle ein anderes Zielkonto",
+    "Виберіть інший акаунт призначення",
+    "Choisissez un autre compte de destination"
+  ],
+  "Choose a new file name to save this transcript": [
+    "Choose a new file name to save this transcript",
+    "Elige un nombre de archivo nuevo para guardar esta transcripción",
+    "Escolha um novo nome de ficheiro para guardar esta transcrição",
+    "Scegli un nuovo nome di file per salvare questa trascrizione",
+    "Wähle zum Speichern einen neuen Dateinamen",
+    "Виберіть нову назву файлу для збереження історії",
+    "Choisissez un nouveau nom de fichier pour enregistrer cette transcription"
+  ],
+  "Expected a regular Cusage database file": [
+    "Expected a regular Cusage database file",
+    "Se esperaba un archivo de base de datos normal de Cusage",
+    "Era esperado um ficheiro normal de base de dados do Cusage",
+    "È richiesto un normale file di database Cusage",
+    "Eine reguläre Cusage-Datenbankdatei wird benötigt",
+    "База даних Cusage має бути звичайним файлом",
+    "Un fichier de base de données Cusage ordinaire est requis"
+  ],
+  "Claude Code session storage must be inside the selected Cusage profile": [
+    "Claude Code session storage must be inside the selected Cusage profile",
+    "El almacenamiento de sesiones debe estar dentro del perfil de Cusage seleccionado",
+    "As sessões têm de ser guardadas no perfil Cusage selecionado",
+    "Le sessioni devono essere archiviate nel profilo Cusage selezionato",
+    "Der Sitzungsspeicher muss im ausgewählten Cusage-Profil liegen",
+    "Сесії Claude Code мають зберігатися в межах вибраного профілю Cusage",
+    "Les sessions Claude Code doivent être stockées dans le profil Cusage sélectionné"
   ]
 }

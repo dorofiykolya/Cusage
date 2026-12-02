@@ -7,7 +7,21 @@ use std::process::Command;
 
 const NO_BROWSER: &str = "Install Google Chrome, Microsoft Edge or Chromium to open this account in a separate browser profile";
 const PROFILE_BROWSER: &str = "cusage-browser";
-const CHAT: &str = "https://claude.ai/new";
+#[derive(Clone, Copy)]
+pub enum WebPage {
+    NewChat,
+    Privacy,
+    History,
+}
+impl WebPage {
+    fn url(self) -> &'static str {
+        match self {
+            Self::NewChat => "https://claude.ai/new",
+            Self::Privacy => "https://claude.ai/settings/data-privacy-controls",
+            Self::History => "https://claude.ai/recents",
+        }
+    }
+}
 
 #[cfg(any(target_os = "macos", windows))]
 fn under_roots(roots: &[PathBuf], apps: &[(&'static str, &str)]) -> Vec<(&'static str, PathBuf)> {
@@ -243,25 +257,29 @@ fn choose<'a>(
     }
 }
 
-fn command(browser: &Path, profile: &Path) -> Command {
+fn command(browser: &Path, profile: &Path, page: WebPage) -> Command {
     let mut profile_arg = OsString::from("--user-data-dir=");
     profile_arg.push(profile);
     let mut command = Command::new(browser);
     command
         .arg(profile_arg)
-        .args(["--no-first-run", "--no-default-browser-check", CHAT]);
+        .args(["--no-first-run", "--no-default-browser-check", page.url()]);
     command
 }
 
-pub(super) fn open(profile: &Path) -> Result<()> {
+pub(super) fn open(profile: &Path, page: WebPage) -> Result<()> {
     ensure!(
         profile.is_absolute() && profile.symlink_metadata()?.is_dir(),
         "Invalid browser profile settings"
     );
     tempfile::tempfile_in(profile).context("Invalid browser profile settings")?;
     let apps = installations();
-    super::spawn(command(choose(profile, &apps, fixed_profile)?, profile))
-        .context("Could not open the browser for this account")
+    super::spawn(command(
+        choose(profile, &apps, fixed_profile)?,
+        profile,
+        page,
+    ))
+    .context("Could not open the browser for this account")
 }
 
 #[cfg(test)]
@@ -286,12 +304,15 @@ mod tests {
             fs::read_to_string(second.join(PROFILE_BROWSER))?,
             "Microsoft Edge"
         );
-        let launch = command(selected, &second);
+        let launch = command(selected, &second, WebPage::NewChat);
         let mut expected = OsString::from("--user-data-dir=");
         expected.push(&second);
         assert_eq!(launch.get_program(), app);
         assert_eq!(launch.get_args().next(), Some(expected.as_os_str()));
-        assert_eq!(launch.get_args().last(), Some(OsStr::new(CHAT)));
+        assert_eq!(
+            launch.get_args().last(),
+            Some(OsStr::new(WebPage::NewChat.url()))
+        );
         assert!(choose(&second, std::slice::from_ref(&chrome), allowed).is_err());
         let policy = choose(&second, &all, |name| Ok(name == "Microsoft Edge")).unwrap_err();
         assert!(policy.to_string().contains("Browser policy"));

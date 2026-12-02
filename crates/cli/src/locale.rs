@@ -36,8 +36,12 @@ impl Catalog {
             cmd
         };
         cmd.mut_args(|arg| {
-            let key = format!("arg.{}", arg.get_id());
-            if let Some(help) = self.strings.get(&key) {
+            let argument = format!("arg.{}", arg.get_id());
+            if let Some(help) = self
+                .strings
+                .get(&format!("{key}.{argument}"))
+                .or_else(|| self.strings.get(&argument))
+            {
                 arg.help(help.clone())
             } else {
                 arg
@@ -171,6 +175,8 @@ mod tests {
                 vec!["cusage", "--help"],
                 vec!["cusage", "browser", "setup", "--help"],
                 vec!["cusage", "code", "login", "--help"],
+                vec!["cusage", "chats", "import", "--help"],
+                vec!["cusage", "chats", "code", "continue", "--help"],
             ] {
                 let e = l
                     .command(crate::Cli::command(), "root")

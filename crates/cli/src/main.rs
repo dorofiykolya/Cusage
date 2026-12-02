@@ -3,6 +3,7 @@ use chrono::{Local, TimeZone};
 use clap::error::ErrorKind;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 mod account_info;
+mod chats;
 mod locale;
 use cusage_core::{self as core, Account};
 use locale::{Catalog, LANGUAGES};
@@ -58,6 +59,10 @@ enum Cmd {
         id: String,
         #[arg(short, long)]
         yes: bool,
+    },
+    Chats {
+        #[command(subcommand)]
+        command: chats::ChatCommand,
     },
     Browser {
         #[command(subcommand)]
@@ -369,6 +374,7 @@ fn run(command: Cmd, l: &Catalog) -> Result<()> {
                 anyhow::bail!(warning);
             }
         }
+        Cmd::Chats { command } => chats::run(command, l)?,
         Cmd::Browser { command } => match command {
             BrowserCmd::Setup => {
                 let dir = core::integration::export_extension()?;

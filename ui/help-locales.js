@@ -49,7 +49,11 @@ globalThis.CusageHelpLocales = {
     "saveWorkspace": "Зберегти поточну теку як теку проєкту для цього акаунта",
     "showWorkspace": "Показати збережену теку проєкту",
     "clearWorkspace": "Скинути збережену теку проєкту",
-    "remove": "Видалити локальний акаунт після підтвердження"
+    "remove": "Видалити локальний акаунт після підтвердження",
+    "chatHelp": "Керувати локальними чатами й сесіями Claude Code",
+    "listChats": "Переглянути імпортовані чати акаунта",
+    "listSessions": "Переглянути сесії в профілі акаунта",
+    "continueSession": "Продовжити в новій гілці під іншим акаунтом"
   },
   "en": {
     "title": "CLI guide",
@@ -99,7 +103,11 @@ globalThis.CusageHelpLocales = {
     "saveWorkspace": "Save the current directory as this account’s project folder",
     "showWorkspace": "Show the saved project folder",
     "clearWorkspace": "Clear the saved project folder",
-    "remove": "Remove the local account after confirmation"
+    "remove": "Remove the local account after confirmation",
+    "chatHelp": "Manage local chats and Claude Code sessions",
+    "listChats": "List imported chats for an account",
+    "listSessions": "List sessions in the account profile",
+    "continueSession": "Continue in a new branch under another account"
   },
   "es": {
     "title": "Guía de la CLI",
@@ -149,7 +157,11 @@ globalThis.CusageHelpLocales = {
     "saveWorkspace": "Guardar el directorio actual como carpeta del proyecto de esta cuenta",
     "showWorkspace": "Mostrar la carpeta del proyecto guardada",
     "clearWorkspace": "Borrar la carpeta del proyecto guardada",
-    "remove": "Eliminar la cuenta local tras confirmar"
+    "remove": "Eliminar la cuenta local tras confirmar",
+    "chatHelp": "Gestionar chats locales y sesiones de Claude Code",
+    "listChats": "Listar los chats importados de una cuenta",
+    "listSessions": "Listar las sesiones del perfil de la cuenta",
+    "continueSession": "Continuar en una rama nueva con otra cuenta"
   },
   "pt": {
     "title": "Guia da CLI",
@@ -199,7 +211,11 @@ globalThis.CusageHelpLocales = {
     "saveWorkspace": "Guardar o diretório atual como pasta de projeto desta conta",
     "showWorkspace": "Mostrar a pasta de projeto guardada",
     "clearWorkspace": "Limpar a pasta de projeto guardada",
-    "remove": "Remover a conta local após confirmação"
+    "remove": "Remover a conta local após confirmação",
+    "chatHelp": "Gerir conversas locais e sessões do Claude Code",
+    "listChats": "Listar as conversas importadas de uma conta",
+    "listSessions": "Listar sessões do perfil da conta",
+    "continueSession": "Continuar num novo ramo com outra conta"
   },
   "it": {
     "title": "Guida alla CLI",
@@ -249,7 +265,11 @@ globalThis.CusageHelpLocales = {
     "saveWorkspace": "Salva la directory corrente come cartella del progetto di questo account",
     "showWorkspace": "Mostra la cartella del progetto salvata",
     "clearWorkspace": "Rimuovi la cartella del progetto salvata",
-    "remove": "Rimuovere l’account locale dopo la conferma"
+    "remove": "Rimuovere l’account locale dopo la conferma",
+    "chatHelp": "Gestisci chat locali e sessioni di Claude Code",
+    "listChats": "Elenca le chat importate di un account",
+    "listSessions": "Elenca le sessioni del profilo",
+    "continueSession": "Continua in una nuova diramazione con un altro account"
   },
   "de": {
     "title": "CLI-Hilfe",
@@ -299,7 +319,11 @@ globalThis.CusageHelpLocales = {
     "saveWorkspace": "Aktuelles Verzeichnis als Projektordner dieses Kontos speichern",
     "showWorkspace": "Gespeicherten Projektordner anzeigen",
     "clearWorkspace": "Gespeicherten Projektordner zurücksetzen",
-    "remove": "Das lokale Konto nach Bestätigung entfernen"
+    "remove": "Das lokale Konto nach Bestätigung entfernen",
+    "chatHelp": "Lokale Chats und Claude-Code-Sitzungen verwalten",
+    "listChats": "Importierte Chats eines Kontos anzeigen",
+    "listSessions": "Sitzungen im Kontoprofil anzeigen",
+    "continueSession": "In einem neuen Sitzungszweig mit einem anderen Konto fortfahren"
   },
   "fr": {
     "title": "Guide de la CLI",
@@ -349,6 +373,10 @@ globalThis.CusageHelpLocales = {
     "saveWorkspace": "Enregistrer le répertoire courant comme dossier de projet de ce compte",
     "showWorkspace": "Afficher le dossier de projet enregistré",
     "clearWorkspace": "Effacer le dossier de projet enregistré",
-    "remove": "Retirer le compte local après confirmation"
+    "remove": "Retirer le compte local après confirmation",
+    "chatHelp": "Gérer les discussions locales et les sessions Claude Code",
+    "listChats": "Afficher les discussions importées d’un compte",
+    "listSessions": "Afficher les sessions du profil",
+    "continueSession": "Continuer dans une nouvelle branche avec un autre compte"
   }
 };

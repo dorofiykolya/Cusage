@@ -1,4 +1,5 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+mod chats;
 mod terminal;
 mod updates;
 mod workspace;
@@ -128,6 +129,9 @@ async fn dispatch(
         let result = (|| -> Result<Value> {
             let auth = app.state::<core::code::signin::SignIn>();
             let mut snapshot = match action.as_str() {
+                key if key.starts_with("chat_") || key.starts_with("code_chat_") => {
+                    return app.state::<chats::Picker>().perform(key, &params)
+                }
                 "remove" => {
                     let id = params["id"].as_str().context("Missing account ID")?;
                     let removal = core::remove_account(id)?;
@@ -177,6 +181,7 @@ fn main() {
                 .build(),
         )
         .manage(updates::UpdateState::default())
+        .manage(chats::Picker::default())
         .manage(core::code::signin::SignIn::default())
         .setup(|_| {
             #[cfg(target_os = "linux")]

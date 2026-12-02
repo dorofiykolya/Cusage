@@ -56,7 +56,7 @@ pub fn perform(action: &str, params: &Value, cli: &Path) -> Result<Value> {
                 );
                 "run"
             };
-            terminal(cli, id, action, &core::data_dir()?)?;
+            terminal(cli, &["code", action, id], &core::data_dir()?)?;
             Ok(Value::Null)
         }
         _ => anyhow::bail!("Unknown workspace action"),
@@ -90,7 +90,7 @@ fn terminal_script_preserves_literal_paths() {
 }
 
 #[cfg(target_os = "macos")]
-fn terminal(cli: &Path, id: &str, action: &str, data: &Path) -> Result<()> {
+pub(super) fn terminal(cli: &Path, args: &[&str], data: &Path) -> Result<()> {
     use std::io::Write;
     use std::os::unix::fs::PermissionsExt;
     // Launch Services opens executable .command files in Terminal without requesting
@@ -107,11 +107,13 @@ fn terminal(cli: &Path, id: &str, action: &str, data: &Path) -> Result<()> {
         .context("Choose a project folder with a Unicode path")?;
     writeln!(
         script,
-        "#!/bin/sh\n/bin/rm -f -- \"$0\"\nexec /usr/bin/env {} CUSAGE_GUI_CODE=1 {} code {} {}",
+        "#!/bin/sh\n/bin/rm -f -- \"$0\"\nexec /usr/bin/env {} CUSAGE_GUI_CODE=1 {} {}",
         shell_arg(&format!("CUSAGE_DATA_DIR={data}")),
         shell_arg(cli),
-        shell_arg(action),
-        shell_arg(id)
+        args.iter()
+            .map(|arg| shell_arg(arg))
+            .collect::<Vec<_>>()
+            .join(" ")
     )?;
     script
         .as_file()
@@ -135,7 +137,7 @@ fn terminal(cli: &Path, id: &str, action: &str, data: &Path) -> Result<()> {
 }
 
 #[cfg(windows)]
-fn terminal(cli: &Path, id: &str, action: &str, data: &Path) -> Result<()> {
+pub(super) fn terminal(cli: &Path, args: &[&str], data: &Path) -> Result<()> {
     use std::os::windows::process::CommandExt;
     // Windows receives each path as environment data. No user value enters the script.
     let system = std::env::var_os("SystemRoot").context("Could not open a terminal")?;
@@ -146,11 +148,10 @@ fn terminal(cli: &Path, id: &str, action: &str, data: &Path) -> Result<()> {
             "-NoProfile",
             "-NoExit",
             "-Command",
-            "& $env:CUSAGE_LAUNCHER code $env:CUSAGE_CODE_ACTION $env:CUSAGE_ACCOUNT",
+            "$cliArgs = @(ConvertFrom-Json -InputObject $env:CUSAGE_CLI_ARGS); & $env:CUSAGE_LAUNCHER @cliArgs",
         ])
         .env("CUSAGE_LAUNCHER", cli)
-        .env("CUSAGE_CODE_ACTION", action)
-        .env("CUSAGE_ACCOUNT", id)
+        .env("CUSAGE_CLI_ARGS", serde_json::to_string(args)?)
         .env("CUSAGE_DATA_DIR", data)
         .env("CUSAGE_GUI_CODE", "1")
         .creation_flags(0x10) // CREATE_NEW_CONSOLE
@@ -161,7 +162,7 @@ fn terminal(cli: &Path, id: &str, action: &str, data: &Path) -> Result<()> {
 }
 
 #[cfg(target_os = "linux")]
-fn terminal(cli: &Path, id: &str, action: &str, data: &Path) -> Result<()> {
+pub(super) fn terminal(cli: &Path, args: &[&str], data: &Path) -> Result<()> {
     use std::ffi::OsString;
     let mut data_env = OsString::from("CUSAGE_DATA_DIR=");
     data_env.push(data);
@@ -187,7 +188,7 @@ fn terminal(cli: &Path, id: &str, action: &str, data: &Path) -> Result<()> {
                 close,
             ])
             .arg(cli)
-            .args(["code", action, id])
+            .args(args)
             .spawn();
         match child {
             Ok(child) => {

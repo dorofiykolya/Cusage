@@ -1,5 +1,7 @@
 //! Local account inventory shared by the GUI, CLI and collectors.
 pub mod browser;
+pub mod chat_exports;
+pub mod chats;
 pub mod code;
 mod details;
 use details::store_usage_report;
@@ -52,10 +54,40 @@ fn database() -> Result<Connection> {
             std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
         }
     }
-    let db = Connection::open(dir.join("usage.sqlite3"))
-        .context("Не вдалося відкрити локальну базу Cusage")?;
+    #[cfg(unix)]
+    let dir = dir.canonicalize()?;
+    let path = dir.join("usage.sqlite3");
+    #[cfg(unix)]
+    {
+        use std::fs::OpenOptions;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        // SQLite also uses the main file's mode when creating journals. Protect
+        // existing databases before a chat snapshot can be written to them.
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)
+        {
+            Ok(_) => (),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                let file = std::fs::symlink_metadata(&path)?;
+                ensure!(file.is_file(), "Expected a regular Cusage database file");
+                if file.permissions().mode() & 0o077 != 0 {
+                    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+                }
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+    let db = Connection::open_with_flags(
+        &path,
+        rusqlite::OpenFlags::default() | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )
+    .context("Не вдалося відкрити локальну базу Cusage")?;
     db.busy_timeout(Duration::from_secs(5))?;
     db.execute_batch("PRAGMA foreign_keys=ON;
+        PRAGMA secure_delete=ON;
         CREATE TABLE IF NOT EXISTS accounts (
             id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL
         );
@@ -69,6 +101,15 @@ fn database() -> Result<Connection> {
             profile_hash BLOB NOT NULL, pairing_sequence INTEGER NOT NULL, pending_profile TEXT
         );
         CREATE TABLE IF NOT EXISTS account_workspaces (account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, directory TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS chat_exports (
+            account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+            chat_id TEXT NOT NULL, origin_account TEXT NOT NULL, title TEXT NOT NULL,
+            updated_at TEXT, messages INTEGER NOT NULL, transcript TEXT NOT NULL,
+            PRIMARY KEY(account_id, chat_id)
+        );
+        CREATE TABLE IF NOT EXISTS chat_export_owners (
+            account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, user_uuid TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS account_details (
             account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
             observed_at INTEGER NOT NULL, payload TEXT NOT NULL, credits_at INTEGER, credits TEXT

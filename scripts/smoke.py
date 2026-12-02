@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 
 root = Path(__file__).resolve().parents[1]
 cli = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else root / "target/release" / ("cusage.exe" if os.name == "nt" else "cusage")
@@ -37,6 +38,32 @@ with tempfile.TemporaryDirectory(prefix="cusage-smoke-") as folder:
     personal = run("add", "Особистий")
     assert work != personal
     assert len(send({"op":"list"})["result"]["accounts"]) == 2
+    # Exercise select → import → copy → export → confirmed removal through the shipped CLI.
+    chosen = "79b93b4f-ed82-48c5-aacd-0f6add1b5ef4"
+    skipped = "27cb0dbc-21f7-49d7-a46f-09b5b745e5c1"
+    export_zip = Path(folder) / "Synthetic Claude export.zip"
+    with zipfile.ZipFile(export_zip, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("conversations.json", json.dumps([
+            {"uuid": chat_id, "name": title, "chat_messages": [{"sender": "human", "text": title}]}
+            for chat_id, title in [(chosen, "Shared fixture"), (skipped, "Unselected fixture")]
+        ]))
+    def chat_list(account_id):
+        return [chat["id"] for chat in json.loads(run("chats", "list", account_id, "--json"))]
+
+    assert {c["id"] for c in json.loads(run("chats", "preview", str(export_zip), "--json"))} == {chosen, skipped}
+    assert run("chats", "import", work, str(export_zip), chosen) == "1"
+    assert chat_list(work) == [chosen] and chat_list(personal) == []
+    assert run("chats", "copy", work, personal, chosen) == "1"
+    assert run("chats", "copy", work, personal, chosen) == "0"
+    output = Path(folder) / "Selected conversation.txt"
+    run("chats", "export", personal, chosen, str(output))
+    transcript = output.read_text(encoding="utf-8")
+    assert "Shared fixture" in transcript and "Unselected fixture" not in transcript
+    refused = subprocess.run([cli, "chats", "remove", work, chosen], env=env,
+                             stdin=subprocess.DEVNULL, capture_output=True)
+    assert refused.returncode and chat_list(work) == [chosen]
+    assert run("chats", "remove", work, chosen, "--yes") == "1"
+    assert chat_list(work) == [] and chat_list(personal) == [chosen]
     end = int(time.time()) + 7200
     window = dict(key="five_hour", label="Current session", used_percent=31.5, reset_at=end)
     assert snapshot({"windows":[window], "bonus":{"available":True,"expires_at":end}})["ok"]

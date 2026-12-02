@@ -7,12 +7,14 @@
   <title>Cusage — ліміти акаунтів</title>
   <script src="./theme.js"></script>
   <script src="./locales.js"></script>
+  <script src="./chat-locales.js"></script>
   <script src="./language.js"></script>
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./workspace.css">
   <script defer src="./workspaces.js"></script>
   <script defer src="./sign-in.js"></script>
   <script defer src="./account-details.js"></script>
+  <script defer src="./chats.js"></script>
   <script defer src="./app.js"></script>
   <script defer src="./help-locales.js"></script>
   <script defer src="./cli-help.js"></script>
@@ -63,6 +65,15 @@
       </section>
     </main>
   </div>
+  <dialog id="chat-confirm" aria-labelledby="chat-confirm-title" aria-describedby="chat-confirm-help">
+    <h2 id="chat-confirm-title"></h2>
+    <p class="muted" id="chat-confirm-help"></p>
+    <ul id="chat-confirm-list"></ul>
+    <div class="actions">
+      <button type="button" class="btn" id="chat-confirm-cancel" data-i18n="cancel" autofocus></button>
+      <button type="button" class="btn remove-confirm" id="chat-approve"></button>
+    </div>
+  </dialog>
   <dialog id="remove-account-dialog" aria-labelledby="remove-title" aria-describedby="remove-detail">
     <h2 id="remove-title"></h2>
     <p class="muted" id="remove-detail" data-i18n="removeDetail"></p>

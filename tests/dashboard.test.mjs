@@ -554,3 +554,206 @@ test("an unconnected or last account can be removed and pending sign-in follows 
   assert.equal(await evaluate('localStorage.getItem("cusage-account")'),"");
   assert.deepEqual(await evaluate("window.fixtureErrors"),[]);
 });
+
+async function openChats(t) {
+  const browser = await openDashboard(t);
+  const {evaluate} = browser;
+  const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const destination = id => evaluate(`(() => {
+    const input = document.querySelector('#chat-target');
+    input.value = ${JSON.stringify(id)}; input.dispatchEvent(new Event('change',{bubbles:true}));
+  })()`);
+  const last = action => evaluate(`fixture.calls.filter(c => c.action === ${JSON.stringify(action)}).at(-1)?.params`);
+  await evaluate(`Object.assign(fixture.records[1],{authenticated:true,code_paired:true,verified_email:"source@example.test"});
+    Object.assign(fixture.records[2],{authenticated:true,code_paired:true,verified_email:"target@example.test"});
+    fixture.chatData = {medium:[{id:"a",title:"First"},{id:"b",title:"<img src=x>"}], low:[]};
+    fixture.codeData = [{id:"s1",title:"Red",project:"/demo"},{id:"s2",title:"Blue",project:"/demo"}];
+    fixture.archive = [];
+    const prior = __TAURI__.core.invoke;
+    __TAURI__.core.invoke = async (command, payload) => {
+      const {action,params} = payload || {};
+      if (!/^(code_)?chat_/.test(action)) return prior(command,payload);
+      fixture.calls.push({action,params});
+      const {id,target,chat,ids} = params;
+      if (action === "chat_list") return structuredClone(fixture.chatData[id] || []);
+      if (action === "chat_pick_import") {
+        if (fixture.holdPicker) await new Promise(resolve => {fixture.finishPicker = resolve;});
+        return fixture.preview || null;
+      }
+      if (action === "chat_import" || action === "chat_copy") {
+        const source = action === "chat_import" ? fixture.preview.items : fixture.chatData[id];
+        const dest = fixture.chatData[target || id];
+        const added = source.filter(row => ids.includes(row.id) && !dest.some(r => r.id === row.id));
+        dest.push(...added);
+        return added.length;
+      }
+      if (action === "chat_delete") {fixture.chatData[id] = fixture.chatData[id].filter(row=>!ids.includes(row.id)); return ids.length;}
+      if (action === "chat_continue") return fixture.handoff || null;
+      if (action === "code_chat_list") return structuredClone(params.archived ? fixture.archive : fixture.codeData);
+      if (action === "code_chat_copy" && fixture.conflict === chat) throw new Error("Destination has changed");
+      if (action === "code_chat_delete") {
+        const index = fixture.archive.findIndex(row => row.id === chat);
+        if (index < 0) throw new Error("Missing archived session");
+        fixture.archive.splice(index,1);
+      }
+      if (action === "code_chat_archive" || action === "code_chat_restore") {
+        const [from,to] = action === "code_chat_archive" ? [fixture.codeData,fixture.archive] : [fixture.archive,fixture.codeData];
+        to.push(...from.splice(from.findIndex(row=>row.id === chat),1));
+      }
+    };
+    fixture.poll()`);
+  await click('[data-select="medium"]');
+  assert.equal(await last("chat_list"),undefined);
+  await click('[data-page="chats"]');
+  await browser.waitFor('!!document.querySelector(\'[data-chat-id="a"]\')');
+  return {...browser,click,destination,last};
+}
+
+test("chat library imports and transfers only the selected conversations", async t => {
+  const {evaluate,waitFor,click,destination,last} = await openChats(t);
+  const texts = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).textContent`);
+  assert.equal(await evaluate('document.querySelectorAll("#chat-rows img").length'),0);
+  assert.equal(await evaluate('document.querySelector("#chat-continue").disabled'),true);
+  await click('#chat-export');
+  assert.deepEqual(await last("chat_open_export"),{id:"medium"});
+  await click('#chat-history');
+  assert.deepEqual(await last("chat_open_history"),{id:"medium"});
+  assert.match(await texts("#chat-library [role=status]"),/source@example.test/);
+  await click("#chat-pick"); // Cancelled native picker.
+  assert.equal(await last("chat_import"),undefined);
+  await evaluate(`fixture.preview={path:'/fixture/export.zip',items:[{id:'x',title:'Design notes'},{id:'y',title:'Other conversation'}]}`);
+  await click("#chat-pick");
+  await waitFor('!!document.querySelector(\'[data-chat-id="x"]\')');
+  assert.equal(await evaluate('document.querySelector("#chat-import").disabled'),true);
+  assert.match(await texts("#chat-import"),/source@example.test/);
+  await click('[data-chat-id="x"]');
+  await click('#chat-import');
+  await waitFor('!!document.querySelector("#chat-target")');
+  assert.deepEqual(await last("chat_import"),{id:"medium",path:"/fixture/export.zip",ids:["x"]});
+  assert.equal(await evaluate('document.querySelector(\'[data-chat-id="y"]\')'),null);
+  await click('[data-chat-id="x"]');
+  await destination("low");
+  await evaluate(`document.querySelector('[data-chat-id="x"]').focus();
+    fixture.records[2].name="Target"; fixture.poll()`);
+  await waitFor('document.querySelector("#chat-target option[value=low]").textContent.includes("Target")');
+  assert.deepEqual(await evaluate('[document.activeElement.dataset.chatId,document.activeElement.checked,document.querySelector("#chat-target").value]'),["x",true,"low"]);
+  await click('#chat-copy');
+  await waitFor('document.querySelector("#chat-library [role=status]").textContent.includes("Copied")');
+  assert.deepEqual(await last("chat_copy"),{id:"medium",target:"low",ids:["x"]});
+  await click('[data-chat-id="x"]');
+  await evaluate(`fixture.handoff={path:'/fixture/notes.txt',opened:false,error:'Browser unavailable'}`);
+  await click('#chat-continue');
+  await waitFor('document.querySelector("#chat-library [role=alert]")?.textContent.includes("Browser unavailable")');
+  assert.match(await texts("#chat-library [role=status]"),/notes\.txt/);
+  assert.deepEqual(await last("chat_continue"),{id:"medium",target:"low",chat:"x"});
+  await click('#chat-delete');
+  await waitFor('document.querySelector("#chat-confirm").open');
+  assert.match(await texts("#chat-confirm-title"),/local copies · 1/);
+  assert.match(await texts("#chat-confirm-help"),/source@example\.test/);
+  assert.match(await texts("#chat-confirm-help"),/Claude’s chat history/);
+  assert.equal(await texts("#chat-confirm-list"),"Design notes");
+  await click('#chat-confirm-cancel');
+  assert.equal(await last("chat_delete"),undefined);
+  await click('#chat-delete');
+  await click('#chat-approve');
+  await waitFor('!document.querySelector(\'[data-chat-id="x"]\')');
+  assert.deepEqual(await last("chat_delete"),{id:"medium",ids:["x"]});
+  assert.deepEqual(await evaluate('fixture.chatData.low.map(c=>c.id)'),["x"]);
+  await evaluate('fixture.holdPicker=true');
+  await click('#chat-pick');
+  await waitFor('!!fixture.finishPicker');
+  await click('[data-select="low"]');
+  await waitFor('!!document.querySelector(\'[data-chat-id="x"]\')');
+  await evaluate('fixture.finishPicker()');
+  assert.equal(await evaluate('document.querySelector("#chat-import")'),null);
+  assert.equal(await last("code_chat_list"),undefined);
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
+test("Claude Code sessions resume, fork, report a partial copy and restore from the archive", async t => {
+  const {evaluate,waitFor,click,destination,last} = await openChats(t);
+  await click('#chat-code');
+  await waitFor('!!document.querySelector(\'[data-chat-id="s1"]\')');
+  assert.deepEqual(await last("code_chat_list"),{id:"medium",archived:false});
+  assert.equal(await evaluate('document.querySelector("#chat-target").options.length'),2);
+  await click('[data-chat-id="s1"]');
+  await click('#chat-continue');
+  assert.deepEqual(await last("code_chat_resume"),{id:"medium",chat:"s1"});
+  await destination("low");
+  await click('#chat-continue');
+  assert.deepEqual(await last("code_chat_continue"),{id:"medium",target:"low",chat:"s1"});
+  assert.equal(await last("code_chat_copy"),undefined);
+  await click('[data-chat-id="s2"]');
+  assert.equal(await evaluate('document.querySelector("#chat-continue").disabled'),true);
+  await evaluate('fixture.conflict="s2"');
+  await click('#chat-copy');
+  await waitFor('document.querySelector("#chat-library [role=alert]")?.textContent.includes("Destination has changed")');
+  assert.match(await evaluate('document.querySelector("#chat-library [role=status]").textContent'),/target@example\.test · 1/);
+  assert.deepEqual(await evaluate('[...document.querySelectorAll("[data-chat-id]:checked")].map(n=>n.dataset.chatId)'),["s2"]);
+  await click('#chat-archive');
+  assert.match(await evaluate('document.querySelector("#chat-confirm-help").textContent'),/Close these sessions/);
+  await click('#chat-approve');
+  await waitFor('!document.querySelector(\'[data-chat-id="s2"]\')');
+  assert.deepEqual(await last("code_chat_archive"),{id:"medium",chat:"s2"});
+  await click('#chat-archived');
+  await waitFor('!!document.querySelector("#chat-restore")');
+  await click('[data-chat-id="s2"]');
+  await click('#chat-restore');
+  await waitFor('!document.querySelector(\'[data-chat-id="s2"]\')');
+  assert.deepEqual(await last("code_chat_restore"),{id:"medium",chat:"s2"});
+  assert.deepEqual(await evaluate('fixture.codeData.map(c=>c.id)'),["s1","s2"]);
+  await evaluate('fixture.archive.push({id:"s3",title:"Archived session"});');
+  await click('#chat-refresh');
+  await waitFor('!!document.querySelector(\'[data-chat-id="s3"]\')');
+  await click('[data-chat-id="s3"]');
+  await click('#chat-delete');
+  assert.match(await evaluate('document.querySelector("#chat-confirm-title").textContent'),/Permanently delete archived sessions · 1/);
+  assert.match(await evaluate('document.querySelector("#chat-confirm-help").textContent'),/local archive of medium · source@example.test/);
+  assert.equal(await evaluate('document.querySelector("#chat-confirm-list").textContent'),"Archived session");
+  await click('#chat-confirm-cancel');
+  assert.equal(await last("code_chat_delete"),undefined);
+  await click('#chat-delete');
+  await click('#chat-approve');
+  await waitFor('!document.querySelector(\'[data-chat-id="s3"]\')');
+  assert.deepEqual(await last("code_chat_delete"),{id:"medium",chat:"s3"});
+  assert.deepEqual(await evaluate('fixture.codeData.map(c=>c.id)'),["s1","s2"]);
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
+test("translated chat controls stay inside a narrow window and preserve intentional destinations", async t => {
+  const {send,evaluate,waitFor,click,destination,last} = await openChats(t);
+  await send("Emulation.setDeviceMetricsOverride",{width:320,height:760,deviceScaleFactor:1,mobile:false});
+  await click('[data-chat-id="a"]');
+  await destination("low");
+  for (const language of ["en","es","pt","it","de","uk","fr"]) {
+    await evaluate(`(() => { const input = document.querySelector("#language-choice"); input.value=${JSON.stringify(language)};
+      input.dispatchEvent(new Event("change")); })()`);
+    await waitFor(`document.documentElement.lang === ${JSON.stringify(language)} && !document.querySelector("#language-choice").disabled`);
+    const layout = await evaluate(`(() => {
+      const library = document.querySelector("#chat-library");
+      return {
+        overflow:document.documentElement.scrollWidth > innerWidth + 1,
+        clipped:[...library.querySelectorAll('button:not([hidden]),input[type=search],select')].filter(el => {
+          const rect=el.getBoundingClientRect();
+          return rect.left < -1 || rect.right > innerWidth+1 || el.tagName === 'BUTTON' && el.scrollWidth>el.clientWidth+1;
+        }).map(el=>el.id),
+        rawKeys:[...library.querySelectorAll('button')].map(el=>el.textContent).filter(text=>/^chat[A-Z]/.test(text)),
+        selection:!!library.querySelector('[data-chat-id=a]:checked'),
+        destination:library.querySelector('select').value,
+      };
+    })()`);
+    assert.deepEqual(layout,{overflow:false,clipped:[],rawKeys:[],selection:true,destination:"low"},language);
+  }
+  // A removed destination requires a fresh choice before a transfer or browser launch.
+  await evaluate('fixture.records.splice(fixture.records.findIndex(a=>a.id==="low"),1); fixture.poll()');
+  await waitFor('document.querySelector("#chat-target").value === ""');
+  assert.equal(await evaluate('document.querySelector("#chat-continue").disabled'),true);
+  assert.equal(await evaluate('document.querySelector("#chat-copy").disabled'),true);
+  await evaluate('fixture.chatData.medium=[]');
+  await click('#chat-refresh');
+  await waitFor('!document.querySelector("[data-chat-id]")');
+  assert.equal(await evaluate('document.querySelector("#chat-select-shown").checkVisibility()'),false);
+  assert.equal(await evaluate('document.querySelector("#chat-export").checkVisibility() && document.querySelector("#chat-history").checkVisibility()'),true);
+  assert.equal(await last("chat_continue"),undefined);
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});

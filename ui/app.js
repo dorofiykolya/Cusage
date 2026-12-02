@@ -135,6 +135,7 @@ function accountHeader(a) {
     <p id="last-seen" class="last-seen" title="${seen ? html(stamp(seen)) : ''}">${seen ? t('lastData',{time:age(seen)}) : t(signIn.confirmed(a) ? 'authConnected' : 'noData')}</p>
     <nav class="tabbar" aria-label="${t('tabs')}">
       <button type="button" data-page="overview" aria-pressed="${page === 'overview'}">${t('overview')}</button>
+      <button type="button" data-page="chats" aria-pressed="${page === 'chats'}">${t('chats')}</button>
       <button type="button" data-page="settings" aria-pressed="${page === 'settings'}">${t('settings')}</button>
     </nav>
   </header>`;
@@ -308,6 +309,7 @@ function codeResultHtml(result) {
 function render(force = false) {
   renderAccounts();
   if (!$('#cli-help').hidden) {
+    CusageChats.leave();
     window.CusageCliGuide?.refresh();
     return;
   }
@@ -315,10 +317,11 @@ function render(force = false) {
   if (page !== 'add' && !a) page = accounts.length ? 'overview' : 'add';
   const isAdd = page === 'add';
   const needsSignIn = isAdd || !signIn.confirmed(a);
+  if (needsSignIn || page !== 'chats') CusageChats.leave();
   if (!needsSignIn && page === 'overview') checkUsageIfDue(a);
   $('#trail').innerHTML = `${t('accounts')} <span>/</span> ${isAdd ? t('adding') : html(a?.name)}`;
   // Polls must leave a partially edited name and the user's keyboard focus in place.
-  const signature = needsSignIn ? `auth:${isAdd ? '' : a.id}:${isAdd ? '' : a.name}:${accounts.length > 0}:${signIn.signature}` : page === 'settings' ? `settings:${a.id}:${a.name}:${a.workspace_dir || ''}` : `overview:${JSON.stringify(a)}:${Math.floor(now()/60)}:${visibleWindows(a).map(usable)}:${JSON.stringify(usageChecks.get(a.id))}:${browserSetupId === a.id}`;
+  const signature = needsSignIn ? `auth:${isAdd ? '' : a.id}:${isAdd ? '' : a.name}:${accounts.length > 0}:${signIn.signature}` : page === 'chats' ? CusageChats.signature(a, accounts) : page === 'settings' ? `settings:${a.id}:${a.name}:${a.workspace_dir || ''}` : `overview:${JSON.stringify(a)}:${Math.floor(now()/60)}:${visibleWindows(a).map(usable)}:${JSON.stringify(usageChecks.get(a.id))}:${browserSetupId === a.id}`;
   if (!force && signature === panelSignature) {
     if (a && !isAdd) {
       const time = $('#last-seen');
@@ -344,15 +347,17 @@ function render(force = false) {
   if (content.contains(active)) {
     if (active.id) focusSelector = `#${CSS.escape(active.id)}`;
     else {
-      const attribute = ['data-page', 'data-action', 'data-auth', 'data-ws-action', 'type'].find(name => active.hasAttribute(name));
+      const attribute = ['data-page', 'data-action', 'data-auth', 'data-ws-action', 'data-chat-id', 'type'].find(name => active.hasAttribute(name));
       if (attribute) focusSelector = `[${attribute}="${CSS.escape(active.getAttribute(attribute))}"]`;
     }
-    if (active instanceof HTMLInputElement) caret = [active.selectionStart, active.selectionEnd];
+    if (active instanceof HTMLInputElement && active.selectionStart !== null) caret = [active.selectionStart, active.selectionEnd];
   }
   panelKey = key;
   panelSignature = signature;
   const openDetails = samePanel ? [...content.querySelectorAll('details[data-keep-open][open]')].map(el => el.id) : [];
-  content.innerHTML = needsSignIn ? signIn.markup(isAdd ? null : a) : accountHeader(a) + (page === 'settings' ? settings(a) : overview(a));
+  content.innerHTML = needsSignIn ? signIn.markup(isAdd ? null : a) : accountHeader(a) +
+    (page === 'chats' ? '<section id="chat-library" class="section"></section>' : page === 'settings' ? settings(a) : overview(a));
+  if (page === 'chats' && !needsSignIn) CusageChats.mount(a, accounts);
   for (const id of openDetails) {
     const detail = document.getElementById(id);
     if (detail) detail.open = true;
@@ -519,6 +524,7 @@ function pageStart(scroller) {
 function openCliGuide() {
   const help = $('#cli-help');
   if (!help.hidden) return;
+  CusageChats.leave();
   const scroller = workspaceScroller();
   accountScroll = scroller.scrollTop;
   $('#content').hidden = true;
@@ -563,8 +569,9 @@ $('#accounts').addEventListener('click', (event) => {
   const item = event.target.closest('[data-select]');
   if (!item) return;
   const resumeSettings = !$('#cli-help').hidden && item.dataset.select === selectedId && page === 'settings';
+  const resumeChats = page === 'chats' && signIn.confirmed(accounts.find(a => a.id === item.dataset.select));
   remember(item.dataset.select);
-  showPage(resumeSettings ? 'settings' : 'overview');
+  showPage(resumeSettings ? 'settings' : resumeChats ? 'chats' : 'overview');
 });
 
 $('#content').addEventListener('submit', async (event) => {
