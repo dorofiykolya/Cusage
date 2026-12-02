@@ -73,6 +73,10 @@ function remaining(w) {
   return percent(Math.max(0, Math.min(100, 100 - w.used_percent)));
 }
 
+function quotaLevel(left) {
+  return left <= 15 ? 'low' : left <= 45 ? 'medium' : 'high';
+}
+
 function sidebarAccount(account, selected) {
   const windows = account.windows || [];
   const width = lang() === 'uk' ? 'short' : 'narrow';
@@ -88,7 +92,7 @@ function sidebarAccount(account, selected) {
   const available = periods.filter(p => p.left !== null);
   const limiting = available.sort((a, b) => a.left - b.left)[0];
   const ring = limiting
-    ? `<span class="quota-ring" data-level="${limiting.left <= 15 ? 'low' : limiting.left <= 45 ? 'medium' : 'high'}" style="--quota-angle:${limiting.left * 3.6}deg" aria-hidden="true">${html(limiting.short)}</span>`
+    ? `<span class="quota-ring" data-level="${quotaLevel(limiting.left)}" style="--quota-angle:${limiting.left * 3.6}deg" aria-hidden="true">${html(limiting.short)}</span>`
     : '<span class="quota-ring" data-level="unknown" aria-hidden="true">–</span>';
   const readings = periods.map(p => `<span class="quota-reading"><span>${html(p.short)}</span> <b>${p.left === null ? '—' : html(percent(p.left))}</b></span>`).join('');
   const text = t('sidebarRemaining', {values: periods.map(p => `${p.title} ${p.status}`).join(', ')});
@@ -141,7 +145,7 @@ function meter(w) {
   const current = usable(w);
   const expired = validTime(w.reset_at) && w.reset_at <= now();
   const left = current ? Math.max(0, Math.min(100, 100 - w.used_percent)) : 0;
-  const counter = current ? `<p class="percent">${remaining(w)}<small>${t('left')}</small></p><progress max="100" value="${left}" aria-label="${html(t('meterLabel',{title}))}">${remaining(w)}</progress>` : `<p class="empty-meter">${expired ? t('ended') : t('waiting')}</p>`;
+  const counter = current ? `<p class="percent">${remaining(w)}<small>${t('left')}</small></p><progress data-level="${quotaLevel(left)}" max="100" value="${left}" aria-label="${html(t('meterLabel',{title}))}">${remaining(w)}</progress>` : `<p class="empty-meter">${expired ? t('ended') : t('waiting')}</p>`;
   let reset = t('unknownReset');
   if (expired) reset = t('nextData');
   else if (validTime(w.reset_at)) reset = t('resetIn',{time:relative(w.reset_at - now())});

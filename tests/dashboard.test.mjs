@@ -137,6 +137,45 @@ test("chat, browser and editor launch for the selected account", {timeout:45000}
   assert.deepEqual(await evaluate('fixtureErrors'),[]);
 });
 
+test("dark quota bars follow the sidebar thresholds on a darker workspace", async t => {
+  const {send,evaluate,waitFor} = await openDashboard(t);
+  const theme = value => send("Emulation.setEmulatedMedia",{features:[
+    {name:"prefers-color-scheme",value}, {name:"forced-colors",value:"none"}
+  ]});
+  await theme("dark");
+  await evaluate(`const windows = fixture.records[1].windows;
+    windows[0].used_percent = 54;
+    windows[1].used_percent = 55;
+    windows.push({...windows[1],key:"seven_day_sonnet",used_percent:85},
+                 {...windows[1],key:"seven_day_opus",reset_at:1});
+    fixture.poll()`);
+  await evaluate(`document.querySelector('[data-select="medium"]').click()`);
+  await waitFor(`document.documentElement.dataset.theme === "dark" && document.querySelectorAll(".meter").length === 4`);
+  const samples = await evaluate(`Array.from(document.querySelectorAll(".meter progress"), bar => {
+    const ring = document.querySelector('.quota-ring[data-level="' + bar.dataset.level + '"]');
+    return [bar.value,bar.dataset.level,getComputedStyle(bar).color,getComputedStyle(ring,"::before").backgroundImage];
+  })`);
+  assert.deepEqual(samples.map(([value,level]) => [value,level]), [[46,"high"],[45,"medium"],[15,"low"]]);
+  assert.equal(new Set(samples.map(sample => sample[2])).size,3);
+  for (const [,level,fill,ring] of samples) {
+    assert.ok(ring.includes(fill),level + " fill must match its ring");
+    const channels = fill.match(/\d+/g).map(Number);
+    assert.ok(Math.max(...channels) > Math.min(...channels),level + " fill must have color");
+  }
+  const [workspace,rail] = await evaluate(`["#workspace",".rail"].map(selector => {
+    let element = document.querySelector(selector);
+    while (getComputedStyle(element).backgroundColor === "rgba(0, 0, 0, 0)") element = element.parentElement;
+    return getComputedStyle(element).backgroundColor;
+  })`);
+  const channels = color => color.match(/\d+/g).map(Number);
+  assert.ok(channels(workspace).every((value,i) => value < channels(rail)[i]),"workspace darker than sidebar");
+  await theme("light");
+  await waitFor(`document.documentElement.dataset.theme === "light"`);
+  const light = await evaluate(`Array.from(document.querySelectorAll(".meter progress"),bar => getComputedStyle(bar).color)`);
+  assert.notEqual(light[0],light[1]);
+  assert.equal(light[1],light[2],"light theme retains its weekly color for model windows");
+});
+
 test("sidebar rings, narrow translated layouts, and keyboard state across polls", {timeout:45000}, async t => {
   const {send, evaluate, waitFor} = await openDashboard(t);
   const addInsets = await evaluate(`(() => {
