@@ -147,5 +147,7 @@
   "chats.continue.arg.path": "Pfad der neuen Textdatei",
   "remove_chats_noninteractive": "Bestätige das Entfernen lokaler Chatkopien in Skripten mit --yes.",
   "chats.code.remove": "Ein Protokoll dauerhaft aus dem lokalen Archiv dieses Kontos löschen",
-  "remove_archive_question": "Diese archivierte Sitzung dauerhaft aus {name} löschen? [j/N]"
+  "remove_archive_question": "Diese archivierte Sitzung dauerhaft aus {name} löschen? [j/N]",
+  "chats.code.discover": "Sitzungen im lokalen Claude-Code-Profil auf diesem Computer suchen",
+  "chats.code.import": "Eine ausgewählte lokale Sitzung in das Claude-Code-Profil dieses Kontos kopieren"
 }

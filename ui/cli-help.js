@@ -120,9 +120,12 @@
     <div id="cli-access">${accessPanel(data)}</div>
     ${section(t.examples, accounts)}
     ${section(t.chatHelp, [
-      commandRow(t.listChats, cmd(`chats list ${id}`)),
+      commandRow(t.discoverSessions, cmd('chats code discover')),
+      `<p class="muted">${html(t.sessionIds)}</p>`,
+      commandRow(t.importSession, cmd(`chats code import ${id} SESSION_ID`)),
       commandRow(t.listSessions, cmd(`chats code list ${id}`)),
-      commandRow(t.continueSession, cmd('chats code continue --help')),
+      commandRow(t.continueSession, cmd(`chats code continue ${id} DESTINATION_ID SESSION_ID`)),
+      commandRow(t.listChats, cmd(`chats list ${id}`)),
       commandRow(t.help, cmd('chats --help')),
     ].join(''))}
     ${section(t.sources, sources)}

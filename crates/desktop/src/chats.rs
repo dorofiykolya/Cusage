@@ -1,7 +1,9 @@
 use anyhow::{bail, Context, Result};
 use cusage_core::{self as core, chat_exports as library, chats as sessions};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
 #[derive(Clone)]
@@ -11,9 +13,20 @@ struct Selection {
     digest: String,
 }
 
-/// Only the file selected in the native picker may be imported by the WebView.
+/// Import only selections returned to this account by the most recent picker.
 #[derive(Default)]
-pub struct Picker(Mutex<Option<Selection>>);
+pub struct Picker {
+    export: Mutex<Option<Selection>>,
+    local: Mutex<Option<LocalSelection>>,
+    local_request: AtomicU64,
+}
+
+struct LocalSelection {
+    account: String,
+    sessions: HashMap<String, sessions::Chat>,
+}
+
+const REDISCOVER: &str = "Find sessions on this computer again before importing";
 
 impl Picker {
     pub fn perform(&self, action: &str, p: &Value) -> Result<Value> {
@@ -44,7 +57,7 @@ impl Picker {
                 };
                 let (items, digest) = library::preview_checked(&path)?;
                 let result = json!({"path":path,"items":items});
-                *self.0.lock().unwrap_or_else(|p| p.into_inner()) = Some(Selection {
+                *self.export.lock().unwrap_or_else(|p| p.into_inner()) = Some(Selection {
                     account: id.to_owned(),
                     path,
                     digest,
@@ -54,7 +67,7 @@ impl Picker {
             "chat_import" => {
                 let path = PathBuf::from(field("path")?);
                 let pick = self
-                    .0
+                    .export
                     .lock()
                     .unwrap_or_else(|p| p.into_inner())
                     .clone()
@@ -94,6 +107,36 @@ impl Picker {
                     core::language::localize_error(&format!("{e:#}"), &core::language::preferred())
                 });
                 Ok(json!({"path":path,"opened":opened.is_ok(),"error":error}))
+            }
+            "code_chat_discover" => {
+                // Switching accounts can start a second scan while the first still reads disk.
+                let request = self
+                    .local_request
+                    .fetch_add(1, Ordering::Relaxed)
+                    .wrapping_add(1);
+                let entries = sessions::discover_local()?;
+                let result = serde_json::to_value(&entries)?;
+                let mut local = self.local.lock().unwrap_or_else(|p| p.into_inner());
+                if self.local_request.load(Ordering::Relaxed) == request {
+                    *local = Some(LocalSelection {
+                        account: id.to_owned(),
+                        sessions: entries.into_iter().map(|c| (c.id.clone(), c)).collect(),
+                    });
+                }
+                Ok(result)
+            }
+            "code_chat_import" => {
+                let chat = field("chat")?;
+                let entry = self
+                    .local
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .as_ref()
+                    .filter(|selection| selection.account == id)
+                    .and_then(|selection| selection.sessions.get(chat).cloned())
+                    .context(REDISCOVER)?;
+                sessions::import_local_checked(id, &entry)?;
+                Ok(Value::Null)
             }
             "code_chat_list" => Ok(json!(sessions::list(
                 id,

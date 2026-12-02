@@ -173,9 +173,126 @@ fn isolated_session_copy_fork_archive_and_restore() -> Result<()> {
         .join("subagents/agent-x.jsonl")
         .is_file());
     fs::write(&source, &lines)?;
+    check_import_from_local_history(root, &a, &pa)?;
     let mut changed: Value = serde_json::from_slice(&fs::read(pb.join("fixture-status"))?)?;
     changed["projectsDirectory"] = json!(pa.join("projects"));
     fs::write(pb.join("fixture-status"), changed.to_string())?;
     assert!(chats::handoff(&a, &b, ID).is_err());
+    Ok(())
+}
+
+// Shares the subprocess fixture and process-wide environment of the test above.
+// The ordinary source profile is deliberately signed out and has no pair marker.
+fn check_import_from_local_history(root: &Path, account: &str, destination: &Path) -> Result<()> {
+    const OLD: &str = "ca820bdd-42db-47bc-8db7-e640310ab61d";
+    const OTHER: &str = "8039cdb9-e7ac-433e-aae8-b43990d18fdf";
+    let local = root.join("ordinary local profile");
+    env::set_var("CLAUDE_CONFIG_DIR", "relative/profile");
+    assert!(chats::discover_local().is_err());
+    env::set_var("CLAUDE_CONFIG_DIR", &local);
+    assert!(chats::discover_local()?.is_empty());
+    assert!(!local.exists());
+
+    let projects = local.join("projects");
+    let bucket = projects.join("-old-project");
+    let other = projects.join("-another-project");
+    fs::create_dir_all(&bucket)?;
+    fs::create_dir(&other)?;
+    let historical = root.join("project removed years ago");
+    let transcript = |id: &str, origin: &Path, prompt: &str| {
+        json!({"type":"user", "sessionId":id, "cwd":origin, "message":{"role":"user", "content":prompt}}).to_string()
+    };
+    let prompt = "Previous coding session";
+    let first = transcript(OLD, &historical, prompt);
+    let name = format!("{OLD}.jsonl");
+    let source_file = bucket.join(&name);
+    let dest = destination.join("projects/-old-project").join(&name);
+    fs::write(&source_file, &first)?;
+    fs::create_dir_all(bucket.join(OLD).join("subagents"))?;
+    fs::write(bucket.join(OLD).join("subagents").join(&name), &first)?;
+    fs::write(local.join("history.jsonl"), "private history metadata")?;
+    fs::write(
+        other.join(format!("{OTHER}.jsonl")),
+        transcript(OTHER, root, "Another project"),
+    )?;
+    let list = chats::discover_local()?;
+    assert_eq!(list.len(), 2);
+    let original = list.iter().find(|chat| chat.id == OLD).unwrap();
+    assert_eq!(original.title, prompt);
+    let duplicate = other.join(&name);
+    fs::write(&duplicate, &first)?;
+    assert_eq!(chats::discover_local()?.len(), 2);
+    assert!(chats::import_local(account, OLD)
+        .unwrap_err()
+        .to_string()
+        .contains("More than one"));
+    fs::remove_file(duplicate)?;
+    let json = serde_json::to_value(original)?;
+    assert_eq!(json.as_object().unwrap().len(), 5);
+    assert!(!dest.exists());
+    assert!(chats::list(account, false)?
+        .iter()
+        .all(|chat| chat.id != OLD));
+
+    fs::write(
+        local.join("fixture-agents"),
+        json!([{"sessionId":OLD}]).to_string(),
+    )?;
+    assert!(chats::import_local_checked(account, original).is_err());
+    fs::write(local.join("fixture-agents"), "[]")?;
+    fs::write(
+        &source_file,
+        transcript(OLD, &historical, "A new turn with another title"),
+    )?;
+    let stale = chats::import_local_checked(account, original).unwrap_err();
+    assert!(stale.to_string().contains("Refresh the list"), "{stale:#}");
+    assert!(!dest.exists());
+
+    fs::write(&source_file, &first)?;
+    let refreshed = chats::discover_local()?
+        .into_iter()
+        .find(|chat| chat.id == OLD)
+        .unwrap();
+    chats::import_local_checked(account, &refreshed)?;
+    assert_eq!(fs::read_to_string(&dest)?, first);
+    let written_at = fs::metadata(&dest)?.modified()?;
+    chats::import_local(account, OLD)?;
+    assert_eq!(fs::metadata(&dest)?.modified()?, written_at);
+    assert!(!dest.parent().unwrap().join(OLD).exists());
+    assert!(!destination.join("projects/-another-project").exists());
+    assert!(chats::resume_project(account, OLD).is_err());
+    assert!(!historical.exists());
+
+    fs::write(
+        &dest,
+        transcript(OLD, &historical, "Divergent account session"),
+    )?;
+    assert!(chats::import_local(account, OLD).is_err());
+    assert_eq!(fs::read_to_string(&source_file)?, first);
+    fs::remove_file(&dest)?;
+    fs::write(&source_file, transcript(OTHER, &historical, prompt))?;
+    assert!(chats::import_local(account, OLD).is_err());
+    fs::write(&source_file, transcript(OLD, Path::new("relative"), prompt))?;
+    assert!(chats::import_local(account, OLD).is_err());
+    assert!(!dest.exists());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        fs::remove_file(&source_file)?;
+        symlink(other.join(format!("{OTHER}.jsonl")), &source_file)?;
+        assert!(chats::discover_local()?.iter().all(|chat| chat.id != OLD));
+        assert!(chats::import_local(account, OLD).is_err());
+        let linked = root.join("ordinary-link");
+        symlink(&local, &linked)?;
+        env::set_var("CLAUDE_CONFIG_DIR", &linked);
+        assert!(chats::discover_local().is_err());
+    }
+    env::set_var("CLAUDE_CONFIG_DIR", destination);
+    assert!(chats::import_local(account, ID)
+        .unwrap_err()
+        .to_string()
+        .contains("already in the selected"));
+    env::set_var("CLAUDE_CONFIG_DIR", &local);
     Ok(())
 }

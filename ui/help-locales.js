@@ -50,10 +50,13 @@ globalThis.CusageHelpLocales = {
     "showWorkspace": "Показати збережену теку проєкту",
     "clearWorkspace": "Скинути збережену теку проєкту",
     "remove": "Видалити локальний акаунт після підтвердження",
-    "chatHelp": "Керувати локальними чатами й сесіями Claude Code",
-    "listChats": "Переглянути імпортовані чати акаунта",
+    "chatHelp": "Сесії Claude Code та імпортовані чати",
+    "listChats": "Переглянути чати, імпортовані з експорту Claude Chat",
     "listSessions": "Переглянути сесії в профілі акаунта",
-    "continueSession": "Продовжити в новій гілці під іншим акаунтом"
+    "continueSession": "Продовжити в новій гілці під іншим акаунтом",
+    "discoverSessions": "Знайти сесії зі звичайного профілю Claude Code на цьому комп’ютері",
+    "importSession": "Скопіювати закриту сесію у вибраний акаунт",
+    "sessionIds": "Замість SESSION_ID вкажіть ID закритої сесії зі списку. Щоб продовжити роботу на іншій підписці, виберіть початкову теку проєкту в обох акаунтах і замініть DESTINATION_ID на ID цільового акаунта з команди list."
   },
   "en": {
     "title": "CLI guide",
@@ -104,10 +107,13 @@ globalThis.CusageHelpLocales = {
     "showWorkspace": "Show the saved project folder",
     "clearWorkspace": "Clear the saved project folder",
     "remove": "Remove the local account after confirmation",
-    "chatHelp": "Manage local chats and Claude Code sessions",
-    "listChats": "List imported chats for an account",
+    "chatHelp": "Claude Code sessions and imported chats",
+    "listChats": "List conversations imported from a Claude Chat export",
     "listSessions": "List sessions in the account profile",
-    "continueSession": "Continue in a new branch under another account"
+    "continueSession": "Continue in a new branch under another account",
+    "discoverSessions": "Find sessions in the usual Claude Code profile on this computer",
+    "importSession": "Copy a closed session into the selected account",
+    "sessionIds": "Replace SESSION_ID with the ID of a closed session from the list. To continue on another subscription, choose the original project folder in both accounts and replace DESTINATION_ID with the destination account ID from the list command."
   },
   "es": {
     "title": "Guía de la CLI",
@@ -158,10 +164,13 @@ globalThis.CusageHelpLocales = {
     "showWorkspace": "Mostrar la carpeta del proyecto guardada",
     "clearWorkspace": "Borrar la carpeta del proyecto guardada",
     "remove": "Eliminar la cuenta local tras confirmar",
-    "chatHelp": "Gestionar chats locales y sesiones de Claude Code",
-    "listChats": "Listar los chats importados de una cuenta",
+    "chatHelp": "Sesiones de Claude Code y chats importados",
+    "listChats": "Ver las conversaciones importadas de una exportación de Claude Chat",
     "listSessions": "Listar las sesiones del perfil de la cuenta",
-    "continueSession": "Continuar en una rama nueva con otra cuenta"
+    "continueSession": "Continuar en una rama nueva con otra cuenta",
+    "discoverSessions": "Buscar sesiones del perfil habitual de Claude Code en este equipo",
+    "importSession": "Copiar una sesión cerrada a la cuenta seleccionada",
+    "sessionIds": "Sustituye SESSION_ID por el ID de una sesión cerrada de la lista. Para continuar con otra suscripción, elige la carpeta original del proyecto en ambas cuentas y sustituye DESTINATION_ID por el ID de la cuenta de destino que muestra el comando list."
   },
   "pt": {
     "title": "Guia da CLI",
@@ -212,10 +221,13 @@ globalThis.CusageHelpLocales = {
     "showWorkspace": "Mostrar a pasta de projeto guardada",
     "clearWorkspace": "Limpar a pasta de projeto guardada",
     "remove": "Remover a conta local após confirmação",
-    "chatHelp": "Gerir conversas locais e sessões do Claude Code",
-    "listChats": "Listar as conversas importadas de uma conta",
+    "chatHelp": "Sessões do Claude Code e conversas importadas",
+    "listChats": "Ver as conversas importadas de uma exportação do Claude Chat",
     "listSessions": "Listar sessões do perfil da conta",
-    "continueSession": "Continuar num novo ramo com outra conta"
+    "continueSession": "Continuar num novo ramo com outra conta",
+    "discoverSessions": "Encontrar sessões do perfil habitual do Claude Code neste computador",
+    "importSession": "Copiar uma sessão encerrada para a conta selecionada",
+    "sessionIds": "Substitua SESSION_ID pelo ID de uma sessão encerrada da lista. Para continuar com outra subscrição, escolha a pasta original do projeto nas duas contas e substitua DESTINATION_ID pelo ID da conta de destino apresentado pelo comando list."
   },
   "it": {
     "title": "Guida alla CLI",
@@ -266,10 +278,13 @@ globalThis.CusageHelpLocales = {
     "showWorkspace": "Mostra la cartella del progetto salvata",
     "clearWorkspace": "Rimuovi la cartella del progetto salvata",
     "remove": "Rimuovere l’account locale dopo la conferma",
-    "chatHelp": "Gestisci chat locali e sessioni di Claude Code",
-    "listChats": "Elenca le chat importate di un account",
+    "chatHelp": "Sessioni di Claude Code e chat importate",
+    "listChats": "Elenca le conversazioni importate da un’esportazione di Claude Chat",
     "listSessions": "Elenca le sessioni del profilo",
-    "continueSession": "Continua in una nuova diramazione con un altro account"
+    "continueSession": "Continua in una nuova diramazione con un altro account",
+    "discoverSessions": "Trova le sessioni del profilo abituale di Claude Code su questo computer",
+    "importSession": "Copia una sessione chiusa nell’account selezionato",
+    "sessionIds": "Sostituisci SESSION_ID con l’ID di una sessione chiusa nell’elenco. Per continuare con un altro abbonamento, scegli la cartella originale del progetto per entrambi gli account e sostituisci DESTINATION_ID con l’ID dell’account di destinazione mostrato dal comando list."
   },
   "de": {
     "title": "CLI-Hilfe",
@@ -320,10 +335,13 @@ globalThis.CusageHelpLocales = {
     "showWorkspace": "Gespeicherten Projektordner anzeigen",
     "clearWorkspace": "Gespeicherten Projektordner zurücksetzen",
     "remove": "Das lokale Konto nach Bestätigung entfernen",
-    "chatHelp": "Lokale Chats und Claude-Code-Sitzungen verwalten",
-    "listChats": "Importierte Chats eines Kontos anzeigen",
+    "chatHelp": "Claude-Code-Sitzungen und importierte Chats",
+    "listChats": "Aus einem Claude-Chat-Export importierte Unterhaltungen anzeigen",
     "listSessions": "Sitzungen im Kontoprofil anzeigen",
-    "continueSession": "In einem neuen Sitzungszweig mit einem anderen Konto fortfahren"
+    "continueSession": "In einem neuen Sitzungszweig mit einem anderen Konto fortfahren",
+    "discoverSessions": "Sitzungen im üblichen Claude-Code-Profil auf diesem Computer suchen",
+    "importSession": "Eine geschlossene Sitzung in das ausgewählte Konto kopieren",
+    "sessionIds": "Ersetze SESSION_ID durch die ID einer geschlossenen Sitzung aus der Liste. Um mit einem anderen Abo fortzufahren, wähle in beiden Konten den ursprünglichen Projektordner und ersetze DESTINATION_ID durch die ID des Zielkontos aus dem Befehl list."
   },
   "fr": {
     "title": "Guide de la CLI",
@@ -374,9 +392,12 @@ globalThis.CusageHelpLocales = {
     "showWorkspace": "Afficher le dossier de projet enregistré",
     "clearWorkspace": "Effacer le dossier de projet enregistré",
     "remove": "Retirer le compte local après confirmation",
-    "chatHelp": "Gérer les discussions locales et les sessions Claude Code",
-    "listChats": "Afficher les discussions importées d’un compte",
+    "chatHelp": "Sessions Claude Code et discussions importées",
+    "listChats": "Afficher les discussions importées depuis un export Claude Chat",
     "listSessions": "Afficher les sessions du profil",
-    "continueSession": "Continuer dans une nouvelle branche avec un autre compte"
+    "continueSession": "Continuer dans une nouvelle branche avec un autre compte",
+    "discoverSessions": "Rechercher les sessions du profil Claude Code habituel sur cet ordinateur",
+    "importSession": "Copier une session fermée dans le compte sélectionné",
+    "sessionIds": "Remplacez SESSION_ID par l’ID d’une session fermée de la liste. Pour continuer avec un autre abonnement, choisissez le dossier d’origine du projet dans les deux comptes et remplacez DESTINATION_ID par l’ID du compte de destination affiché par la commande list."
   }
 };

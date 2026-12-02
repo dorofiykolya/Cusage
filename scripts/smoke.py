@@ -95,6 +95,19 @@ with tempfile.TemporaryDirectory(prefix="cusage-smoke-") as folder:
         run("code", "workspace", account_id, str(project))
         assert run("code", "workspace", account_id) == str(project)
     assert account()["workspace_dir"] == str(project)
+    local_profile = Path(folder) / "old Claude Code profile"
+    env["CLAUDE_CONFIG_DIR"] = str(local_profile)
+    local_bucket = local_profile / "projects" / "archived-project"
+    local_bucket.mkdir(parents=True)
+    session_id = "05246035-219b-4863-815f-83c08782a9cb"
+    transcript = local_bucket / f"{session_id}.jsonl"
+    # Discovery and import also cover old projects whose folders have been moved.
+    turn = {"type": "user", "sessionId": session_id, "cwd": str(Path(folder) / "former project"),
+            "message": {"role": "user", "content": "Earlier terminal session"}}
+    transcript.write_text(json.dumps(turn) + "\n", encoding="utf-8")
+    discovered = json.loads(run("chats", "code", "discover", "--json"))
+    assert [row["id"] for row in discovered] == [session_id]
+    assert discovered[0]["title"] == "Earlier terminal session"
     if os.name == "posix":
         # Exercise the real CLI without a Claude installation or credentials.
         fake = Path(folder) / "bin" / "claude"
@@ -106,6 +119,8 @@ if [ "$1" = auth ] && [ "$2" = status ]; then
     printf '{"loggedIn":true,"authMethod":"claude.ai","email":"%s@example.test"}' "${TEST_ID:-$CUSAGE_TEST_ACCOUNT}"
 elif [ "$1" = auth ] && [ "$2" = login ]; then
     touch "$CLAUDE_CONFIG_DIR/test-login"
+elif [ "$1" = agents ] && [ "$2" = --json ]; then
+    echo '[]'
 else
     printf '%s\\n' "$PWD" "$CLAUDE_CONFIG_DIR" "$1"
 fi
@@ -118,6 +133,12 @@ fi
             assert Path(lines[0]).samefile(project)
             assert Path(lines[1]).samefile(Path(folder) / "claude-code" / account_id)
             assert lines[2] == "quoted $argument"
+        original = transcript.read_bytes()
+        for _ in range(2):
+            run("chats", "code", "import", personal, session_id)
+        listed = json.loads(run("chats", "code", "list", personal, "--json"))
+        assert [row["id"] for row in listed] == [session_id]
+        assert transcript.read_bytes() == original
         env["TEST_ID"] = "different"
         wrong = subprocess.run([cli, "code", "run", personal, "probe"], env=env, capture_output=True)
         assert wrong.returncode and not wrong.stdout

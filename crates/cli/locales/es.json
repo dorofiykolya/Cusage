@@ -147,5 +147,7 @@
   "chats.continue.arg.path": "Ruta del nuevo archivo de texto",
   "remove_chats_noninteractive": "Usa --yes para confirmar la eliminación de copias locales en un script.",
   "chats.code.remove": "Eliminar definitivamente una transcripción del archivo local de esta cuenta",
-  "remove_archive_question": "¿Eliminar definitivamente esta sesión archivada de {name}? [s/N]"
+  "remove_archive_question": "¿Eliminar definitivamente esta sesión archivada de {name}? [s/N]",
+  "chats.code.discover": "Buscar sesiones en el perfil local de Claude Code de este equipo",
+  "chats.code.import": "Copiar una sesión local seleccionada al perfil de Claude Code de esta cuenta"
 }

@@ -569,6 +569,8 @@ async function openChats(t) {
     fixture.chatData = {medium:[{id:"a",title:"First"},{id:"b",title:"<img src=x>"}], low:[]};
     fixture.codeData = [{id:"s1",title:"Red",project:"/demo"},{id:"s2",title:"Blue",project:"/demo"}];
     fixture.archive = [];
+    fixture.device = [{id:"d1",title:"Older terminal session",project:"/demo"},
+      {id:"d2",title:"Earlier VS Code session",project:"/demo"}];
     const prior = __TAURI__.core.invoke;
     __TAURI__.core.invoke = async (command, payload) => {
       const {action,params} = payload || {};
@@ -590,6 +592,12 @@ async function openChats(t) {
       if (action === "chat_delete") {fixture.chatData[id] = fixture.chatData[id].filter(row=>!ids.includes(row.id)); return ids.length;}
       if (action === "chat_continue") return fixture.handoff || null;
       if (action === "code_chat_list") return structuredClone(params.archived ? fixture.archive : fixture.codeData);
+      if (action === "code_chat_discover") return structuredClone(fixture.device);
+      if (action === "code_chat_import") {
+        if (fixture.conflict === chat) throw new Error("Destination has changed");
+        if (!fixture.codeData.some(row => row.id === chat))
+          fixture.codeData.push(fixture.device.find(row => row.id === chat));
+      }
       if (action === "code_chat_copy" && fixture.conflict === chat) throw new Error("Destination has changed");
       if (action === "code_chat_delete") {
         const index = fixture.archive.findIndex(row => row.id === chat);
@@ -605,13 +613,18 @@ async function openChats(t) {
   await click('[data-select="medium"]');
   assert.equal(await last("chat_list"),undefined);
   await click('[data-page="chats"]');
-  await browser.waitFor('!!document.querySelector(\'[data-chat-id="a"]\')');
+  await browser.waitFor('!!document.querySelector(\'[data-chat-id="s1"]\')');
+  assert.deepEqual(await last("code_chat_list"),{id:"medium",archived:false});
+  assert.equal(await last("chat_list"),undefined);
+  assert.equal(await last("code_chat_discover"),undefined);
   return {...browser,click,destination,last};
 }
 
 test("chat library imports and transfers only the selected conversations", async t => {
   const {evaluate,waitFor,click,destination,last} = await openChats(t);
   const texts = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).textContent`);
+  await click('#chat-chat');
+  await waitFor('!!document.querySelector(\'[data-chat-id="a"]\')');
   assert.equal(await evaluate('document.querySelectorAll("#chat-rows img").length'),0);
   assert.equal(await evaluate('document.querySelector("#chat-continue").disabled'),true);
   await click('#chat-export');
@@ -666,15 +679,13 @@ test("chat library imports and transfers only the selected conversations", async
   await waitFor('!!document.querySelector(\'[data-chat-id="x"]\')');
   await evaluate('fixture.finishPicker()');
   assert.equal(await evaluate('document.querySelector("#chat-import")'),null);
-  assert.equal(await last("code_chat_list"),undefined);
+  assert.deepEqual(await last("code_chat_list"),{id:"medium",archived:false});
   assert.deepEqual(await evaluate("fixtureErrors"),[]);
 });
 
 test("Claude Code sessions resume, fork, report a partial copy and restore from the archive", async t => {
   const {evaluate,waitFor,click,destination,last} = await openChats(t);
-  await click('#chat-code');
-  await waitFor('!!document.querySelector(\'[data-chat-id="s1"]\')');
-  assert.deepEqual(await last("code_chat_list"),{id:"medium",archived:false});
+  assert.equal(await evaluate("document.querySelector('.chat-modes button').id"),"chat-code");
   assert.equal(await evaluate('document.querySelector("#chat-target").options.length'),2);
   await click('[data-chat-id="s1"]');
   await click('#chat-continue');
@@ -723,7 +734,7 @@ test("Claude Code sessions resume, fork, report a partial copy and restore from 
 test("translated chat controls stay inside a narrow window and preserve intentional destinations", async t => {
   const {send,evaluate,waitFor,click,destination,last} = await openChats(t);
   await send("Emulation.setDeviceMetricsOverride",{width:320,height:760,deviceScaleFactor:1,mobile:false});
-  await click('[data-chat-id="a"]');
+  await click('[data-chat-id="s1"]');
   await destination("low");
   for (const language of ["en","es","pt","it","de","uk","fr"]) {
     await evaluate(`(() => { const input = document.querySelector("#language-choice"); input.value=${JSON.stringify(language)};
@@ -738,7 +749,7 @@ test("translated chat controls stay inside a narrow window and preserve intentio
           return rect.left < -1 || rect.right > innerWidth+1 || el.tagName === 'BUTTON' && el.scrollWidth>el.clientWidth+1;
         }).map(el=>el.id),
         rawKeys:[...library.querySelectorAll('button')].map(el=>el.textContent).filter(text=>/^chat[A-Z]/.test(text)),
-        selection:!!library.querySelector('[data-chat-id=a]:checked'),
+        selection:!!library.querySelector('[data-chat-id=s1]:checked'),
         destination:library.querySelector('select').value,
       };
     })()`);
@@ -749,11 +760,77 @@ test("translated chat controls stay inside a narrow window and preserve intentio
   await waitFor('document.querySelector("#chat-target").value === ""');
   assert.equal(await evaluate('document.querySelector("#chat-continue").disabled'),true);
   assert.equal(await evaluate('document.querySelector("#chat-copy").disabled'),true);
-  await evaluate('fixture.chatData.medium=[]');
+  await evaluate('fixture.codeData=[]');
   await click('#chat-refresh');
   await waitFor('!document.querySelector("[data-chat-id]")');
   assert.equal(await evaluate('document.querySelector("#chat-select-shown").checkVisibility()'),false);
-  assert.equal(await evaluate('document.querySelector("#chat-export").checkVisibility() && document.querySelector("#chat-history").checkVisibility()'),true);
-  assert.equal(await last("chat_continue"),undefined);
+  assert.equal(await evaluate('document.querySelector("#chat-discover").checkVisibility()'),true);
+  assert.equal(await last("chat_list"),undefined);
+  assert.equal(await last("code_chat_discover"),undefined);
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
+test("discover existing local sessions on demand and import only the selected transcripts", async t => {
+  const {evaluate,waitFor,click,last} = await openChats(t);
+  await evaluate("fixture.codeData=[]");
+  await click('#chat-refresh');
+  await waitFor('!!document.querySelector("#chat-library [data-ws-action=editor]")');
+  await click('#chat-discover');
+  await waitFor('!!document.querySelector(\'[data-chat-id="d1"]\')');
+  assert.deepEqual(await last("code_chat_discover"),{id:"medium"});
+  assert.equal(await evaluate('document.querySelector("#chat-import").disabled'),true);
+  await click('[data-chat-id="d2"]');
+  await click('#chat-cancel');
+  assert.equal(await last("code_chat_import"),undefined);
+  await click('#chat-discover');
+  await waitFor('!!document.querySelector(\'[data-chat-id="d2"]\')');
+  await click('[data-chat-id="d1"]');
+  await click('#chat-import');
+  await waitFor('!document.querySelector("#chat-import")');
+  assert.deepEqual(await last("code_chat_import"),{id:"medium",chat:"d1"});
+  assert.deepEqual(await evaluate('fixture.codeData.map(row=>row.id)'),["d1"]);
+
+  await click('#chat-discover');
+  await waitFor('!!document.querySelector("#chat-import")');
+  await evaluate('fixture.conflict="d2"');
+  await click('#chat-select-shown');
+  await click('#chat-import');
+  await waitFor('document.querySelector("#chat-library [role=alert]")?.textContent.includes("Destination has changed")');
+  assert.deepEqual(await evaluate('[...document.querySelectorAll("[data-chat-id]:checked")].map(row=>row.dataset.chatId)'),["d2"]);
+  assert.match(await evaluate('document.querySelector("#chat-library [role=status]").textContent'),/1/);
+  assert.deepEqual(await evaluate('fixture.device.map(row=>row.id)'),["d1","d2"]);
+  assert.equal(await last("chat_list"),undefined);
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
+test("device history is searchable offline with import available after connecting the selected Code account", async t => {
+  const {evaluate,waitFor,click,last} = await openChats(t);
+  await evaluate('fixture.records[2].code_paired=false; fixture.poll()');
+  await click('[data-select="low"]');
+  await waitFor('!!document.querySelector("#chat-library [data-ws-action=login]")');
+  assert.equal(await last("code_chat_discover"),undefined);
+  assert.deepEqual(await last("code_chat_list"),{id:"medium",archived:false});
+  await click('#chat-discover');
+  await waitFor('!!document.querySelector(\'[data-chat-id="d2"]\')');
+  await evaluate('document.querySelector("#chat-filter").value="Earlier";document.querySelector("#chat-filter").dispatchEvent(new Event("input",{bubbles:true}))');
+  assert.equal(await evaluate('document.querySelector(\'[data-chat-id="d1"]\')'),null);
+  await click('[data-chat-id="d2"]');
+  assert.equal(await evaluate('document.querySelector("#chat-import").disabled'),true);
+  await click('#chat-cancel');
+  await waitFor('!!document.querySelector("#chat-discover")');
+  assert.equal(await last("code_chat_import"),undefined);
+  await click('#chat-discover');
+  await waitFor('!!document.querySelector(\'[data-chat-id="d2"]\')');
+  await click('[data-chat-id="d2"]');
+  await click('#chat-library [data-ws-action=login]');
+  assert.deepEqual(await last("workspace_login"),{id:"low"});
+  await evaluate('fixture.records[2].code_paired=true; fixture.poll()');
+  await waitFor('!document.querySelector("#chat-import").disabled');
+  assert.equal(await evaluate('document.querySelector(\'[data-chat-id="d2"]\').checked'),true);
+  await click('#chat-import');
+  await waitFor('!document.querySelector("#chat-import")');
+  assert.deepEqual(await last("code_chat_import"),{id:"low",chat:"d2"});
+  assert.deepEqual(await last("code_chat_list"),{id:"low",archived:false});
+  assert.equal(await last("chat_list"),undefined);
   assert.deepEqual(await evaluate("fixtureErrors"),[]);
 });

@@ -1,4 +1,4 @@
-//! A selected Claude Code main transcript, scoped to a verified Cusage profile.
+//! Local Claude Code main transcripts and isolated Cusage profiles.
 //! Claude itself owns the session format, authentication and resumption.
 use crate::code;
 use anyhow::{bail, ensure, Context, Result};
@@ -18,19 +18,24 @@ const UNSAFE: &str = "This transcript cannot be read safely";
 const MISSING: &str = "Claude Code session not found";
 const AMBIGUOUS: &str = "More than one transcript has this session ID";
 const CHANGED: &str = "The transcript changed. Close the session and try again";
+const STALE: &str = "The local session changed. Refresh the list and select it again";
 const PROJECT: &str = "Set the original project folder in the selected accounts before continuing";
 const CONFLICT: &str =
     "A different copy already exists. Start a new branch or archive the existing copy first";
 const SAMPLE: u64 = 128 * 1024;
 const MAX_RECORD: u64 = 64 * 1024 * 1024;
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Chat {
     pub id: String,
     pub title: String,
     pub project: String,
     pub modified_at: i64,
     pub bytes: u64,
+    #[serde(skip)]
+    path: PathBuf,
+    #[serde(skip)]
+    file: Metadata,
 }
 
 /// Keep this alive until Claude has exited. A native fork receives a standalone
@@ -349,33 +354,75 @@ fn sample(file: &mut File, size: u64) -> Result<Summary> {
 
 pub fn list(account: &str, archived: bool) -> Result<Vec<Chat>> {
     let root = verified(account)?.join(if archived { ARCHIVE } else { PROJECTS });
+    list_transcripts(&root, true)
+}
+
+/// Listing the machine's ordinary Claude Code history is a user-initiated,
+/// read-only operation. A project transcript does not identify its subscription.
+pub fn discover_local() -> Result<Vec<Chat>> {
+    list_transcripts(&local_profile()?.join(PROJECTS), false)
+}
+
+fn local_profile() -> Result<PathBuf> {
+    let profile = match std::env::var_os("CLAUDE_CONFIG_DIR") {
+        Some(dir) => {
+            let dir = PathBuf::from(dir);
+            ensure!(
+                dir.is_absolute(),
+                "Set CLAUDE_CONFIG_DIR to an absolute local profile directory"
+            );
+            dir
+        }
+        None => directories::BaseDirs::new()
+            .context("Cannot locate the local Claude Code profile")?
+            .home_dir()
+            .join(".claude"),
+    };
+    // Check the profile itself before descending into projects. An absent
+    // profile is valid and listing it produces an empty result.
+    directory(&profile)?;
+    Ok(profile)
+}
+
+fn describe(entry: &Entry, mut file: File, metadata: Metadata) -> Result<Chat> {
+    let summary = sample(&mut file, metadata.len())?;
+    Ok(Chat {
+        title: summary
+            .named
+            .or(summary.generated)
+            .or(summary.prompt)
+            .unwrap_or_else(|| entry.id.clone()),
+        project: summary
+            .cwd
+            .unwrap_or_else(|| PathBuf::from(&entry.bucket))
+            .display()
+            .to_string(),
+        modified_at: metadata
+            .modified()?
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs() as i64,
+        id: entry.id.clone(),
+        bytes: metadata.len(),
+        path: entry.path(),
+        file: metadata,
+    })
+}
+
+fn list_transcripts(root: &Path, require_unique_ids: bool) -> Result<Vec<Chat>> {
     let mut chats = Vec::new();
     let mut ids = HashSet::new();
-    for entry in entries(&root, None)? {
-        let Ok((mut file, metadata)) = entry.open() else {
+    for entry in entries(root, None)? {
+        let Ok((file, metadata)) = entry.open() else {
             continue;
         };
-        ensure!(ids.insert(entry.id.clone()), AMBIGUOUS);
-        let summary = sample(&mut file, metadata.len())?;
-        chats.push(Chat {
-            title: summary
-                .named
-                .or(summary.generated)
-                .or(summary.prompt)
-                .unwrap_or_else(|| entry.id.clone()),
-            project: summary
-                .cwd
-                .unwrap_or_else(|| PathBuf::from(entry.bucket))
-                .display()
-                .to_string(),
-            modified_at: metadata
-                .modified()?
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs() as i64,
-            id: entry.id,
-            bytes: metadata.len(),
-        });
+        if !ids.insert(entry.id.clone()) {
+            // A duplicated external ID can still be displayed once. Import
+            // resolves it independently and refuses to guess which copy to use.
+            ensure!(!require_unique_ids, AMBIGUOUS);
+            continue;
+        }
+        chats.push(describe(&entry, file, metadata)?);
     }
     chats.sort_by(|a, b| b.modified_at.cmp(&a.modified_at).then(a.id.cmp(&b.id)));
     Ok(chats)
@@ -467,7 +514,7 @@ fn next_record(reader: &mut BufReader<File>, bytes: &mut Vec<u8>) -> Result<Opti
     Ok(Some(serde_json::from_slice(bytes).context(UNSAFE)?))
 }
 
-fn snapshot(entry: &Entry, output: &mut File, project: &Path) -> Result<Metadata> {
+fn snapshot(entry: &Entry, output: &mut File, project: Option<&Path>) -> Result<Metadata> {
     let (source, before) = entry.open()?;
     let mut source = BufReader::new(source);
     let mut bytes = Vec::new();
@@ -486,17 +533,22 @@ fn snapshot(entry: &Entry, output: &mut File, project: &Path) -> Result<Metadata
             }
             if !saw_origin {
                 if let Some(cwd) = value.cwd {
-                    ensure!(
-                        cwd.is_absolute() && cwd.canonicalize().context(PROJECT)? == project,
-                        PROJECT
-                    );
+                    ensure!(cwd.is_absolute(), PROJECT);
+                    if let Some(expected) = project {
+                        ensure!(cwd.canonicalize().context(PROJECT)? == expected, PROJECT);
+                    }
                     saw_origin = true;
                 }
             }
         }
         output.write_all(&bytes)?;
     }
-    ensure!(saw_origin && (!has_session_id || matching_id), UNSAFE);
+    // An externally sourced transcript must identify itself. Managed profiles
+    // can contain early Claude Code records that omitted sessionId entirely.
+    ensure!(
+        saw_origin && (matching_id || (project.is_some() && !has_session_id)),
+        UNSAFE
+    );
     ensure!(
         unchanged(&before, &source.get_ref().metadata()?) && unchanged(&before, &entry.metadata()?),
         CHANGED
@@ -530,20 +582,85 @@ fn same_bytes(entry: &Entry, stage: &mut File) -> Result<bool> {
 pub fn copy(source: &str, target: &str, id: &str) -> Result<()> {
     let _lock = operation_lock()?;
     let tx = transfer(source, target, id)?;
-    let root = tx.to.join(PROJECTS);
-    let bucket = tx.entry.bucket_in(&root)?;
-    let mut stage = NamedTempFile::new_in(&bucket)?;
-    let before = snapshot(&tx.entry, stage.as_file_mut(), &tx.project)?;
-    ensure!(
-        verified(source)? == tx.from && verified(target)? == tx.to,
-        CHANGED
-    );
-    code::require_inactive_session(&tx.from, &tx.entry.id)?;
-    code::require_inactive_session(&tx.to, &tx.entry.id)?;
-    ensure!(unchanged(&before, &tx.entry.metadata()?), CHANGED);
-    if let Some(existing) = find(&root, &tx.entry.id)? {
+    install_copy(&tx.entry, &tx.to, Some(&tx.project), |_| {
         ensure!(
-            existing.bucket == tx.entry.bucket && same_bytes(&existing, stage.as_file_mut())?,
+            verified(source)? == tx.from && verified(target)? == tx.to,
+            CHANGED
+        );
+        Ok(())
+    })
+}
+
+/// Store an independent copy of one machine-local transcript. The original
+/// project does not have to exist until the user actually resumes the session.
+pub fn import_local(account: &str, id: &str) -> Result<()> {
+    import_selection(account, id, None)
+}
+
+/// A GUI import must still refer to the same file shown in the native preview.
+pub fn import_local_checked(account: &str, expected: &Chat) -> Result<()> {
+    import_selection(account, &expected.id, Some(expected))
+}
+
+fn import_selection(account: &str, id: &str, expected: Option<&Chat>) -> Result<()> {
+    let id = valid_id(id)?;
+    let _lock = operation_lock()?;
+    let from = local_profile()?;
+    let entry = find(&from.join(PROJECTS), &id)?.context(if expected.is_some() {
+        STALE
+    } else {
+        MISSING
+    })?;
+    let to = verified(account)?;
+    ensure!(
+        from.canonicalize()? != to.canonicalize()?,
+        "This session is already in the selected Cusage profile"
+    );
+    if let Some(old) = expected {
+        let (file, metadata) = entry.open()?;
+        ensure!(
+            old.path == entry.path() && unchanged(&old.file, &metadata),
+            STALE
+        );
+        let now = describe(&entry, file, metadata)?;
+        ensure!(
+            old.project == now.project
+                && old.title == now.title
+                && old.bytes == now.bytes
+                && old.modified_at == now.modified_at,
+            STALE
+        );
+    }
+    code::require_inactive_session(&from, &id)?;
+    install_copy(&entry, &to, None, |before| {
+        ensure!(
+            local_profile()? == from && verified(account)? == to,
+            CHANGED
+        );
+        if let Some(old) = expected {
+            ensure!(unchanged(&old.file, before), STALE);
+        }
+        Ok(())
+    })
+}
+
+fn install_copy(
+    entry: &Entry,
+    to: &Path,
+    project: Option<&Path>,
+    revalidate: impl FnOnce(&Metadata) -> Result<()>,
+) -> Result<()> {
+    let root = to.join(PROJECTS);
+    let bucket = entry.bucket_in(&root)?;
+    let mut stage = NamedTempFile::new_in(&bucket)?;
+    let before = snapshot(entry, stage.as_file_mut(), project)?;
+    revalidate(&before)?;
+    code::require_inactive_session(entry.root.parent().context(UNSAFE)?, &entry.id)?;
+    code::require_inactive_session(to, &entry.id)?;
+    ensure!(unchanged(&before, &entry.metadata()?), CHANGED);
+    if let Some(existing) = find(&root, &entry.id)? {
+        ensure!(
+            existing.bucket == entry.bucket && same_bytes(&existing, stage.as_file_mut())?,
             CONFLICT
         );
         return Ok(());
@@ -557,7 +674,7 @@ pub fn copy(source: &str, target: &str, id: &str) -> Result<()> {
         CHANGED
     );
     stage
-        .persist_noclobber(bucket.join(&tx.entry.name))
+        .persist_noclobber(bucket.join(&entry.name))
         .map_err(|err| {
             if err.error.kind() == io::ErrorKind::AlreadyExists {
                 anyhow::anyhow!(CONFLICT)
@@ -580,7 +697,7 @@ pub fn handoff(source: &str, target: &str, id: &str) -> Result<Handoff> {
         fs::set_permissions(private.path(), fs::Permissions::from_mode(0o700))?;
     }
     let mut stage = NamedTempFile::new_in(private.path())?;
-    let before = snapshot(&tx.entry, stage.as_file_mut(), &tx.project)?;
+    let before = snapshot(&tx.entry, stage.as_file_mut(), Some(&tx.project))?;
     ensure!(
         verified(source)? == tx.from && verified(target)? == tx.to,
         CHANGED

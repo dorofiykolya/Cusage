@@ -147,5 +147,7 @@
   "chats.continue.arg.path": "New transcript file path",
   "remove_chats_noninteractive": "Use --yes to confirm removal of local chat copies in a script.",
   "chats.code.remove": "Permanently delete a transcript from this account’s local archive",
-  "remove_archive_question": "Permanently delete this archived session from {name}? [y/N]"
+  "remove_archive_question": "Permanently delete this archived session from {name}? [y/N]",
+  "chats.code.discover": "Find sessions in the local Claude Code profile on this computer",
+  "chats.code.import": "Copy a selected local session into this account’s Claude Code profile"
 }

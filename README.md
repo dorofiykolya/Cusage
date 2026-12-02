@@ -110,17 +110,32 @@ Use the ID printed by `add`. Display names can change. `cusage --help` lists com
 
 ## Continue a conversation on another subscription
 
-Select the source account in the sidebar and open **Chats**. Choose **Claude Code** for a coding session or **Claude Chat** for a conversation from Desktop or claude.ai. The destination is your choice each time you switch.
+Select an account in the sidebar and open **Chats**. The tab opens to the local Claude Code sessions in that account’s connected profile.
 
 ### Claude Code sessions
 
+**Bring in an existing session from a terminal or VS Code.** Select the connected account that should receive the copies. Open **Chats → Find sessions on this computer…**, find the sessions by title and project, and close them in Claude Code. You can select sessions from several projects in one import, including sessions whose project folders have moved. Confirm the import into the displayed account. The original session files stay in their local profile.
+
+Discovery reads the `projects` folder under your usual Claude Code configuration directory (`~/.claude` by default, or `%USERPROFILE%\.claude` on Windows). If you use a custom `CLAUDE_CONFIG_DIR`, launch Cusage or run the CLI with that absolute directory set. Terminal and compatible VS Code sessions can share this history across logins, so choose the destination account yourself. [Claude Code session storage](https://code.claude.com/docs/en/sessions#where-transcripts-are-stored)
+
+**Switch subscriptions with the session history.**
+
 1. In both accounts’ settings, choose the original project folder. The two profiles share the project files on this computer.
-2. Close the session in Claude Code. In **Chats → Claude Code**, find it by title, select it and choose the destination account.
+2. Close the session in Claude Code. In the source account’s **Chats** tab, find it by title, select it and choose the destination account.
 3. Choose **Continue in new branch**. Cusage starts the official CLI in a terminal with the destination profile and a snapshot of the selected transcript. Type your next message there. Claude assigns the branch its own session ID. To switch back later, select the newer branch under the account where you continued.
 
 **Copy selected** keeps an exact copy of a closed session in the destination profile. Repeating a copy is safe. If the destination already has different messages under that ID, use **Continue in new branch** to keep both histories. To remove sessions from a profile’s active list, select them and choose **Archive selected**. Under **Archived**, you can restore a session or permanently delete its archived main transcript after confirmation.
 
-The list covers main session transcripts saved locally under the account’s connected Claude Code profile, including compatible VS Code sessions launched with that profile. The transfer includes the main transcript. Project files stay in their original folder. Attachments stored separately, subagent transcripts, credentials and account settings stay in their respective profiles. If a session is missing, check which profile created it. Claude Code must support listing active sessions and resuming from a transcript path. [Claude Code sessions](https://code.claude.com/docs/en/sessions) · [Managing sessions across hosts](https://code.claude.com/docs/en/agent-sdk/sessions#resume-across-hosts)
+The transfer includes the main transcript. Project files stay in their original folder. Attachments stored separately, subagent transcripts, credentials and account settings stay in their respective profiles. Claude Code must support listing active sessions and resuming from a transcript path. [Managing sessions across hosts](https://code.claude.com/docs/en/agent-sdk/sessions#resume-across-hosts)
+
+In the CLI, `discover` lists sessions in the local Claude Code profile and `list` shows sessions in the selected Cusage account. Replace `work` and `personal` with IDs from `cusage list`, and `SESSION_ID` with the ID of the session you selected. Add `--json` to either listing command for scripts.
+
+```sh
+cusage chats code discover
+cusage chats code import work SESSION_ID
+cusage chats code list work
+cusage chats code continue work personal SESSION_ID
+```
 
 ### Claude Chat in Desktop and on the web
 
@@ -134,8 +149,6 @@ Anthropic supports exporting personal Claude data. Its personal accounts have no
 In the terminal, start with `cusage chats --help`. In the examples below, replace `work`, `personal` and `CHAT_ID` with IDs from your lists.
 
 ```sh
-cusage chats code list work
-cusage chats code continue work personal CHAT_ID
 cusage chats preview conversations.json
 cusage chats import work conversations.json CHAT_ID
 cusage chats list work

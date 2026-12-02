@@ -1231,5 +1231,50 @@
     "Der Sitzungsspeicher muss im ausgewählten Cusage-Profil liegen",
     "Сесії Claude Code мають зберігатися в межах вибраного профілю Cusage",
     "Les sessions Claude Code doivent être stockées dans le profil Cusage sélectionné"
+  ],
+  "Find sessions on this computer again before importing": [
+    "Find sessions on this computer again before importing",
+    "Vuelve a buscar las sesiones en este equipo antes de importarlas",
+    "Procure novamente as sessões neste computador antes de importar",
+    "Cerca di nuovo le sessioni su questo computer prima di importarle",
+    "Suche vor dem Import erneut nach Sitzungen auf diesem Computer",
+    "Перш ніж імпортувати, повторіть пошук сесій на цьому комп’ютері",
+    "Relancez la recherche de sessions sur cet ordinateur avant l’importation"
+  ],
+  "Set CLAUDE_CONFIG_DIR to an absolute local profile directory": [
+    "Set CLAUDE_CONFIG_DIR to an absolute local profile directory",
+    "Define CLAUDE_CONFIG_DIR con la ruta absoluta del perfil local",
+    "Defina CLAUDE_CONFIG_DIR com o caminho absoluto do perfil local",
+    "Imposta CLAUDE_CONFIG_DIR sul percorso assoluto del profilo locale",
+    "Setze CLAUDE_CONFIG_DIR auf den absoluten Pfad zum lokalen Profil",
+    "Укажіть у CLAUDE_CONFIG_DIR абсолютний шлях до локального профілю",
+    "Définissez CLAUDE_CONFIG_DIR avec le chemin absolu du profil local"
+  ],
+  "Cannot locate the local Claude Code profile": [
+    "Cannot locate the local Claude Code profile",
+    "No se ha podido localizar el perfil local de Claude Code",
+    "Não foi possível localizar o perfil local do Claude Code",
+    "Impossibile trovare il profilo locale di Claude Code",
+    "Das lokale Claude-Code-Profil konnte nicht gefunden werden",
+    "Не вдалося знайти локальний профіль Claude Code",
+    "Impossible de trouver le profil Claude Code local"
+  ],
+  "This session is already in the selected Cusage profile": [
+    "This session is already in the selected Cusage profile",
+    "Esta sesión ya está en el perfil de Cusage seleccionado",
+    "Esta sessão já está no perfil Cusage selecionado",
+    "Questa sessione è già nel profilo Cusage selezionato",
+    "Diese Sitzung befindet sich bereits im ausgewählten Cusage-Profil",
+    "Ця сесія вже є у вибраному профілі Cusage",
+    "Cette session figure déjà dans le profil Cusage sélectionné"
+  ],
+  "The local session changed. Refresh the list and select it again": [
+    "The local session changed. Refresh the list and select it again",
+    "La sesión local ha cambiado. Actualiza la lista y selecciónala de nuevo",
+    "A sessão local mudou. Atualize a lista e volte a selecioná-la",
+    "La sessione locale è cambiata. Aggiorna l’elenco e selezionala di nuovo",
+    "Die lokale Sitzung hat sich geändert. Aktualisiere die Liste und wähle sie erneut aus",
+    "Локальна сесія змінилася. Оновіть список і виберіть її ще раз",
+    "La session locale a changé. Actualisez la liste et sélectionnez-la à nouveau"
   ]
 }

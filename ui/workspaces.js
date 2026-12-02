@@ -38,6 +38,8 @@
   }
   window.CusageWorkspaces = {
     openCodeButton() { return button('code', 'code'); },
+    loginButton() { return button('login', 'login'); },
+    projectActions,
     overview(account) {
       const preview = account.workspace_dir ? `<code class="path">${html(account.workspace_dir)}</code>` : label('unset');
       return `<section class="section" data-ws-section="${html(account.id)}"><h2 class="section-title">${label('workspace')}</h2>

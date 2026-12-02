@@ -27,10 +27,11 @@ const CusageChats = (() => {
   }
 
   function mount(account, records) {
-    const initial = !view || view.id !== account.id;
+    const mode = view?.mode || 'code';
+    const initial = !view || view.id !== account.id || (mode === 'code' && !view.preview && !!view.account.code_paired !== !!account.code_paired);
     if (initial) {
       leave();
-      view = {id:account.id, mode:'chat', archived:false, target:account.id, items:[], selected:new Set(),
+      view = {id:account.id, mode, archived:false, target:account.id, items:[], selected:new Set(),
         preview:null, filter:'', limit:pageSize, busy:false, note:'', error:''};
     }
     view.account = account;
@@ -77,7 +78,12 @@ const CusageChats = (() => {
         details.push(t('chatOrigin',{account:origin?.name || row.origin_account}));
       }
       return `<label class="chat-row"><input type="checkbox" data-chat-id="${html(row.id)}"${s.selected.has(row.id) ? ' checked' : ''}${s.busy ? ' disabled' : ''}><span><strong>${html(row.title || row.id)}</strong>${details.filter(Boolean).length ? `<small>${html(details.filter(Boolean).join(' · '))}</small>` : ''}</span></label>`;
-    }).join('') || `<p class="muted">${t(s.filter ? 'chatNoMatches' : s.preview ? 'chatEmptyExport' : s.mode === 'code' ? 'chatEmptySessions' : 'chatEmpty')}</p>`;
+    }).join('');
+    if (!shown.length && !s.busy && !s.error) {
+      const empty = s.filter ? 'chatNoMatches' : s.preview ? (s.mode === 'code' ? 'chatDeviceEmpty' : 'chatEmptyExport')
+        : s.mode === 'code' ? (s.archived ? 'chatEmptyArchive' : 'chatEmptySessions') : 'chatEmpty';
+      list.innerHTML = `<p class="muted">${t(empty)}</p>`;
+    }
     document.querySelector('#chat-more').hidden = matches.length <= shown.length;
     controls(s);
   }
@@ -96,7 +102,7 @@ const CusageChats = (() => {
     all.disabled = s.busy || !shown.length;
     panel.querySelector('#chat-count').textContent = t('chatCount',{n:count});
     for (const [action, enabled] of Object.entries({
-      import:count > 0, copy:other && count > 0, delete:count > 0, archive:count > 0,
+      import:count > 0 && (s.mode !== 'code' || s.account.code_paired), copy:other && count > 0, delete:count > 0, archive:count > 0,
       restore:count > 0, continue:targetAvailable && count === 1
     })) {
       const control = panel.querySelector(`[data-chat-action="${action}"]`);
@@ -116,20 +122,24 @@ const CusageChats = (() => {
     const disabled = s.busy ? 'disabled' : '';
     const code = s.mode === 'code';
     const connected = !code || s.account.code_paired;
+    const showList = connected || !!s.preview;
     const source = accountLabel(s.account);
-    const heading = s.preview ? t('chatSelectImport') : t(code ? (s.archived ? 'chatArchived' : 'chatSessions') : 'chatLibrary');
+    const heading = s.preview ? t(code ? 'chatDeviceSessions' : 'chatSelectImport') : t(code ? (s.archived ? 'chatArchived' : 'chatSessions') : 'chatLibrary');
     panel.innerHTML = `<div class="chat-toolbar">
-      <div class="chat-modes">${btn('chat','Claude Chat',`aria-pressed="${!code}" ${disabled}`)}${btn('code','Claude Code',`aria-pressed="${code}" ${disabled}`)}</div>
+      <div class="chat-modes">${btn('code','Claude Code',`aria-pressed="${code}" ${disabled}`)}${btn('chat','Claude Chat',`aria-pressed="${!code}" ${disabled}`)}</div>
       ${connected && !s.preview ? btn('refresh',t('chatRefresh'),disabled) : ''}</div>
       <h2 class="section-title chat-heading">${html(heading)}</h2>
-      ${!connected ? `<p class="muted">${t('chatNoCode')}</p>` : `
+      ${!showList ? `<p class="chat-intro muted">${t('chatNoCode')}</p><div class="actions" data-ws-section="${html(s.id)}">${btn('discover',t('chatDeviceFind'),disabled)}${CusageWorkspaces.loginButton()}</div>` : `
+      ${code && s.preview ? `<p class="chat-intro muted">${html(t('chatDeviceInfo',{account:source}))}</p>` : ''}
       ${!s.preview ? `<p class="chat-intro muted">${t(code ? 'chatCodeInfo' : 'chatImportInfo')}</p>
-        ${code ? btn('archived',t(s.archived ? 'chatSessions' : 'chatArchived'),disabled) : `<div class="chat-cloud-links">${btn('pick',t('chatPick'),disabled)}${btn('export',t('chatOpenExport'),disabled)}${btn('history',t('chatOpenHistory'),disabled)}</div>`}` : ''}
+        ${code ? `<div class="actions">${!s.archived ? btn('discover',t('chatDeviceFind'),disabled) : ''}${btn('archived',t(s.archived ? 'chatSessions' : 'chatArchived'),disabled)}</div>` : `<div class="chat-cloud-links">${btn('pick',t('chatPick'),disabled)}${btn('export',t('chatOpenExport'),disabled)}${btn('history',t('chatOpenHistory'),disabled)}</div>`}` : ''}
       ${rows(s).length ? `<div><input class="chat-filter" id="chat-filter" type="search" autocomplete="off" placeholder="${html(t('chatFilter'))}" aria-label="${html(t('chatFilter'))}" value="${html(s.filter)}" ${disabled}></div>` : ''}
       <div class="chat-list-head"${rows(s).length ? '' : ' hidden'}><label><input id="chat-select-shown" type="checkbox">${t('chatAll')}</label><span id="chat-count" class="muted"></span></div>
       <div id="chat-rows" class="chat-list"></div>${btn('more',t('chatMore'),disabled)}
+      ${code && !s.archived && !s.preview && !s.items.length && !s.busy && !s.error ? `<div data-ws-section="${html(s.id)}">${CusageWorkspaces.projectActions(s.account)}</div>` : ''}
       <div class="chat-tools">${s.preview ?
-        `<div class="actions">${btn('import',t('chatImportTo',{account:source}))}${btn('cancel',t('cancel'),disabled)}</div>` :
+        `<div class="actions">${btn('import',t('chatImportTo',{account:source}))}${btn('cancel',t('cancel'),disabled)}</div>
+          ${!connected ? `<p class="chat-intro muted">${t('chatDeviceConnect')}</p><div class="actions" data-ws-section="${html(s.id)}">${CusageWorkspaces.loginButton()}</div>` : ''}` :
         s.archived && rows(s).length ? `<div class="actions">${btn('restore',t('chatRestore'))}${btn('delete',t('chatDeleteArchive'),'aria-haspopup="dialog"')}</div>` :
         rows(s).length ? `<label for="chat-target">${t('chatTarget')}</label>
           <select id="chat-target" ${disabled}>${s.target ? '' : `<option value="">${t('chatChooseTarget')}</option>`}${targets(s).map(a => `<option value="${html(a.id)}"${a.id === s.target ? ' selected' : ''}>${html(accountLabel(a))}</option>`).join('')}</select>
@@ -137,7 +147,7 @@ const CusageChats = (() => {
           <p class="muted">${t(code ? 'chatCodeTransferInfo' : 'chatHandoffInfo')}</p>` : ''}</div>`}
       <p class="chat-feedback muted" role="status">${html(s.busy ? t('chatWorking') : s.note)}</p>
       ${s.error ? `<p class="error chat-feedback" role="alert">${html(s.error)}</p>` : ''}`;
-    if (connected) {
+    if (showList) {
       fillList(s);
       panel.querySelector('#chat-rows').scrollTop = s.scroll || 0;
     }
@@ -152,7 +162,7 @@ const CusageChats = (() => {
     if (s !== view) return;
     if (!Array.isArray(items)) throw new Error(t('badResponse'));
     s.items = items;
-    const ids = new Set(items.map(r => r.id));
+    const ids = new Set(rows(s).map(r => r.id));
     for (const id of s.selected) if (!ids.has(id)) s.selected.delete(id);
   }
 
@@ -228,6 +238,10 @@ const CusageChats = (() => {
         ++done;
         s.selected.delete(chat);
       }
+      if (action === 'import' && done === ids.length) {
+        resetList(s);
+        if (!s.target) s.target = s.id;
+      }
       s.note = action === 'copy' ? t('chatCopied',{n:done,account:targetName}) : t('chatDone',{n:done});
     } else {
       const args = action === 'import' ? {id,path:s.preview.path,ids} : action === 'copy' ? params : {id,ids};
@@ -275,6 +289,12 @@ const CusageChats = (() => {
         if (action !== 'archived') s.mode = action;
         if (!targets(s).some(a => a.id === s.target)) s.target = s.id;
         await load(s);
+      } else if (action === 'discover') {
+        const items = await dispatch('code_chat_discover',{id:s.id});
+        if (s !== view) return;
+        if (!Array.isArray(items)) throw new Error(t('badResponse'));
+        resetList(s);
+        s.preview = {items};
       } else if (action === 'refresh') await load(s);
       else if (action === 'history' || action === 'export') {
         await dispatch('chat_open_' + action,{id:s.id});
@@ -286,7 +306,10 @@ const CusageChats = (() => {
         if (!Array.isArray(preview.items) || !preview.path) throw new Error(t('badResponse'));
         resetList(s);
         s.preview = preview;
-      } else if (action === 'cancel') resetList(s);
+      } else if (action === 'cancel') {
+        resetList(s);
+        await load(s);
+      }
       else await changeSelected(s,action,[...s.selected]);
     });
   });

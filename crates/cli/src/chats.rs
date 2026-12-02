@@ -55,6 +55,14 @@ pub enum ChatCommand {
 
 #[derive(Subcommand)]
 pub enum CodeCommand {
+    Discover {
+        #[arg(long)]
+        json: bool,
+    },
+    Import {
+        id: String,
+        chat: String,
+    },
     List {
         id: String,
         #[arg(long)]
@@ -107,6 +115,25 @@ fn display(chats: &[library::Chat], json: bool, l: &Catalog) -> Result<()> {
                     .unwrap_or("—")
                     .replace(char::is_control, " "),
                 chat.title.replace(char::is_control, " ")
+            );
+        }
+    }
+    Ok(())
+}
+
+fn display_sessions(items: &[sessions::Chat], json: bool, l: &Catalog) -> Result<()> {
+    if json {
+        println!("{}", serde_json::to_string_pretty(items)?);
+    } else if items.is_empty() {
+        println!("{}", l.text("empty_chats"));
+    } else {
+        for item in items {
+            println!(
+                "{}  {}  {}  {}",
+                item.id,
+                crate::stamp(item.modified_at),
+                item.title.replace(char::is_control, " "),
+                item.project.replace(char::is_control, " ")
             );
         }
     }
@@ -172,22 +199,12 @@ pub fn run(command: ChatCommand, l: &Catalog) -> Result<()> {
         ChatCommand::Code { command } => match command {
             CodeCommand::List { id, archived, json } => {
                 let items = sessions::list(&id, archived)?;
-                if json {
-                    println!("{}", serde_json::to_string_pretty(&items)?);
-                } else if items.is_empty() {
-                    println!("{}", l.text("empty_chats"));
-                } else {
-                    for item in items {
-                        println!(
-                            "{}  {}  {}  {}",
-                            item.id,
-                            crate::stamp(item.modified_at),
-                            item.title.replace(char::is_control, " "),
-                            item.project.replace(char::is_control, " ")
-                        );
-                    }
-                }
+                display_sessions(&items, json, l)?;
             }
+            CodeCommand::Discover { json } => {
+                display_sessions(&sessions::discover_local()?, json, l)?
+            }
+            CodeCommand::Import { id, chat } => sessions::import_local(&id, &chat)?,
             CodeCommand::Copy { id, target, chat } => sessions::copy(&id, &target, &chat)?,
             CodeCommand::Archive { id, chat } => sessions::archive(&id, &chat)?,
             CodeCommand::Restore { id, chat } => sessions::restore(&id, &chat)?,
