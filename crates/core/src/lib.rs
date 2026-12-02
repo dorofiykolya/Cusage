@@ -6,6 +6,7 @@ use details::store_usage_report;
 pub use details::{AccountDetails, ExtraUsage};
 pub mod integration;
 pub mod language;
+pub mod launch;
 pub mod workspace;
 
 use anyhow::{anyhow, bail, ensure, Context, Result};
@@ -101,8 +102,35 @@ pub struct Window {
     pub is_active: Option<bool>,
     #[serde(default)]
     pub observed_at: i64,
+    /// Whole percent of this period already elapsed when this quota was measured.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub elapsed_percent_at_observation: Option<u8>,
     #[serde(default)]
     pub source: String,
+}
+
+impl Window {
+    fn elapsed_at_observation(&self, now: i64) -> Option<u8> {
+        let duration = match self.key.as_str() {
+            "five_hour" => 5 * 3_600,
+            "seven_day" => 7 * 86_400,
+            key if key.starts_with("seven_day_") => 7 * 86_400,
+            _ => return None,
+        };
+        let reset = self.reset_at?;
+        if !(0.0..=100.0).contains(&self.used_percent)
+            || self.observed_at <= 0
+            || self.observed_at > now
+            || reset <= now
+        {
+            return None;
+        }
+        let remaining = reset - self.observed_at;
+        if remaining > duration {
+            return None;
+        }
+        Some(((duration - remaining) * 100 / duration) as u8)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -432,6 +460,7 @@ fn read_accounts(db: &Connection, id: Option<&str>) -> Result<Vec<Account>> {
     )?;
     let mut rows = stmt.query([id])?;
     let mut accounts: Vec<Account> = Vec::new();
+    let read_at = now();
     while let Some(row) = rows.next()? {
         let account_id: String = row.get(0)?;
         if accounts.last().map(|a| &a.id) != Some(&account_id) {
@@ -474,6 +503,7 @@ fn read_accounts(db: &Connection, id: Option<&str>) -> Result<Vec<Account>> {
                 for mut w in serde_json::from_str::<Vec<Window>>(&payload)? {
                     w.source = source.clone();
                     w.observed_at = at;
+                    w.elapsed_percent_at_observation = w.elapsed_at_observation(read_at);
                     if let Some(previous) = account.windows.iter_mut().find(|v| v.key == w.key) {
                         *previous = w;
                     } else {
@@ -505,4 +535,39 @@ fn read_accounts(db: &Connection, id: Option<&str>) -> Result<Vec<Account>> {
         });
     }
     Ok(accounts)
+}
+
+#[cfg(test)]
+mod window_tests {
+    use super::*;
+
+    #[test]
+    fn compares_only_known_live_periods_at_their_measurement_time() {
+        let at = 1_800_000_000;
+        let mut window = Window {
+            key: "five_hour".into(),
+            observed_at: at,
+            reset_at: Some(at + 9_000),
+            used_percent: 65.0,
+            ..Window::default()
+        };
+        assert_eq!(window.elapsed_at_observation(at + 600), Some(50));
+        assert_eq!(window.elapsed_at_observation(at - 1), None);
+        assert_eq!(window.elapsed_at_observation(at + 9_000), None);
+        window.reset_at = Some(at + 18_001);
+        assert_eq!(window.elapsed_at_observation(at), None);
+        window.reset_at = Some(at + 18_000);
+        assert_eq!(window.elapsed_at_observation(at), Some(0));
+        window.key = "seven_day_opus".into();
+        window.reset_at = Some(at + 151_200);
+        assert_eq!(window.elapsed_at_observation(at), Some(75));
+        window.used_percent = f64::NAN;
+        assert_eq!(window.elapsed_at_observation(at), None);
+        window.used_percent = 100.0;
+        window.key = "monthly".into();
+        assert_eq!(window.elapsed_at_observation(at), None);
+        window.key = "seven_day".into();
+        window.reset_at = None;
+        assert_eq!(window.elapsed_at_observation(at), None);
+    }
 }

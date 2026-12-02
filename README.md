@@ -62,7 +62,7 @@ While that browser profile is running, the extension refreshes its Usage tab and
 
 Select the account in the sidebar, open **Settings → Profile → Remove account**, and confirm its name in the dialog. If you have a record awaiting its first sign-in, **Remove account** is on its sign-in screen.
 
-Cusage removes the local account, its saved quota and billing readings, and its browser and workspace links. Your Claude subscription, project files and Claude Code profile (including its login and conversations) stay available. From a terminal, use `cusage list` to find the ID, then run `cusage remove <id>`. Scripts can pass `--yes` to confirm.
+Cusage removes the local account, its saved quota and billing readings, and its browser and workspace links. Your Claude subscription, project files and Claude Code profile (including its login and conversations) stay available. Desktop, browser and editor profile files also remain on disk. On Windows, Cusage stores native Desktop profiles under `%USERPROFILE%\.cusage\launch-profiles` by default so they survive a Claude Desktop reinstall. To end a Chat session on this computer, sign out in its dedicated window before removing the account. From a terminal, use `cusage list` to find the ID, then run `cusage remove <id>`. Scripts can pass `--yes` to confirm.
 
 ## What the numbers mean
 
@@ -73,27 +73,46 @@ Cusage removes the local account, its saved quota and billing readings, and its 
 | One-time reset | Available, unavailable or unknown, according to what the Usage page explicitly offers. Redeem it in Claude. |
 | Billing | The plan, displayed price and billing period, and next renewal if present. Mobile stores may manage the actual charge. |
 
+Expand a five-hour or weekly window to compare the share of the period elapsed with the share of quota used at the last reading. For example, halfway through a week you might already have used 65% of the weekly quota. The comparison also appears in `cusage show <id>` when the reset time is known and still ahead.
+
 The ring beside each account shows its lowest known remaining quota. Its center identifies the period. The two figures under the name show both windows. Green, amber and coral indicate above 45%, up to 45%, and up to 15% remaining. A dashed ring means neither window has a current percentage.
 
 The collector recognizes English labels on personal subscription pages. Workspace names, account identifiers and amounts shown by Claude keep their original spelling. Use the globe in the sidebar to choose English, Spanish, Portuguese, Italian, German, Ukrainian or French. The appearance icon beside it switches between system, light and dark themes. [Claude usage limits](https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work) · [Subscription invoices](https://support.claude.com/en/articles/16607638-understanding-your-pro-max-or-ultra-plan-invoices)
 
-## Work on the same project with different accounts
+## Open Claude with the selected account
 
-Create two Cusage accounts and choose the same project folder in each account’s settings. Sign in to Claude Code once for each profile. Use the account’s Claude Code launch action to open the configured project. Each launch sets a separate `CLAUDE_CONFIG_DIR`. The project files and Git working tree are shared, so the next account sees the edits left on disk. The ordinary **Open Claude** action opens Claude Desktop with its current session, or Claude in your default browser if the desktop app is unavailable.
+Select the account in the sidebar and open **Overview → Workspace**.
 
-The same workflow is available from a terminal, including the VS Code integrated terminal. Install the official `claude` command for this integration. `code login` opens Claude’s authentication flow. `code run` verifies the account before launching, uses the configured folder if present and otherwise uses your terminal’s current directory. Claude Code can supply usage windows through its status line after a model response. [Claude Code settings](https://code.claude.com/docs/en/settings) · [Status line fields](https://code.claude.com/docs/en/statusline#rate-limit-usage)
+- **Open Claude** opens or activates a Claude Desktop profile dedicated to that Cusage account on supported installations. On first use, sign in with the email shown in Cusage and enter the email code in that same Desktop window. Your usual Claude Desktop window can stay open.
+- **Open in browser** opens Claude in a separate, saved Chrome, Edge or Chromium profile for the account. Use this option for Google or SSO sign-in. Cusage also uses this route when it cannot launch a supported isolated Desktop installation.
+- **Open in VS Code** opens the configured project in a separate editor window with the account’s verified Claude Code profile. Choose the project folder when prompted. The window can use your installed VS Code extensions. If needed, install the official Claude Code extension there.
+
+Chat and Claude Code have separate sign-ins. Complete Chat sign-in once per account in each app you use. On later launches the same profile keeps its Chat session until Claude asks you to sign in again.
+
+### Use one project with two accounts
+
+Choose the same project folder in both accounts’ settings. Launch VS Code or Claude Code from the desired account. Both see the files and uncommitted changes in that folder. Each uses its own Claude Code configuration and sign-in. The terminal command `code run` uses the configured project or your current directory. [Claude Code settings](https://code.claude.com/docs/en/settings) · [VS Code command line](https://code.visualstudio.com/docs/configure/command-line)
 
 ```sh
 cusage add Work
 cusage list
+cusage open work
+cusage open work --web
 cusage code workspace work "/absolute/path/to/project"
 cusage code login work
+cusage open work --vscode
 cusage code run work
 cusage show work --json
 cusage watch work --interval 5
 ```
 
 Use the ID printed by `add`. Display names can change. `cusage --help` lists commands and `cusage --lang fr list` overrides the saved language for one command. JSON field names stay the same in every language. **CLI guide** in the GUI fills in the selected account ID and quotes the path for your shell.
+
+### Related open source work
+
+Three MIT-licensed projects informed the account launchers. The Desktop launcher uses separate application directories and reactivates the selected macOS window. The editor launcher opens the project with its own VS Code user data and Claude Code profile. [thomasog/multi-claude](https://github.com/thomasog/multi-claude/blob/6e231128ba3c68029f76652d546c07798899b754/README.md) · [swissgrammie/claude-many](https://github.com/swissgrammie/claude-many/blob/491c4b3e3ebedd9e601502b628a55a3b286a8c8e/claude-many/Models/ProfileManager.swift) · [jakoes-wu/multi-claude](https://github.com/jakoes-wu/multi-claude/blob/ce8b7c322b705946de924f579d9d998db463e218/docs/feature/feature-vscode-launch.md)
+
+CodexBar’s pace display inspired the comparison between quota used and time elapsed in each window. Cusage calculates it from the account’s latest reading. [CodexBar pace tracking](https://github.com/steipete/CodexBar/blob/a26ca57b518667a659d69524c473af2735069612/docs/ui.md#pace-tracking)
 
 ## Updates and local data
 

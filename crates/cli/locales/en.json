@@ -112,5 +112,11 @@
   "pref.autoMemoryEnabled": "Automatic memory",
   "pref.fastMode": "Fast mode",
   "pref.cleanupPeriodDays": "History retention (days)",
-  "refresh_show": "Show saved account details with {command}."
+  "refresh_show": "Show saved account details with {command}.",
+  "open": "Open Claude for this account",
+  "arg.web": "Open Claude in a separate browser profile",
+  "arg.vscode": "Open the project in VS Code for this account",
+  "first_chat_signin": "Sign in as {account} in the new window. For Desktop email sign-in, enter the one-time code in that window.",
+  "open_web": "Browser",
+  "quota_at_check": "At last check, {elapsed}% of the period had elapsed and {used}% of the quota was used."
 }

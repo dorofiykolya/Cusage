@@ -99,8 +99,10 @@ function profileInfo(a) {
 }
 
 function windowDetails(w) {
+  const elapsed = w.elapsed_percent_at_observation;
   const facts = factList([
     ['usedQuota',Number.isFinite(w.used_percent) ? percent(w.used_percent) : ''],
+    ['elapsedAtCheck',Number.isInteger(elapsed) && usable(w) ? percent(elapsed) : ''],
     ['limitKind',w.kind], ['limitGroup',w.group], ['modelName',w.model], ['surface',w.surface],
     ['severity',severityLabel(w.severity)], ['featuredLimit',typeof w.is_active === 'boolean' ? t(w.is_active ? 'yesState' : 'noState') : ''],
   ]);

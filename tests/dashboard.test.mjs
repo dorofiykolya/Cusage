@@ -35,6 +35,9 @@ function installFixture(empty) {
     if (action === "auth_cancel") return fixture.auth = {state:"idle"};
     if (action === "browser_pairing") return fixture.receipt;
     if (action === "setup_browser") return {path:"/demo/extensions/Cusage"};
+    if (action === "workspace_open_default") return {target:"desktop", first_launch:true};
+    if (action === "workspace_open_web") return {target:"web", first_launch:true};
+    if (action === "workspace_open_editor") return {target:"vscode", first_launch:true};
     if (action === "usage_refresh") {
       if (fixture.holdUsage) await new Promise(resolve => { fixture.finishUsage = resolve; });
       const account = records.find(a => a.id === params.id);
@@ -115,6 +118,24 @@ async function openDashboard(t, empty = false) {
     'document.querySelectorAll("#accounts [data-select]").length === 6');
   return {send, evaluate, waitFor};
 }
+
+test("chat, browser and editor launch for the selected account", {timeout:45000}, async t => {
+  const {evaluate,waitFor} = await openDashboard(t);
+  await evaluate(`Object.assign(fixture.records[1],{authenticated:true,code_paired:true,
+    verified_email:"second@example.test"}); fixture.poll()`);
+  await evaluate(`document.querySelector('[data-select="medium"]').click()`);
+  await waitFor(`document.querySelector('.ws-panel')?.textContent.includes('second@example.test')`);
+  for (const [control, expected] of [['open','workspace_open_default'],['web','workspace_open_web'],['editor','workspace_open_editor']]) {
+    await evaluate(`document.querySelector('[data-ws-action="${control}"]').click()`);
+    await waitFor(`fixture.calls.some(c=>c.action==="${expected}" && c.params.id==="medium")`);
+  }
+  await evaluate(`document.querySelector('[data-select="low"]').click();
+    document.querySelector('[data-ws-action="open"]').click()`);
+  await waitFor(`fixture.calls.some(c=>c.action==="workspace_open_default" && c.params.id==="low")`);
+  assert.deepEqual(await evaluate('fixture.calls.filter(c=>c.action.startsWith("workspace_open")).map(c=>c.params.id)'),
+    ["medium","medium","medium","low"]);
+  assert.deepEqual(await evaluate('fixtureErrors'),[]);
+});
 
 test("sidebar rings, narrow translated layouts, and keyboard state across polls", {timeout:45000}, async t => {
   const {send, evaluate, waitFor} = await openDashboard(t);
@@ -369,7 +390,8 @@ test("account details show observed fields and preserve disclosure state across 
         env:{PRIVATE:"must-never-render"}},
       extra_usage:{is_enabled:true,used_credits:0,monthly_limit:2500,utilization:0,currency:"USD",observed_at:at}, observed_at:at};
     person.billing = {plan:"Max",price:"$20",observed_at:at,source:"browser"};
-    Object.assign(person.windows[0],{group:"subscription",kind:"session",severity:"warning",is_active:false,model:"Haiku"});
+    Object.assign(person.windows[0],{group:"subscription",kind:"session",severity:"warning",is_active:false,model:"Haiku",
+      observed_at:at-60, reset_at:at-60+9000, elapsed_percent_at_observation:50});
     fixture.poll()`);
   await waitFor(`document.querySelector("#account-info")?.checkVisibility()`);
   const info = 'document.querySelector("#account-info")';
@@ -402,6 +424,9 @@ test("account details show observed fields and preserve disclosure state across 
   assert.ok(!Object.hasOwn(update,"Extra usage spend"));
   assert.ok(await evaluate(`document.querySelector('#claude-profile-details').open && document.querySelector('#limit-detail-five_hour').open
     && document.activeElement.id==='profile-details-toggle'`));
+  const elapsed = await evaluate(`Array.from(document.querySelectorAll('#limit-detail-five_hour dt')).find(e=>e.textContent==='Time elapsed at last check')?.nextElementSibling.innerText`);
+  assert.equal(elapsed, "50%");
+  assert.ok(!await evaluate(`windowDetails({...person.windows[0],reset_at:at-1}).includes('Time elapsed at last check')`));
   await send("Emulation.setDeviceMetricsOverride",{width:320,height:700,deviceScaleFactor:1,mobile:false});
   const labels = new Set();
   for (const lang of ["en","de","es","it","pt","uk","fr"]) {

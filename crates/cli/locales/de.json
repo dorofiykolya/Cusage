@@ -112,5 +112,11 @@
   "pref.autoMemoryEnabled": "Automatischer Speicher",
   "pref.fastMode": "Schnellmodus",
   "pref.cleanupPeriodDays": "Verlaufsaufbewahrung (Tage)",
-  "refresh_show": "Gespeicherte Kontodaten mit {command} anzeigen."
+  "refresh_show": "Gespeicherte Kontodaten mit {command} anzeigen.",
+  "open": "Claude für dieses Konto öffnen",
+  "arg.web": "Claude in einem eigenen Browserprofil öffnen",
+  "arg.vscode": "Projekt in VS Code für dieses Konto öffnen",
+  "first_chat_signin": "Melde dich im neuen Fenster als {account} an. Bei der Desktop-Anmeldung per E-Mail gib den Einmalcode in diesem Fenster ein.",
+  "open_web": "Browser",
+  "quota_at_check": "Bei der letzten Prüfung waren {elapsed} % des Zeitraums verstrichen und {used} % des Kontingents verbraucht."
 }

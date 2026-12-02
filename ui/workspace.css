@@ -20,8 +20,10 @@
   display: grid;
   justify-items: start;
   gap: 12px;
+  overflow-wrap: anywhere;
 }
-.ws-directory + .ws-launch {
+.ws-launch + .ws-launch,
+.ws-project {
   border-block-start: 1px solid var(--line);
   padding-block-start: 16px;
 }

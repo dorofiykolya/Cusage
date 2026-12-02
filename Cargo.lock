@@ -597,7 +597,7 @@ dependencies = [
 
 [[package]]
 name = "cusage"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "anyhow",
  "chrono",
@@ -608,11 +608,13 @@ dependencies = [
 
 [[package]]
 name = "cusage-core"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
  "chrono",
+ "core-foundation",
+ "core-foundation-sys",
  "directories",
  "rusqlite",
  "serde",
@@ -620,11 +622,12 @@ dependencies = [
  "sha2",
  "sys-locale",
  "tempfile",
+ "winreg",
 ]
 
 [[package]]
 name = "cusage-desktop"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "anyhow",
  "cusage-core",

@@ -34,6 +34,13 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    Open {
+        id: String,
+        #[arg(long, conflicts_with = "vscode")]
+        web: bool,
+        #[arg(long)]
+        vscode: bool,
+    },
     Watch {
         id: Option<String>,
         #[arg(long, default_value_t=5, value_parser=clap::value_parser!(u64).range(1..=3600))]
@@ -217,6 +224,16 @@ fn details(a: &Account, l: &Catalog) -> String {
             remaining(w, now, l),
             stamp(w.observed_at)
         ));
+        if let Some(elapsed) = w
+            .elapsed_percent_at_observation
+            .filter(|_| w.reset_at.is_some_and(|at| at > now))
+        {
+            let comparison = l
+                .text("quota_at_check")
+                .replace("{elapsed}", &elapsed.to_string())
+                .replace("{used}", &w.used_percent.to_string());
+            lines.push(format!("  {comparison}"));
+        }
     }
     if a.windows.is_empty() {
         lines.push(l.text("no_limits").into());
@@ -268,6 +285,26 @@ fn run(command: Cmd, l: &Catalog) -> Result<()> {
         core::code::refresh_usage(id)?;
     }
     match command {
+        Cmd::Open { id, web, vscode } => {
+            let account = core::get_account(&id)?;
+            let opened = if web {
+                core::launch::open_web(&id)?
+            } else if vscode {
+                core::launch::open_editor(&id)?
+            } else {
+                core::launch::open(&id)?
+            };
+            let target = match opened.target {
+                "web" => l.text("open_web"),
+                "vscode" => "VS Code",
+                _ => "Claude Desktop",
+            };
+            let name = account.verified_email.as_deref().unwrap_or(&account.name);
+            println!("{target} · {name}");
+            if opened.first_launch && !vscode {
+                println!("{}", l.text("first_chat_signin").replace("{account}", name));
+            }
+        }
         Cmd::List { json } => {
             let a = core::list_accounts()?;
             println!(

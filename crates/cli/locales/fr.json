@@ -112,5 +112,11 @@
   "pref.autoMemoryEnabled": "Mémoire automatique",
   "pref.fastMode": "Mode rapide",
   "pref.cleanupPeriodDays": "Conservation de l’historique (jours)",
-  "refresh_show": "Consultez les informations enregistrées du compte avec {command}."
+  "refresh_show": "Consultez les informations enregistrées du compte avec {command}.",
+  "open": "Ouvrir Claude pour ce compte",
+  "arg.web": "Ouvrir Claude dans un profil de navigateur distinct",
+  "arg.vscode": "Ouvrir le projet dans VS Code pour ce compte",
+  "first_chat_signin": "Connectez-vous en tant que {account} dans la nouvelle fenêtre. Pour une connexion par e-mail dans Desktop, saisissez-y le code à usage unique.",
+  "open_web": "Navigateur",
+  "quota_at_check": "Au dernier relevé, {elapsed} % de la période s’était écoulée et {used} % du quota avait été utilisé."
 }

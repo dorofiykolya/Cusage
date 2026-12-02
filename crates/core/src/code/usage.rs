@@ -39,14 +39,6 @@ impl Client<'_> {
             .current_dir(self.cwd)
             .args(args)
             .stdout(output.try_clone()?);
-        for key in [
-            "CLAUDE_CODE_BARE",
-            "ANTHROPIC_BASE_URL",
-            "CLAUDECODE",
-            "CLAUDE_CODE_CHILD_SESSION",
-        ] {
-            command.env_remove(key);
-        }
         let mut child = command.spawn().context(FAILED)?;
         let exit = loop {
             if let Some(exit) = child.try_wait()? {
@@ -271,6 +263,27 @@ fn parse_report(bytes: &[u8]) -> Result<Report> {
     }
     ensure!(completed, FAILED);
     Ok(report)
+}
+
+pub(crate) fn verified_profile(id: &str) -> Result<std::path::PathBuf> {
+    let dir = profile(id)?;
+    let bound: Identity = read_json(&dir.join(PAIR))?
+        .context("Sign in to this Claude Code account with cusage code login first")?;
+    let program = signin::executable()
+        .context("Cannot start Claude Code; install the official claude CLI and add it to PATH")?;
+    let client = Client {
+        program: &program,
+        profile: &dir,
+        cwd: &dir,
+        deadline: Instant::now() + Duration::from_secs(15),
+    };
+    let current = client.auth_status()?;
+    let account = crate::get_account(id)?;
+    ensure!(
+        current.identity == bound && account.verified_email.as_deref() == Some(&current.email),
+        WRONG_ACCOUNT
+    );
+    Ok(dir)
 }
 
 pub fn refresh_usage(id: &str) -> Result<()> {

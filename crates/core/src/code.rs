@@ -3,6 +3,7 @@
 pub mod signin;
 mod usage;
 pub use usage::refresh_usage;
+pub(crate) use usage::verified_profile;
 
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -14,7 +15,7 @@ use std::process::{Command, Stdio};
 
 const BRIDGE: &str = "cusage-statusline.json";
 const PAIR: &str = "cusage-account.json";
-const ACTIVE: &str = "CUSAGE_ACTIVE_CODE_PROFILE";
+pub(crate) const ACTIVE: &str = "CUSAGE_ACTIVE_CODE_PROFILE";
 
 fn profile(id: &str) -> Result<PathBuf> {
     let db = crate::database()?;
@@ -267,9 +268,35 @@ pub(crate) fn detach(profile_id: &str) -> Result<()> {
 }
 
 fn claude(dir: &Path) -> Command {
-    let mut child = Command::new(signin::executable().unwrap_or_else(|| "claude".into()));
-    child.env("CLAUDE_CONFIG_DIR", dir);
-    child
+    profile_command(
+        &signin::executable().unwrap_or_else(|| "claude".into()),
+        dir,
+    )
+}
+
+/// Start a process with the selected subscription's profile and no ambient authentication overrides.
+pub(crate) fn profile_command(program: &Path, dir: &Path) -> Command {
+    let mut command = Command::new(program);
+    command.env("CLAUDE_CONFIG_DIR", dir);
+    for name in [
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "ANTHROPIC_PROFILE",
+        "ANTHROPIC_FEDERATION_RULE_ID",
+        "CLAUDE_CODE_USE_BEDROCK",
+        "CLAUDE_CODE_USE_VERTEX",
+        "CLAUDE_CODE_USE_FOUNDRY",
+        "CLAUDE_SECURESTORAGE_CONFIG_DIR",
+        "CLAUDE_CODE_BARE",
+        "CLAUDE_CODE_SIMPLE",
+        "ANTHROPIC_BASE_URL",
+        "CLAUDECODE",
+        "CLAUDE_CODE_CHILD_SESSION",
+    ] {
+        command.env_remove(name);
+    }
+    command
 }
 
 fn installed(id: &str) -> Result<PathBuf> {

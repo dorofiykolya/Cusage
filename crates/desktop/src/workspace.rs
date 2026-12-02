@@ -43,14 +43,9 @@ pub fn perform(action: &str, params: &Value, cli: &Path) -> Result<Value> {
             workspace::set_directory(id, path)?;
             Ok(Value::Null)
         }
-        "workspace_open_default" => {
-            if open_desktop() {
-                return Ok(json!({"target":"desktop"}));
-            }
-            open::that_detached("https://claude.ai/new")
-                .context("Could not open Claude in the default browser")?;
-            Ok(json!({"target":"web"}))
-        }
+        "workspace_open_default" => Ok(json!(core::launch::open(id)?)),
+        "workspace_open_web" => Ok(json!(core::launch::open_web(id)?)),
+        "workspace_open_editor" => Ok(json!(core::launch::open_editor(id)?)),
         "workspace_open_code" | "workspace_login" => {
             let action = if action == "workspace_login" {
                 "login"
@@ -66,55 +61,6 @@ pub fn perform(action: &str, params: &Value, cli: &Path) -> Result<Value> {
         }
         _ => anyhow::bail!("Unknown workspace action"),
     }
-}
-
-#[cfg(target_os = "macos")]
-fn open_desktop() -> bool {
-    Command::new("/usr/bin/open")
-        .args([
-            "-b",
-            "com.anthropic.claudefordesktop",
-            "claude://claude.ai/new",
-        ])
-        .output()
-        .is_ok_and(|o| o.status.success())
-}
-
-#[cfg(windows)]
-fn open_desktop() -> bool {
-    use windows_sys::Win32::System::Com::{
-        CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
-    };
-    use windows_sys::Win32::UI::{
-        Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW},
-        WindowsAndMessaging::SW_SHOWNORMAL,
-    };
-    let url: Vec<u16> = "claude://claude.ai/new"
-        .encode_utf16()
-        .chain(Some(0))
-        .collect();
-    let mut info = SHELLEXECUTEINFOW {
-        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
-        fMask: SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC,
-        lpFile: url.as_ptr(),
-        nShow: SW_SHOWNORMAL,
-        ..Default::default()
-    };
-    // The shell resolves both MSIX and traditional handlers. The URL remains alive
-    // throughout this synchronous dispatch; no process handle is requested.
-    unsafe {
-        let com = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
-        let opened = ShellExecuteExW(&mut info) != 0;
-        if com >= 0 {
-            CoUninitialize();
-        }
-        opened
-    }
-}
-
-#[cfg(target_os = "linux")]
-fn open_desktop() -> bool {
-    Command::new("claude-desktop").spawn().map(reap).is_ok()
 }
 
 #[cfg(not(target_os = "macos"))]

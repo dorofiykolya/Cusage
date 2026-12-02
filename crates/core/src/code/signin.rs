@@ -250,26 +250,11 @@ fn quick_auth(program: &Path, dir: &Path, verb: &str) -> Option<std::process::Ou
 }
 
 pub(super) fn quiet_command(program: &Path, dir: &Path) -> Command {
-    let mut command = Command::new(program);
+    let mut command = super::profile_command(program, dir);
     command
         .current_dir(dir)
-        .env("CLAUDE_CONFIG_DIR", dir)
         .stdin(Stdio::null())
         .stderr(Stdio::null());
-    // A terminal-launched GUI can inherit a token or enterprise provider that
-    // has higher priority than the subscription the user selects in the browser.
-    for key in [
-        "ANTHROPIC_API_KEY",
-        "ANTHROPIC_AUTH_TOKEN",
-        "CLAUDE_CODE_OAUTH_TOKEN",
-        "ANTHROPIC_PROFILE",
-        "ANTHROPIC_FEDERATION_RULE_ID",
-        "CLAUDE_CODE_USE_BEDROCK",
-        "CLAUDE_CODE_USE_VERTEX",
-        "CLAUDE_CODE_USE_FOUNDRY",
-    ] {
-        command.env_remove(key);
-    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

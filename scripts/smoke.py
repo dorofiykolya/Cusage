@@ -43,6 +43,10 @@ with tempfile.TemporaryDirectory(prefix="cusage-smoke-") as folder:
     assert snapshot({"windows":[], "billing":{"detail":"Pro · USD 20/month","plan":"Pro","price":"USD 20/month"}})["ok"]
     a = account()
     assert a["windows"][0]["used_percent"] == 31.5 and a["bonus"]["available"] and a["billing"]["plan"] == "Pro"
+    observed = a["windows"][0]["observed_at"]
+    elapsed = (18000 - (end - observed)) * 100 // 18000
+    assert a["windows"][0]["elapsed_percent_at_observation"] == elapsed
+    assert f"{elapsed}% of the period had elapsed and 31.5% of the quota was used" in run("--lang", "en", "show", work)
     assert not snapshot({"windows":[window]}, "someone@example.test")["ok"]
     assert not snapshot({"windows":[dict(window,used_percent=105)]})["ok"]
     assert account()["bonus"]["available"]

@@ -907,5 +907,113 @@
     "Für die Aktualisierung der Limits ist Claude Code 2.x ab Version 2.1.273 erforderlich",
     "Щоб оновити ліміти, потрібен Claude Code серії 2.x, починаючи з версії 2.1.273",
     "Pour actualiser les limites, utilisez Claude Code 2.x à partir de la version 2.1.273"
+  ],
+  "Could not create a private account launch directory": [
+    "Could not create a private account launch directory",
+    "No se pudo crear la carpeta privada del perfil",
+    "Não foi possível criar a pasta privada do perfil",
+    "Impossibile creare la cartella privata del profilo",
+    "Der private Profilordner konnte nicht erstellt werden",
+    "Не вдалося створити окрему теку профілю акаунта",
+    "Impossible de créer le dossier privé du profil"
+  ],
+  "Could not open Claude Desktop for this account": [
+    "Could not open Claude Desktop for this account",
+    "No se pudo abrir Claude Desktop para esta cuenta",
+    "Não foi possível abrir o Claude Desktop para esta conta",
+    "Impossibile aprire Claude Desktop per questo account",
+    "Claude Desktop konnte für dieses Konto nicht geöffnet werden",
+    "Не вдалося відкрити Claude Desktop для цього акаунта",
+    "Impossible d’ouvrir Claude Desktop pour ce compte"
+  ],
+  "Could not bring this Claude Desktop window forward": [
+    "Could not bring this Claude Desktop window forward",
+    "No se pudo traer esta ventana de Claude Desktop al frente",
+    "Não foi possível trazer esta janela do Claude Desktop para a frente",
+    "Impossibile portare in primo piano questa finestra di Claude Desktop",
+    "Dieses Claude Desktop-Fenster konnte nicht in den Vordergrund geholt werden",
+    "Не вдалося вивести це вікно Claude Desktop на передній план",
+    "Impossible d’afficher cette fenêtre de Claude Desktop au premier plan"
+  ],
+  "Install Google Chrome, Microsoft Edge or Chromium to open this account in a separate browser profile": [
+    "Install Google Chrome, Microsoft Edge or Chromium to open this account in a separate browser profile",
+    "Instala Google Chrome, Microsoft Edge o Chromium para abrir esta cuenta en un perfil de navegador independiente",
+    "Instale o Google Chrome, o Microsoft Edge ou o Chromium para abrir esta conta em um perfil separado do navegador",
+    "Installa Google Chrome, Microsoft Edge o Chromium per aprire questo account in un profilo separato del browser",
+    "Installiere Google Chrome, Microsoft Edge oder Chromium, um dieses Konto in einem separaten Browserprofil zu öffnen",
+    "Установіть Google Chrome, Microsoft Edge або Chromium, щоб відкрити цей акаунт в окремому профілі браузера",
+    "Installez Google Chrome, Microsoft Edge ou Chromium pour ouvrir ce compte dans un profil de navigateur distinct"
+  ],
+  "The browser used for this account is unavailable: {value}": [
+    "The browser used for this account is unavailable: {value}",
+    "El navegador asociado a esta cuenta no está disponible: {value}",
+    "O navegador associado a esta conta está indisponível: {value}",
+    "Il browser associato a questo account non è disponibile: {value}",
+    "Der Browser für dieses Konto ist nicht verfügbar: {value}",
+    "Браузер цього акаунта недоступний: {value}",
+    "Le navigateur associé à ce compte est indisponible : {value}"
+  ],
+  "Could not open the browser for this account": [
+    "Could not open the browser for this account",
+    "No se pudo abrir el navegador para esta cuenta",
+    "Não foi possível abrir o navegador para esta conta",
+    "Impossibile aprire il browser per questo account",
+    "Der Browser konnte für dieses Konto nicht geöffnet werden",
+    "Не вдалося відкрити браузер для цього акаунта",
+    "Impossible d’ouvrir le navigateur pour ce compte"
+  ],
+  "Invalid browser profile settings": [
+    "Invalid browser profile settings",
+    "La configuración del perfil del navegador no es válida",
+    "As configurações do perfil do navegador são inválidas",
+    "Le impostazioni del profilo del browser non sono valide",
+    "Die Einstellungen für das Browserprofil sind ungültig",
+    "Некоректні налаштування профілю браузера",
+    "Les paramètres du profil de navigateur sont invalides"
+  ],
+  "Browser policy fixes the profile directory for {value}. Use Claude Code or change the browser policy.": [
+    "Browser policy fixes the profile directory for {value}. Use Claude Code or change the browser policy.",
+    "Una política fija la carpeta del perfil de {value}. Usa Claude Code o cambia la política del navegador.",
+    "Uma política fixa a pasta do perfil de {value}. Use o Claude Code ou altere a política do navegador.",
+    "Un criterio impone la cartella del profilo di {value}. Usa Claude Code o modifica il criterio del browser.",
+    "Eine Richtlinie legt den Profilordner für {value} fest. Verwende Claude Code oder ändere die Browserrichtlinie.",
+    "Політика браузера фіксує теку профілю для {value}. Скористайтеся Claude Code або змініть політику браузера.",
+    "Une politique impose le dossier du profil de {value}. Utilisez Claude Code ou modifiez la politique du navigateur."
+  ],
+  "Choose a project folder in account settings first": [
+    "Choose a project folder in account settings first",
+    "Primero elige una carpeta de proyecto en los ajustes de la cuenta",
+    "Primeiro escolha uma pasta de projeto nas configurações da conta",
+    "Scegli prima una cartella del progetto nelle impostazioni dell’account",
+    "Wähle zuerst einen Projektordner in den Kontoeinstellungen",
+    "Спочатку виберіть теку проєкту в налаштуваннях акаунта",
+    "Choisissez d’abord un dossier de projet dans les paramètres du compte"
+  ],
+  "Install Visual Studio Code or VS Code Insiders to open this project": [
+    "Install Visual Studio Code or VS Code Insiders to open this project",
+    "Instala Visual Studio Code o VS Code Insiders para abrir este proyecto",
+    "Instale o Visual Studio Code ou o VS Code Insiders para abrir este projeto",
+    "Installa Visual Studio Code o VS Code Insiders per aprire questo progetto",
+    "Installiere Visual Studio Code oder VS Code Insiders, um dieses Projekt zu öffnen",
+    "Установіть Visual Studio Code або VS Code Insiders, щоб відкрити цей проєкт",
+    "Installez Visual Studio Code ou VS Code Insiders pour ouvrir ce projet"
+  ],
+  "This portable VS Code installation overrides account isolation. Use a standard VS Code installation": [
+    "This portable VS Code installation overrides account isolation. Use a standard VS Code installation",
+    "Esta instalación portátil de VS Code anula el aislamiento de cuentas. Usa una instalación estándar de VS Code",
+    "Esta instalação portátil do VS Code impede o isolamento das contas. Use uma instalação padrão do VS Code",
+    "Questa installazione portatile di VS Code impedisce la separazione degli account. Usa un’installazione standard di VS Code",
+    "Diese portable VS Code-Installation verhindert die Trennung der Konten. Verwende eine Standardinstallation von VS Code",
+    "Ця портативна версія VS Code не підтримує ізоляцію акаунтів. Скористайтеся стандартною версією VS Code",
+    "Cette installation portable de VS Code empêche la séparation des comptes. Utilisez une installation standard de VS Code"
+  ],
+  "Could not open the selected account in VS Code": [
+    "Could not open the selected account in VS Code",
+    "No se pudo abrir la cuenta seleccionada en VS Code",
+    "Não foi possível abrir a conta selecionada no VS Code",
+    "Impossibile aprire l’account selezionato in VS Code",
+    "Das ausgewählte Konto konnte nicht in VS Code geöffnet werden",
+    "Не вдалося відкрити вибраний акаунт у VS Code",
+    "Impossible d’ouvrir le compte sélectionné dans VS Code"
   ]
 }

@@ -112,5 +112,11 @@
   "pref.autoMemoryEnabled": "Memoria automatica",
   "pref.fastMode": "Modalità veloce",
   "pref.cleanupPeriodDays": "Conservazione della cronologia (giorni)",
-  "refresh_show": "Per visualizzare i dati salvati dell’account, esegui {command}."
+  "refresh_show": "Per visualizzare i dati salvati dell’account, esegui {command}.",
+  "open": "Apri Claude per questo account",
+  "arg.web": "Apri Claude in un profilo del browser separato",
+  "arg.vscode": "Apri il progetto in VS Code per questo account",
+  "first_chat_signin": "Accedi come {account} nella nuova finestra. Per l’accesso via email in Desktop, inserisci lì il codice monouso.",
+  "open_web": "Browser",
+  "quota_at_check": "All’ultimo controllo era trascorso il {elapsed}% del periodo ed era stato utilizzato il {used}% della quota."
 }
