@@ -11,6 +11,8 @@ The release workflow builds installers and tests the bundled CLI on native runne
 
 To retry a failed run, rerun the failed jobs or dispatch **Publish Cusage** with the existing tag. For a correction to shipped code, publish a new version. Prerelease tags use a suffix such as `-beta.1`. The stable updater uses GitHub’s latest stable release. The generated `.nupkg` can be installed from a release download or mirrored to your own Chocolatey source.
 
+If hosted Apple Silicon capacity cancels the bundle job before a runner starts, launch **Recover Apple Silicon release** from `main`. Supply the tag, its successful **Build Cusage** run on `main`, and the tagged **Publish Cusage** run whose four other platform bundles passed. The recovery workflow checks their commit and artifact digests, repackages the tested native Apple Silicon executables on a hosted Intel Mac, then uses the standard signature verification, release publisher and Homebrew update.
+
 ## Signing and access
 
 The release jobs use `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` from the repository’s Actions secrets. Only `publish` needs a write-capable workflow token. Pull requests run the ordinary build and tests without signing secrets. Keep release/tag permissions and workflow edits restricted to trusted maintainers.

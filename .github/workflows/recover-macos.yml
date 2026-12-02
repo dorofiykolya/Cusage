@@ -1,0 +1,95 @@
+name: Recover Apple Silicon release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag
+        required: true
+        type: string
+      source_run:
+        description: Successful Build Cusage run on main at the tagged commit
+        required: true
+        type: string
+      release_run:
+        description: Publish Cusage tag run with a cancelled unassigned Apple Silicon job
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: cusage-release-${{ inputs.tag }}
+  cancel-in-progress: false
+env:
+  RELEASE_TAG: ${{ inputs.tag }}
+jobs:
+  recover:
+    if: github.repository == 'dorofiykolya/Cusage' && github.ref == 'refs/heads/main'
+    runs-on: macos-15-intel
+    outputs:
+      sha: ${{ steps.prepare.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: prepare
+        name: Verify native source and release builds and stage tested ARM executables
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.source_run }}
+          RELEASE_RUN: ${{ inputs.release_run }}
+        run: python3 scripts/recover_macos.py prepare "$RELEASE_TAG" "$SOURCE_RUN" "$RELEASE_RUN"
+      - name: Install Apple Silicon target metadata for the bundler
+        run: rustup target add aarch64-apple-darwin
+      - name: Package and sign the native ARM binaries
+        working-directory: release-source/crates/desktop
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx --yes --package @tauri-apps/cli@2.13.0 tauri bundle --ci --config tauri.release.conf.json --target aarch64-apple-darwin --bundles app,dmg
+      - name: Verify the installer and updater and collect release assets
+        run: python3 scripts/recover_macos.py collect "$RELEASE_TAG"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: recovered-release
+          path: dist/recovered/*
+          if-no-files-found: error
+  publish:
+    needs: recover
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: cusage-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.recover.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: recovered-release
+          path: dist/release
+      - run: sudo apt-get update && sudo apt-get install -y minisign
+      - name: Verify the tag and five signed updater assets
+        run: |
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")"
+          python3 scripts/release.py index "$RELEASE_TAG" "$GITHUB_REPOSITORY" dist/release
+      - name: Publish verified release and synchronize Homebrew
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish_release.py "$RELEASE_TAG" dist/release
