@@ -2,7 +2,7 @@
 mod editor;
 mod web;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(test, target_os = "macos"))]
 use anyhow::ensure;
 use anyhow::{Context, Result};
 use serde::Serialize;
@@ -14,8 +14,12 @@ use std::process::{Child, Command, Stdio};
 
 const PRIVATE_DIR: &str = "Could not create a private account launch directory";
 const DESKTOP_ERROR: &str = "Could not open Claude Desktop for this account";
-#[cfg(target_os = "macos")]
+#[cfg(any(test, target_os = "macos"))]
 const FOCUS_ERROR: &str = "Could not bring this Claude Desktop window forward";
+
+#[cfg(not(target_os = "macos"))]
+const HANDOFF_UNAVAILABLE: &str =
+    "Opening a Code session in a specific Claude Desktop account is currently supported on macOS only";
 
 #[derive(Serialize)]
 pub struct Opened {
@@ -49,33 +53,48 @@ fn private_dir(path: &Path) -> io::Result<()> {
 fn launch_for(
     id: &str,
     target: &'static str,
-    launch: impl FnOnce(&Path) -> Result<()>,
+    launch: impl FnOnce(&Path, bool) -> Result<()>,
 ) -> Result<Opened> {
     crate::get_account(id)?;
-    // Packaged Claude Desktop virtualizes new AppData files. Store its default
-    // profile outside AppData so resetting the package cannot erase the login.
-    let data =
-        if cfg!(windows) && target == "desktop" && std::env::var_os("CUSAGE_DATA_DIR").is_none() {
-            let dirs = directories::BaseDirs::new().context(PRIVATE_DIR)?;
-            let base = dirs.home_dir().join(".cusage");
-            private_dir(&base).context(PRIVATE_DIR)?;
-            base
-        } else {
-            crate::data_dir()?
-        };
+    let data = launch_data(target)?;
+    // The database lookup above creates the regular data directory. The Windows
+    // Desktop profile can also live in a separate directory under the user home.
+    if cfg!(windows) && !data.try_exists()? {
+        private_dir(&data).context(PRIVATE_DIR)?;
+    }
     launch_at(&profile_root(&data, id)?, target, launch)
 }
 
-fn profile_root(data: &Path, id: &str) -> Result<PathBuf> {
+fn launch_data(target: &str) -> Result<PathBuf> {
+    // Packaged Claude Desktop virtualizes new AppData files. Store its default
+    // profile outside AppData so resetting the package cannot erase the login.
+    if cfg!(windows) && target == "desktop" && std::env::var_os("CUSAGE_DATA_DIR").is_none() {
+        Ok(directories::BaseDirs::new()
+            .context(PRIVATE_DIR)?
+            .home_dir()
+            .join(".cusage"))
+    } else {
+        crate::data_dir()
+    }
+}
+
+fn profile_path(data: &Path, id: &str) -> PathBuf {
     // IDs remain reserved after removal. Renaming keeps a profile and a newly
     // added account with the same display name gets a different directory.
     let key: String = crate::digest(id)
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    let base = data.join("launch-profiles");
-    private_dir(&base).context(PRIVATE_DIR)?;
-    let root = base.join(key);
+    data.join("launch-profiles").join(key)
+}
+
+pub(crate) fn desktop_profile_path(id: &str) -> Result<PathBuf> {
+    Ok(profile_path(&launch_data("desktop")?, id).join("desktop"))
+}
+
+fn profile_root(data: &Path, id: &str) -> Result<PathBuf> {
+    let root = profile_path(data, id);
+    private_dir(&data.join("launch-profiles")).context(PRIVATE_DIR)?;
     private_dir(&root).context(PRIVATE_DIR)?;
     Ok(root)
 }
@@ -83,7 +102,7 @@ fn profile_root(data: &Path, id: &str) -> Result<PathBuf> {
 fn launch_at(
     root: &Path,
     target: &'static str,
-    launch: impl FnOnce(&Path) -> Result<()>,
+    launch: impl FnOnce(&Path, bool) -> Result<()>,
 ) -> Result<Opened> {
     let path = root.join(target);
     private_dir(&path).context(PRIVATE_DIR)?;
@@ -99,7 +118,7 @@ fn launch_at(
     lock.lock().context(PRIVATE_DIR)?;
     let marker = root.join(format!("{target}.opened"));
     let first_launch = !marker.try_exists()?;
-    launch(&path)?;
+    launch(&path, first_launch)?;
     if first_launch {
         File::create(&marker).context(PRIVATE_DIR)?;
     }
@@ -111,10 +130,112 @@ fn launch_at(
 
 pub fn open(id: &str) -> Result<Opened> {
     if let Some(program) = desktop_program() {
-        launch_for(id, "desktop", |path| open_desktop(&program, path))
+        launch_for(id, "desktop", |path, _| open_desktop(&program, path))
     } else {
         open_web(id)
     }
+}
+
+// Use the account's existing isolated Desktop launch. The OS-level claude://
+// handler can select a different instance, even after our window gains focus.
+#[cfg(target_os = "macos")]
+pub(crate) fn show_desktop_handoff_target(id: &str) -> Result<u32> {
+    let program = handoff_program()?;
+    let mut selected_pid = None;
+    launch_for(id, "desktop", |path, _| {
+        selected_pid = Some(show_desktop_profile(&program, path)?);
+        Ok(())
+    })?;
+    selected_pid.context(FOCUS_ERROR)
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn resume_desktop_session(
+    id: &str,
+    expected_pid: u32,
+    transcript_id: uuid::Uuid,
+    prepare: impl FnOnce(&Path) -> Result<()>,
+) -> Result<Opened> {
+    let program = handoff_program()?;
+    let mut needs_verification = false;
+    let mut opened = launch_for(id, "desktop", |path, first_launch| {
+        needs_verification = !resume_verified_process(
+            first_launch,
+            expected_pid,
+            transcript_id,
+            || mac_pid(&program, path),
+            || show_desktop_profile(&program, path).map(|_| ()),
+            |id| mac_session_event(expected_pid, &program, id),
+            || {
+                let code = path.join("code");
+                private_dir(&code).context(PRIVATE_DIR)?;
+                prepare(&code)
+            },
+        )?;
+        Ok(())
+    })?;
+    opened.first_launch |= needs_verification;
+    Ok(opened)
+}
+
+// Return true only when the native resume event was delivered. Replacing the
+// process invalidates the user's confirmation, even at the same profile path.
+#[cfg(any(test, target_os = "macos"))]
+pub(crate) fn resume_verified_process(
+    first_launch: bool,
+    expected_pid: u32,
+    transcript: uuid::Uuid,
+    current_pid: impl Fn() -> Result<Option<u32>>,
+    show: impl FnOnce() -> Result<()>,
+    event: impl Fn(Option<uuid::Uuid>) -> Result<()>,
+    prepare: impl FnOnce() -> Result<()>,
+) -> Result<bool> {
+    if first_launch || current_pid()? != Some(expected_pid) {
+        show()?;
+        return Ok(false);
+    }
+    event(None)?;
+    ensure!(current_pid()? == Some(expected_pid), FOCUS_ERROR);
+    prepare()?;
+    let deliver = || -> Result<()> {
+        ensure!(current_pid()? == Some(expected_pid), FOCUS_ERROR);
+        event(Some(transcript))
+    };
+    deliver().context(
+        "The history is saved in the selected Desktop profile. Retry to open the session",
+    )?;
+    Ok(true)
+}
+
+#[cfg(target_os = "macos")]
+fn handoff_program() -> Result<PathBuf> {
+    let program =
+        desktop_program().context("A profile-aware Claude Desktop installation is required")?;
+    let archive = program
+        .parent()
+        .and_then(Path::parent)
+        .context(DESKTOP_ERROR)?
+        .join("Resources/app.asar");
+    ensure!(
+        supports_resume_link(&archive),
+        "Update Claude Desktop to a version supporting Claude Code session links"
+    );
+    Ok(program)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn show_desktop_handoff_target(_id: &str) -> Result<u32> {
+    anyhow::bail!(HANDOFF_UNAVAILABLE)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn resume_desktop_session(
+    _id: &str,
+    _expected_pid: u32,
+    _transcript_id: uuid::Uuid,
+    _prepare: impl FnOnce(&Path) -> Result<()>,
+) -> Result<Opened> {
+    anyhow::bail!(HANDOFF_UNAVAILABLE)
 }
 
 pub use web::WebPage;
@@ -124,11 +245,11 @@ pub fn open_web(id: &str) -> Result<Opened> {
 }
 
 pub fn open_web_page(id: &str, page: WebPage) -> Result<Opened> {
-    launch_for(id, "web", |path| web::open(path, page))
+    launch_for(id, "web", |path, _| web::open(path, page))
 }
 
 pub fn open_editor(id: &str) -> Result<Opened> {
-    launch_for(id, "vscode", |path| editor::open(id, path))
+    launch_for(id, "vscode", |path, _| editor::open(id, path))
 }
 
 fn start(mut command: Command) -> io::Result<Child> {
@@ -158,13 +279,34 @@ pub(super) fn spawn(command: Command) -> io::Result<()> {
 // implementation changes, prefer a known isolated web profile to a global login.
 #[cfg(unix)]
 fn supports_private_data(asar: &Path) -> bool {
+    archive_matches(asar, 320, |buf| {
+        const NEEDLE: &str = "CLAUDE_USER_DATA_DIR";
+        // The archive contains binary headers as well as UTF-8 JavaScript.
+        let text = String::from_utf8_lossy(buf);
+        text.match_indices(NEEDLE).any(|(pos, _)| {
+            let after = &text.as_bytes()[pos..];
+            let tail = &after[..after.len().min(320)];
+            tail.windows(18)
+                .any(|s| s == b"setPath(\"userData\"" || s == b"setPath('userData'")
+        })
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn supports_resume_link(asar: &Path) -> bool {
+    const NEEDLE: &str = "claude://resume";
+    archive_matches(asar, NEEDLE.len(), |buf| {
+        String::from_utf8_lossy(buf).contains(NEEDLE)
+    })
+}
+
+#[cfg(unix)]
+fn archive_matches(asar: &Path, overlap: usize, matches: impl Fn(&[u8]) -> bool) -> bool {
     use std::io::Read;
     let Ok(mut file) = File::open(asar) else {
         return false;
     };
-    const NEEDLE: &str = "CLAUDE_USER_DATA_DIR";
-    const OVERLAP: usize = 320;
-    let mut buf = vec![0_u8; 128 * 1024 + OVERLAP];
+    let mut buf = vec![0_u8; 128 * 1024 + overlap];
     let mut keep = 0;
     loop {
         let Ok(n) = file.read(&mut buf[keep..]) else {
@@ -174,17 +316,10 @@ fn supports_private_data(asar: &Path) -> bool {
             return false;
         }
         let used = keep + n;
-        // The archive contains binary headers as well as UTF-8 JavaScript.
-        let text = String::from_utf8_lossy(&buf[..used]);
-        if text.match_indices(NEEDLE).any(|(pos, _)| {
-            let after = &text.as_bytes()[pos..];
-            let tail = &after[..after.len().min(OVERLAP)];
-            tail.windows(18)
-                .any(|s| s == b"setPath(\"userData\"" || s == b"setPath('userData'")
-        }) {
+        if matches(&buf[..used]) {
             return true;
         }
-        keep = used.min(OVERLAP);
+        keep = used.min(overlap);
         buf.copy_within(used - keep..used, 0);
     }
 }
@@ -269,6 +404,52 @@ fn open_desktop(program: &Path, path: &Path) -> Result<()> {
 }
 
 #[cfg(target_os = "macos")]
+fn show_desktop_profile(program: &Path, path: &Path) -> Result<u32> {
+    if mac_pid(program, path)?.is_none() {
+        open_desktop(program, path)?;
+    }
+    // Electron may still be starting after a successful spawn.
+    for _ in 0..10 {
+        if let Some(pid) = mac_pid(program, path)? {
+            mac_session_event(pid, program, None)?;
+            focus_pid(pid)?;
+            return Ok(pid);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    anyhow::bail!(FOCUS_ERROR)
+}
+
+#[cfg(target_os = "macos")]
+fn mac_session_event(pid: u32, program: &Path, session: Option<uuid::Uuid>) -> Result<()> {
+    let mut command = Command::new("/usr/bin/osascript");
+    command
+        .args([
+            "-l",
+            "JavaScript",
+            "-e",
+            include_str!("launch/session-event.js"),
+            "--",
+        ])
+        .arg(pid.to_string())
+        .arg(program);
+    if let Some(id) = session {
+        command.arg(format!("claude://resume?session={id}"));
+    }
+    let result = command.output().context(FOCUS_ERROR)?;
+    if !result.status.success()
+        && String::from_utf8_lossy(&result.stderr).contains("AUTOMATION_DENIED")
+    {
+        anyhow::bail!("macOS denied the session request. Check Claude access in System Settings > Privacy & Security > Automation.")
+    }
+    ensure!(
+        result.status.success(),
+        "Could not deliver the session request to the selected Claude Desktop window. Reopen that profile and try again."
+    );
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
 fn mac_pid(program: &Path, path: &Path) -> Result<Option<u32>> {
     // Check the whole command, not just PID or bundle ID. A stale PID may
     // have been reused, and all accounts share Claude's bundle ID.
@@ -314,9 +495,10 @@ fn focus_pid(pid: u32) -> Result<()> {
         function run(args) {
             const pid = Number(args[0]);
             const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
-            if (!app || app.isTerminated) throw Error('closed');
+            if (!app || app.isNil() || app.isTerminated) throw Error('closed');
             app.unhide;
-            app.activateWithOptions($.NSApplicationActivateAllWindows | $.NSApplicationActivateIgnoringOtherApps);
+            if (!app.activateWithOptions($.NSApplicationActivateAllWindows | $.NSApplicationActivateIgnoringOtherApps))
+                throw Error('window unavailable');
             // Reopen a window if the user previously closed every window of this instance.
             const target = $.NSAppleEventDescriptor.descriptorWithProcessIdentifier(pid);
             const reopen = $.NSAppleEventDescriptor.appleEventWithEventClassEventIDTargetDescriptorReturnIDTransactionID(
@@ -353,25 +535,56 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn desktop_resume_requires_the_native_link_handler() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let archive = dir.path().join("app.asar");
+        let mut data = vec![0xff; 128 * 1024 + "claude://resume".len() - 4];
+        fs::write(&archive, &data)?;
+        assert!(!supports_resume_link(&archive));
+        data.extend_from_slice(b"claude://resume");
+        fs::write(&archive, data)?;
+        assert!(supports_resume_link(&archive));
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn unavailable_scoped_resume_never_prepares_a_transcript() {
+        assert!(show_desktop_handoff_target("work").is_err());
+        let result = resume_desktop_session("work", 1, uuid::Uuid::nil(), |_| {
+            panic!("No history may be copied on an unsupported platform")
+        });
+        assert!(result.is_err());
+    }
+
     #[test]
     fn selected_profiles_stay_distinct_and_failures_can_retry_first_launch() -> Result<()> {
         let dir = tempfile::tempdir()?;
+        let discovered = profile_path(dir.path(), "synthetic-account-one");
+        assert!(!discovered.exists());
         let a = profile_root(dir.path(), "synthetic-account-one")?;
+        assert_eq!(discovered, a);
         let b = profile_root(dir.path(), "synthetic-account-two")?;
         assert_eq!(a, profile_root(dir.path(), "synthetic-account-one")?);
         let calls = Mutex::new(Vec::new());
-        let record = |path: &Path| -> Result<()> {
-            calls.lock().unwrap().push(path.to_owned());
+        let record = |path: &Path, first_launch: bool| -> Result<()> {
+            calls.lock().unwrap().push((path.to_owned(), first_launch));
             Ok(())
         };
-        assert!(launch_at(&a, "desktop", |_| anyhow::bail!("simulated failed launch")).is_err());
+        assert!(launch_at(&a, "desktop", |_, _| anyhow::bail!(
+            "simulated failed launch"
+        ))
+        .is_err());
         assert!(launch_at(&a, "desktop", record)?.first_launch);
         assert!(launch_at(&b, "desktop", record)?.first_launch);
         assert!(!launch_at(&a, "desktop", record)?.first_launch);
-        let paths = calls.into_inner().unwrap();
+        let (paths, first): (Vec<_>, Vec<_>) = calls.into_inner().unwrap().into_iter().unzip();
+        assert_eq!(first, [true, true, false]);
         assert_ne!(paths[0], paths[1]);
         assert_eq!(paths[0], paths[2]);
-        assert!(launch_at(&a, "web", |_| Ok(()))?.first_launch);
+        assert!(launch_at(&a, "web", |_, _| Ok(()))?.first_launch);
         let code = paths[0].join("code");
         let cmd = desktop_command(Path::new("fixture"), &paths[0], &code);
         assert!(cmd

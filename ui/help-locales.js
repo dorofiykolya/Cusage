@@ -56,7 +56,10 @@ globalThis.CusageHelpLocales = {
     "continueSession": "Продовжити в новій гілці під іншим акаунтом",
     "discoverSessions": "Знайти сесії зі звичайного профілю Claude Code на цьому комп’ютері",
     "importSession": "Скопіювати закриту сесію у вибраний акаунт",
-    "sessionIds": "Замість SESSION_ID вкажіть ID закритої сесії зі списку. Щоб продовжити роботу на іншій підписці, виберіть початкову теку проєкту в обох акаунтах і замініть DESTINATION_ID на ID цільового акаунта з команди list."
+    "sessionIds": "Замість SESSION_ID вкажіть ID закритої сесії зі списку. Щоб продовжити роботу на іншій підписці, виберіть початкову теку проєкту в обох акаунтах і замініть DESTINATION_ID на ID цільового акаунта з команди list.",
+    "desktopList": "Показати локальні сесії вкладки Code у Claude Desktop",
+    "desktopContinue": "Продовжити вибрану розмову у Desktop на macOS",
+    "desktopSteps": "Підставте DESKTOP_SESSION_ID із попереднього списку та DESTINATION_ID із команди cusage list. Перевірте акаунт у вікні Desktop, потім введіть у терміналі вказану там адресу, щоб передати розмову."
   },
   "en": {
     "title": "CLI guide",
@@ -113,7 +116,10 @@ globalThis.CusageHelpLocales = {
     "continueSession": "Continue in a new branch under another account",
     "discoverSessions": "Find sessions in the usual Claude Code profile on this computer",
     "importSession": "Copy a closed session into the selected account",
-    "sessionIds": "Replace SESSION_ID with the ID of a closed session from the list. To continue on another subscription, choose the original project folder in both accounts and replace DESTINATION_ID with the destination account ID from the list command."
+    "sessionIds": "Replace SESSION_ID with the ID of a closed session from the list. To continue on another subscription, choose the original project folder in both accounts and replace DESTINATION_ID with the destination account ID from the list command.",
+    "desktopList": "List local sessions from the Code tab in Claude Desktop",
+    "desktopContinue": "Continue a selected conversation in Desktop on macOS",
+    "desktopSteps": "Use a DESKTOP_SESSION_ID from the list above and a DESTINATION_ID from cusage list. Check the account in the Desktop window, then type the email shown there into the terminal to share the conversation."
   },
   "es": {
     "title": "Guía de la CLI",
@@ -170,7 +176,10 @@ globalThis.CusageHelpLocales = {
     "continueSession": "Continuar en una rama nueva con otra cuenta",
     "discoverSessions": "Buscar sesiones del perfil habitual de Claude Code en este equipo",
     "importSession": "Copiar una sesión cerrada a la cuenta seleccionada",
-    "sessionIds": "Sustituye SESSION_ID por el ID de una sesión cerrada de la lista. Para continuar con otra suscripción, elige la carpeta original del proyecto en ambas cuentas y sustituye DESTINATION_ID por el ID de la cuenta de destino que muestra el comando list."
+    "sessionIds": "Sustituye SESSION_ID por el ID de una sesión cerrada de la lista. Para continuar con otra suscripción, elige la carpeta original del proyecto en ambas cuentas y sustituye DESTINATION_ID por el ID de la cuenta de destino que muestra el comando list.",
+    "desktopList": "Listar sesiones locales de la pestaña Code de Claude Desktop",
+    "desktopContinue": "Continuar una conversación seleccionada en Desktop en macOS",
+    "desktopSteps": "Usa un DESKTOP_SESSION_ID de la lista anterior y un DESTINATION_ID de cusage list. Comprueba la cuenta en la ventana de Desktop y escribe en el terminal el correo que aparece allí para compartir la conversación."
   },
   "pt": {
     "title": "Guia da CLI",
@@ -227,7 +236,10 @@ globalThis.CusageHelpLocales = {
     "continueSession": "Continuar num novo ramo com outra conta",
     "discoverSessions": "Encontrar sessões do perfil habitual do Claude Code neste computador",
     "importSession": "Copiar uma sessão encerrada para a conta selecionada",
-    "sessionIds": "Substitua SESSION_ID pelo ID de uma sessão encerrada da lista. Para continuar com outra subscrição, escolha a pasta original do projeto nas duas contas e substitua DESTINATION_ID pelo ID da conta de destino apresentado pelo comando list."
+    "sessionIds": "Substitua SESSION_ID pelo ID de uma sessão encerrada da lista. Para continuar com outra subscrição, escolha a pasta original do projeto nas duas contas e substitua DESTINATION_ID pelo ID da conta de destino apresentado pelo comando list.",
+    "desktopList": "Listar sessões locais da aba Code do Claude Desktop",
+    "desktopContinue": "Retomar uma conversa selecionada no Desktop no macOS",
+    "desktopSteps": "Use um DESKTOP_SESSION_ID da lista acima e um DESTINATION_ID de cusage list. Confira a conta na janela do Desktop e digite no terminal o e-mail que aparece lá para compartilhar a conversa."
   },
   "it": {
     "title": "Guida alla CLI",
@@ -284,7 +296,10 @@ globalThis.CusageHelpLocales = {
     "continueSession": "Continua in una nuova diramazione con un altro account",
     "discoverSessions": "Trova le sessioni del profilo abituale di Claude Code su questo computer",
     "importSession": "Copia una sessione chiusa nell’account selezionato",
-    "sessionIds": "Sostituisci SESSION_ID con l’ID di una sessione chiusa nell’elenco. Per continuare con un altro abbonamento, scegli la cartella originale del progetto per entrambi gli account e sostituisci DESTINATION_ID con l’ID dell’account di destinazione mostrato dal comando list."
+    "sessionIds": "Sostituisci SESSION_ID con l’ID di una sessione chiusa nell’elenco. Per continuare con un altro abbonamento, scegli la cartella originale del progetto per entrambi gli account e sostituisci DESTINATION_ID con l’ID dell’account di destinazione mostrato dal comando list.",
+    "desktopList": "Elenca le sessioni locali della scheda Code di Claude Desktop",
+    "desktopContinue": "Riprendi una conversazione selezionata in Desktop su macOS",
+    "desktopSteps": "Usa un DESKTOP_SESSION_ID dall’elenco precedente e un DESTINATION_ID da cusage list. Verifica l’account nella finestra di Desktop e digita nel terminale l’email mostrata per condividere la conversazione."
   },
   "de": {
     "title": "CLI-Hilfe",
@@ -341,7 +356,10 @@ globalThis.CusageHelpLocales = {
     "continueSession": "In einem neuen Sitzungszweig mit einem anderen Konto fortfahren",
     "discoverSessions": "Sitzungen im üblichen Claude-Code-Profil auf diesem Computer suchen",
     "importSession": "Eine geschlossene Sitzung in das ausgewählte Konto kopieren",
-    "sessionIds": "Ersetze SESSION_ID durch die ID einer geschlossenen Sitzung aus der Liste. Um mit einem anderen Abo fortzufahren, wähle in beiden Konten den ursprünglichen Projektordner und ersetze DESTINATION_ID durch die ID des Zielkontos aus dem Befehl list."
+    "sessionIds": "Ersetze SESSION_ID durch die ID einer geschlossenen Sitzung aus der Liste. Um mit einem anderen Abo fortzufahren, wähle in beiden Konten den ursprünglichen Projektordner und ersetze DESTINATION_ID durch die ID des Zielkontos aus dem Befehl list.",
+    "desktopList": "Lokale Sitzungen im Code-Tab von Claude Desktop auflisten",
+    "desktopContinue": "Ausgewählte Unterhaltung auf macOS in Desktop fortsetzen",
+    "desktopSteps": "Setze für DESKTOP_SESSION_ID eine ID aus der obigen Liste und für DESTINATION_ID eine Konto-ID aus cusage list ein. Prüfe das Konto im Desktop-Fenster und gib die dort angezeigte E-Mail-Adresse im Terminal ein, um die Unterhaltung zu teilen."
   },
   "fr": {
     "title": "Guide de la CLI",
@@ -398,6 +416,9 @@ globalThis.CusageHelpLocales = {
     "continueSession": "Continuer dans une nouvelle branche avec un autre compte",
     "discoverSessions": "Rechercher les sessions du profil Claude Code habituel sur cet ordinateur",
     "importSession": "Copier une session fermée dans le compte sélectionné",
-    "sessionIds": "Remplacez SESSION_ID par l’ID d’une session fermée de la liste. Pour continuer avec un autre abonnement, choisissez le dossier d’origine du projet dans les deux comptes et remplacez DESTINATION_ID par l’ID du compte de destination affiché par la commande list."
+    "sessionIds": "Remplacez SESSION_ID par l’ID d’une session fermée de la liste. Pour continuer avec un autre abonnement, choisissez le dossier d’origine du projet dans les deux comptes et remplacez DESTINATION_ID par l’ID du compte de destination affiché par la commande list.",
+    "desktopList": "Lister les sessions locales de l’onglet Code de Claude Desktop",
+    "desktopContinue": "Reprendre la discussion choisie dans Desktop sur macOS",
+    "desktopSteps": "Remplacez DESKTOP_SESSION_ID par un ID de la liste ci-dessus et DESTINATION_ID par un ID de cusage list. Vérifiez le compte dans la fenêtre Desktop, puis saisissez l’adresse affichée dans le terminal pour partager la discussion."
   }
 };

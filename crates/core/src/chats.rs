@@ -1,5 +1,8 @@
 //! Local Claude Code main transcripts and isolated Cusage profiles.
 //! Claude itself owns the session format, authentication and resumption.
+#[path = "desktop_sessions.rs"]
+pub mod desktop_sessions;
+
 use crate::code;
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -123,7 +126,7 @@ fn project(account: &str) -> Result<PathBuf> {
     Ok(path)
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Entry {
     root: PathBuf,
     bucket: OsString,
@@ -515,6 +518,15 @@ fn next_record(reader: &mut BufReader<File>, bytes: &mut Vec<u8>) -> Result<Opti
 }
 
 fn snapshot(entry: &Entry, output: &mut File, project: Option<&Path>) -> Result<Metadata> {
+    snapshot_with(entry, output, project, |_, _| Ok(()))
+}
+
+fn snapshot_with(
+    entry: &Entry,
+    output: &mut File,
+    project: Option<&Path>,
+    mut inspect: impl FnMut(&Record, &[u8]) -> Result<()>,
+) -> Result<Metadata> {
     let (source, before) = entry.open()?;
     let mut source = BufReader::new(source);
     let mut bytes = Vec::new();
@@ -526,6 +538,7 @@ fn snapshot(entry: &Entry, output: &mut File, project: Option<&Path>) -> Result<
         let value = next_record(&mut source, &mut bytes)?.context(CHANGED)?;
         consumed += bytes.len() as u64;
         ensure!(consumed <= before.len(), CHANGED);
+        inspect(&value, &bytes)?;
         if matches!(value.kind.as_str(), "user" | "assistant") && value.is_sidechain != Some(true) {
             if let Some(id) = value.session_id {
                 has_session_id = true;
@@ -658,14 +671,24 @@ fn install_copy(
     code::require_inactive_session(entry.root.parent().context(UNSAFE)?, &entry.id)?;
     code::require_inactive_session(to, &entry.id)?;
     ensure!(unchanged(&before, &entry.metadata()?), CHANGED);
-    if let Some(existing) = find(&root, &entry.id)? {
+    publish_snapshot(entry, &root, &bucket, stage, CONFLICT)
+}
+
+fn publish_snapshot(
+    entry: &Entry,
+    root: &Path,
+    bucket: &Path,
+    mut stage: NamedTempFile,
+    conflict: &'static str,
+) -> Result<()> {
+    if let Some(existing) = find(root, &entry.id)? {
         ensure!(
             existing.bucket == entry.bucket && same_bytes(&existing, stage.as_file_mut())?,
-            CONFLICT
+            conflict
         );
         return Ok(());
     }
-    ensure!(directory(&root)? && directory(&bucket)?, UNSAFE);
+    ensure!(directory(root)? && directory(bucket)?, UNSAFE);
     ensure!(
         unchanged(
             &stage.as_file().metadata()?,
@@ -677,12 +700,61 @@ fn install_copy(
         .persist_noclobber(bucket.join(&entry.name))
         .map_err(|err| {
             if err.error.kind() == io::ErrorKind::AlreadyExists {
-                anyhow::anyhow!(CONFLICT)
+                anyhow::anyhow!(conflict)
             } else {
                 err.error.into()
             }
         })?;
     Ok(())
+}
+
+pub(crate) fn install_desktop_snapshot(
+    to: &Path,
+    selected: &mut desktop_sessions::Resolved,
+) -> Result<()> {
+    let _lock = operation_lock()?;
+    ensure!(directory(to)? && selected.project.is_dir(), UNSAFE);
+    code::require_inactive_session(to, &selected.transcript_id)?;
+    code::require_inactive_session(&selected.config_dir, &selected.transcript_id)?;
+    desktop_sessions::check_destination(to, selected)?;
+    stage_desktop_file(
+        to,
+        &selected.transcript_id,
+        &selected.bucket,
+        selected.transcript.as_file_mut(),
+    )
+}
+
+const DESKTOP_CONFLICT: &str =
+    "This Desktop profile already has different history for this session";
+
+pub(crate) fn stage_desktop_file(
+    to: &Path,
+    session: &str,
+    bucket: &OsStr,
+    source: &mut File,
+) -> Result<()> {
+    ensure!(Path::new(bucket).file_name() == Some(bucket), UNSAFE);
+    let id = valid_id(session)?;
+    let root = to.join(PROJECTS);
+    make_directory(&root)?;
+    // Desktop resolves this UUID across every project. A linked bucket makes
+    // it impossible to establish which transcript its native reader will use.
+    for item in fs::read_dir(&root)? {
+        ensure!(!link(&fs::symlink_metadata(item?.path())?), UNSAFE);
+    }
+    let entry = Entry {
+        root: root.clone(),
+        bucket: bucket.to_owned(),
+        name: format!("{id}.jsonl").into(),
+        id,
+    };
+    let dir = entry.bucket_in(&root)?;
+    let mut stage = NamedTempFile::new_in(&dir)?;
+    source.rewind()?;
+    io::copy(source, stage.as_file_mut())?;
+    stage.as_file().sync_all()?;
+    publish_snapshot(&entry, &root, &dir, stage, DESKTOP_CONFLICT)
 }
 
 pub fn handoff(source: &str, target: &str, id: &str) -> Result<Handoff> {
@@ -768,4 +840,55 @@ pub fn delete_archived(account: &str, id: &str) -> Result<()> {
     );
     fs::remove_file(entry.path())?;
     Ok(())
+}
+
+#[cfg(test)]
+mod desktop_copy_tests {
+    use super::*;
+
+    const ID: &str = "7bf63607-6fa4-4be1-9c77-830ceae2271e";
+
+    #[test]
+    fn retry_preserves_bytes_and_conflicts_preserve_both_histories() {
+        let target = tempfile::tempdir().unwrap();
+        let mut source = tempfile::tempfile().unwrap();
+        let bytes = b"{\"type\":\"user\"}\n{\"type\":\"assistant\"}\n";
+        source.write_all(bytes).unwrap();
+        let stage =
+            |source: &mut File| stage_desktop_file(target.path(), ID, "project".as_ref(), source);
+        stage(&mut source).unwrap();
+        stage(&mut source).unwrap();
+        let dest = target
+            .path()
+            .join("projects/project")
+            .join(format!("{ID}.jsonl"));
+        assert_eq!(fs::read(&dest).unwrap(), bytes);
+        fs::write(&dest, b"newer target history").unwrap();
+        assert!(stage(&mut source).is_err());
+        assert_eq!(fs::read(&dest).unwrap(), b"newer target history");
+        let other = target.path().join("projects/another");
+        fs::create_dir(&other).unwrap();
+        fs::rename(&dest, other.join(format!("{ID}.jsonl"))).unwrap();
+        assert!(stage(&mut source).is_err());
+        assert!(!dest.exists());
+        assert!(stage_desktop_file(target.path(), ID, "../escape".as_ref(), &mut source).is_err());
+        source.rewind().unwrap();
+        let mut original = Vec::new();
+        source.read_to_end(&mut original).unwrap();
+        assert_eq!(original, bytes);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linked_target_bucket_cannot_redirect_the_native_reader() {
+        let target = tempfile::tempdir().unwrap();
+        let unrelated = tempfile::tempdir().unwrap();
+        let projects = target.path().join(PROJECTS);
+        fs::create_dir(&projects).unwrap();
+        std::os::unix::fs::symlink(unrelated.path(), projects.join("redirect")).unwrap();
+        let mut source = tempfile::tempfile().unwrap();
+        assert!(stage_desktop_file(target.path(), ID, "project".as_ref(), &mut source).is_err());
+        assert!(!projects.join("project").exists());
+        assert_eq!(fs::read_dir(unrelated.path()).unwrap().count(), 0);
+    }
 }

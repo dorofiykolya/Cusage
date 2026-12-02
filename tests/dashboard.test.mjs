@@ -569,6 +569,11 @@ async function openChats(t) {
     fixture.chatData = {medium:[{id:"a",title:"First"},{id:"b",title:"<img src=x>"}], low:[]};
     fixture.codeData = [{id:"s1",title:"Red",project:"/demo"},{id:"s2",title:"Blue",project:"/demo"}];
     fixture.archive = [];
+    fixture.desktop = [
+      {id:"desktop-one",title:"Shared title",project:"/demo/harbor",source:"default"},
+      {id:"desktop-two",title:"Shared title",project:"/demo/orchard",source:"profile"},
+      {id:"desktop-incomplete",title:"Incomplete",project:"/demo",source:"profile",unavailable:"missing"}
+    ];
     fixture.device = [{id:"d1",title:"Older terminal session",project:"/demo"},
       {id:"d2",title:"Earlier VS Code session",project:"/demo"}];
     const prior = __TAURI__.core.invoke;
@@ -591,6 +596,15 @@ async function openChats(t) {
       }
       if (action === "chat_delete") {fixture.chatData[id] = fixture.chatData[id].filter(row=>!ids.includes(row.id)); return ids.length;}
       if (action === "chat_continue") return fixture.handoff || null;
+      if (action === "code_chat_desktop_discover") {
+        if (fixture.holdDesktop) await new Promise(resolve => {fixture.finishDesktop = resolve;});
+        return {items:structuredClone(fixture.desktop),can_continue:!fixture.desktopReadOnly};
+      }
+      if (action === "code_chat_desktop_continue") {
+        if (fixture.desktopError) throw new Error(fixture.desktopError);
+        if (fixture.desktopResult) return structuredClone(fixture.desktopResult);
+        return {opened:true,mode:params.receipt ? "direct":"verify",session_id:"fixture-id",receipt:"fixture-receipt",email:fixture.records.find(a=>a.id===target)?.verified_email};
+      }
       if (action === "code_chat_list") return structuredClone(params.archived ? fixture.archive : fixture.codeData);
       if (action === "code_chat_discover") return structuredClone(fixture.device);
       if (action === "code_chat_import") {
@@ -832,5 +846,126 @@ test("device history is searchable offline with import available after connectin
   assert.deepEqual(await last("code_chat_import"),{id:"low",chat:"d2"});
   assert.deepEqual(await last("code_chat_list"),{id:"low",archived:false});
   assert.equal(await last("chat_list"),undefined);
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
+test("Desktop Code discovery verifies the chosen account before sharing the selected conversation", async t => {
+  const {send,evaluate,waitFor,click,destination,last} = await openChats(t);
+  assert.equal(await last("code_chat_desktop_discover"),undefined);
+  await evaluate('fixture.records[2].code_paired=false;fixture.poll()');
+  await click('#chat-desktop');
+  await waitFor('!!document.querySelector("[data-chat-id=desktop-one]")');
+  assert.deepEqual(await last("code_chat_desktop_discover"),{id:"medium"});
+  assert.equal(await evaluate('document.querySelector("#chat-target").value'),"");
+  assert.equal(await evaluate('document.querySelector("#chat-select-shown")'),null);
+  assert.equal(await evaluate('document.querySelector("[data-chat-id=desktop-incomplete]").disabled'),true);
+  assert.match(await evaluate('document.querySelector("[data-chat-id=desktop-incomplete]").parentElement.innerText'),/conversation file is missing/);
+  assert.match(await evaluate('document.querySelector("[data-chat-id=desktop-one]").parentElement.innerText'),/Default Desktop profile/);
+  assert.match(await evaluate('document.querySelector("[data-chat-id=desktop-two]").parentElement.innerText'),/source@example.test/);
+  await click('[data-chat-id=desktop-one]');
+  await click('[data-chat-id=desktop-two]');
+  assert.deepEqual(await evaluate('[...document.querySelectorAll("[data-chat-id]:checked")].map(e=>e.dataset.chatId)'),["desktop-two"]);
+  assert.equal(await evaluate('document.querySelector("#chat-continue").disabled'),true);
+  await destination("low");
+  await evaluate('const filter=document.querySelector("#chat-filter");filter.value="HARBOR";filter.dispatchEvent(new Event("input",{bubbles:true}))');
+  assert.equal(await evaluate('document.querySelector("#chat-continue").disabled'),true);
+  assert.equal(await evaluate('document.querySelector("[data-chat-id=desktop-two]")'),null);
+  await click('[data-chat-id=desktop-one]');
+  await evaluate('fixture.desktopResult={opened:true,mode:"verify",receipt:"wrong",email:"other@example.test"}');
+  await click('#chat-continue');
+  await waitFor('!!document.querySelector("#chat-library [role=alert]")');
+  assert.equal(await evaluate('document.querySelector("#chat-continue").hasAttribute("aria-describedby")'),false);
+  await evaluate('fixture.desktopResult=null');
+  await click('#chat-continue');
+  await waitFor('document.querySelector("#chat-continue").textContent.includes("I checked target@example.test")');
+  assert.match(await evaluate('document.querySelector("#chat-status").innerText'),/check the account email.+target@example.test.+Confirm/s);
+  assert.deepEqual(await last("code_chat_desktop_continue"),{id:"medium",target:"low",chat:"desktop-one"});
+  assert.equal(await evaluate('fixture.calls.filter(c=>c.action==="code_chat_desktop_continue" && c.params.receipt).length'),0);
+  await destination("medium");
+  await destination("low");
+  assert.equal(await evaluate('document.querySelector("#chat-status").textContent'),"");
+  await click('#chat-continue');
+  assert.deepEqual(await last("code_chat_desktop_continue"),{id:"medium",target:"low",chat:"desktop-one"});
+  await click('#chat-continue');
+  await waitFor('document.querySelector("#chat-status").textContent.includes("Asked Desktop")');
+  assert.match(await evaluate('document.querySelector("#chat-status").textContent'),/Shared title.+target@example.test/);
+  assert.deepEqual(await last("code_chat_desktop_continue"),{id:"medium",target:"low",chat:"desktop-one",receipt:"fixture-receipt"});
+  assert.equal(await last("code_chat_continue"),undefined);
+  assert.equal(await last("workspace_open_web"),undefined);
+  await evaluate('fixture.desktopError = "Transcript changed"');
+  await click('#chat-continue');
+  await waitFor('document.querySelector("#chat-library [role=alert]")?.innerText.includes("Transcript changed")');
+  await click('#chat-refresh');
+  await waitFor('!!document.querySelector("[data-chat-id=desktop-two]")');
+  assert.equal(await evaluate('document.querySelector("[data-chat-id]:checked")'),null);
+  assert.equal(await evaluate('document.querySelector("#chat-continue").disabled'),true);
+  await click('[data-chat-id=desktop-two]');
+  await evaluate('fixture.desktopError=""');
+  await click('#chat-continue');
+  await waitFor('document.querySelector("#chat-continue").hasAttribute("aria-describedby")');
+  await send("Emulation.setDeviceMetricsOverride",{width:320,height:800,deviceScaleFactor:1,mobile:false});
+  for (const language of ["uk","es","pt","it","de","fr","en"]) {
+    await evaluate(`(() => {const select=document.querySelector("#language-choice");select.value=${JSON.stringify(language)};select.dispatchEvent(new Event("change"));})()`);
+    await waitFor(`document.documentElement.lang === ${JSON.stringify(language)} && !document.querySelector("#language-choice").disabled`);
+    assert.deepEqual(await evaluate(`(() => {
+      const ui=document.querySelector("#chat-library");
+      return {
+        raw:/chatDesktop[A-Z]/.test(ui.innerText),
+        overflow:document.documentElement.scrollWidth > innerWidth+1,
+        selected:ui.querySelector("[data-chat-id]:checked")?.dataset.chatId,
+        account:ui.querySelector("select").value,
+        verify:ui.querySelector("#chat-continue").textContent.includes("target@example.test") && ui.querySelector("#chat-status").textContent.includes("target@example.test")
+      };
+    })()`),{raw:false,overflow:false,selected:"desktop-two",account:"low",verify:true},language);
+  }
+  await evaluate('fixture.desktopResult={opened:true,mode:"signin",session_id:"fixture-id"}');
+  await click('#chat-continue');
+  await waitFor('document.querySelector("#chat-status").textContent.includes("Sign in as target@example.test")');
+  assert.deepEqual(await last("code_chat_desktop_continue"),{id:"medium",target:"low",chat:"desktop-two",receipt:"fixture-receipt"});
+  await evaluate("fixture.desktopResult=null");
+  await click('#chat-continue');
+  await waitFor('document.querySelector("#chat-continue").hasAttribute("aria-describedby")');
+  assert.deepEqual(await last("code_chat_desktop_continue"),{id:"medium",target:"low",chat:"desktop-two"});
+  await click('[data-chat-id=desktop-one]');
+  await click('[data-chat-id=desktop-two]');
+  assert.equal(await evaluate('document.querySelector("#chat-continue").hasAttribute("aria-describedby")'),false);
+  await click('#chat-continue');
+  await waitFor('document.querySelector("#chat-continue").hasAttribute("aria-describedby")');
+  await click('#chat-refresh');
+  await waitFor('!document.querySelector("#chat-refresh").disabled');
+  await click('[data-chat-id=desktop-two]');
+  assert.equal(await evaluate('document.querySelector("#chat-continue").hasAttribute("aria-describedby")'),false);
+  await evaluate('fixture.records.splice(fixture.records.findIndex(a=>a.id==="low"),1);fixture.poll()');
+  await waitFor('document.querySelector("#chat-target").value === ""');
+  assert.equal(await evaluate('document.querySelector("#chat-continue").disabled'),true);
+  await click('#chat-cancel');
+  await waitFor('!!document.querySelector("#chat-desktop")');
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
+test("Desktop source discovery stays scoped through account changes and reports empty history", async t => {
+  const {evaluate,waitFor,click,last} = await openChats(t);
+  await evaluate("fixture.holdDesktop=true");
+  await click('#chat-desktop');
+  await waitFor('typeof fixture.finishDesktop === "function"');
+  await click('[data-select="low"]');
+  await waitFor('!!document.querySelector("#chat-desktop") && !document.querySelector("#chat-desktop").disabled');
+  await evaluate('fixture.finishDesktop()');
+  assert.equal(await evaluate('document.querySelector("[data-chat-id=desktop-one]")'),null);
+  await evaluate("fixture.holdDesktop=false;fixture.desktop=[]");
+  await click('#chat-desktop');
+  await waitFor('document.querySelector("#chat-rows")?.textContent.includes("No local Code sessions")');
+  assert.equal(await evaluate('document.querySelector("#chat-continue")'),null);
+  assert.equal(await evaluate('document.querySelector("#chat-target")'),null);
+  assert.deepEqual(await last("code_chat_desktop_discover"),{id:"low"});
+  assert.equal(await last("code_chat_desktop_continue"),undefined);
+  await evaluate('fixture.desktopReadOnly=true;fixture.desktop=[{id:"read-only",title:"A local session",project:"/fixture/demo",source:"default"}]');
+  await click('#chat-refresh');
+  await waitFor('document.querySelector("#chat-library").innerText.includes("available on macOS")');
+  assert.equal(await evaluate('document.querySelector("#chat-filter").disabled'),false);
+  await click('[data-chat-id=read-only]');
+  assert.equal(await evaluate('document.querySelector("#chat-continue").disabled'),true);
+  assert.equal(await evaluate('document.querySelector("#chat-target")'),null);
+  assert.equal(await last("code_chat_desktop_continue"),undefined);
   assert.deepEqual(await evaluate("fixtureErrors"),[]);
 });

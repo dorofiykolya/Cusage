@@ -137,6 +137,25 @@ cusage chats code list work
 cusage chats code continue work personal SESSION_ID
 ```
 
+### Local conversations from the Code tab in Claude Desktop
+
+1. Close the source Code session in Claude Desktop. In Cusage, select the source account and open **Chats → Find sessions in Claude Desktop…**. Filter by title or project. Each row identifies the default Desktop profile or the profile Cusage opens for the selected account. The default profile can contain conversations from several sign-ins.
+2. Choose one conversation, select the destination subscription and click **Continue in Desktop**. On macOS, Cusage opens that account’s dedicated Claude Desktop window. Check the email in the account menu of **that window**. If needed, sign in there with the address shown by Cusage.
+3. Return to Cusage and confirm the displayed email. Cusage copies the saved main conversation into the destination’s local Code profile and sends Claude’s session-resume link directly to the window you checked. Follow any prompts in Desktop. When the conversation opens, check the last turn and send your next message there. If Desktop restarted during verification, check the account in its new window and confirm again.
+
+Discovery works on macOS, Windows and Linux when local Desktop session files are present. Opening a session in a **specific Desktop account** currently requires macOS and a version of Claude Desktop that supports session links. Claude Desktop handles sign-in, project access and organization policy. [Anthropic’s guide to continuing a Code session in Desktop](https://code.claude.com/docs/en/desktop#coming-from-the-cli)
+
+If macOS reports that it denied the session request, open **System Settings → Privacy & Security → Automation**. Under the app that made the request, enable access to Claude if it is listed, then retry. [Apple’s guide to Automation permissions](https://support.apple.com/guide/mac-help/mchl07817563/mac)
+
+For a transfer, the original project folder must be available and the saved main conversation must fit in one identifiable local transcript. The list gives a reason for unavailable sessions, including missing history and conversations spread across several transcripts. Remote sessions, cloud sessions and Cowork use other storage. Project files, separately stored attachments and subagent histories remain in their original locations. The source keeps its conversation. New turns belong to the destination copy. If the destination already has another version of the same session, open it there to review its latest messages. If the session link fails after a copy, the copy stays in the selected profile and you can retry.
+
+In a terminal, replace `work` and `personal` with IDs from `cusage list`, and `DESKTOP_SESSION` with the ID printed by the first command. After checking the destination’s email in its Desktop window, type that address when the CLI asks for confirmation.
+
+```sh
+cusage chats code desktop list work
+cusage chats code desktop continue work personal DESKTOP_SESSION
+```
+
 ### Claude Chat in Desktop and on the web
 
 1. In **Chats → Claude Chat**, open the source account’s export settings, verify the email in Claude and choose **Export data**. You can also reach that page in Claude under **Settings → Privacy**. Download the export using the link Claude emails you.

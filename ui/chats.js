@@ -4,6 +4,11 @@ const CusageChats = (() => {
   let confirmation = null;
   let jobs = 0;
   const pageSize = 60;
+  const desktopIssues = new Map([
+    ['split','chatDesktopSplit'], ['missing','chatDesktopMissing'],
+    ['unsupported','chatDesktopUnsupported'], ['active','chatDesktopActive'],
+    ['ambiguous','chatDesktopAmbiguous']
+  ]);
   const dialog = document.querySelector('#chat-confirm');
 
   function accountLabel(account) {
@@ -37,12 +42,19 @@ const CusageChats = (() => {
     view.account = account;
     view.records = records;
     if (!targets(view).some(a => a.id === view.target)) view.target = '';
+    if (view.preview?.verification && view.preview.verification.email !== records.find(a => a.id === view.target)?.verified_email)
+      delete view.preview.verification;
     const s = view;
     if (initial) void run(s, () => load(s));
     else paint(s);
   }
 
+  function desktopPreview(s) {
+    return s.preview?.kind === 'desktop';
+  }
+
   function targets(s) {
+    if (desktopPreview(s)) return s.records.filter(a => a.verified_email && signIn.confirmed(a));
     return s.records.filter(a => signIn.confirmed(a) && (s.mode === 'chat' || a.code_paired));
   }
 
@@ -57,7 +69,9 @@ const CusageChats = (() => {
 
   function matching(s) {
     const query = s.filter.trim().toLocaleLowerCase(lang());
-    return query ? rows(s).filter(r => (r.title || r.id).toLocaleLowerCase(lang()).includes(query)) : rows(s);
+    if (!query) return rows(s);
+    return rows(s).filter(row => [row.title || row.id, desktopPreview(s) && row.project]
+      .some(value => value && value.toLocaleLowerCase(lang()).includes(query)));
   }
 
   function fillList(s) {
@@ -65,8 +79,13 @@ const CusageChats = (() => {
     if (!list) return;
     const matches = matching(s);
     const shown = matches.slice(0,s.limit);
+    const desktop = desktopPreview(s);
+    const input = desktop ? 'type="radio" name="desktop-session"' : 'type="checkbox"';
     list.innerHTML = shown.map(row => {
-      const details = [row.project];
+      const details = [];
+      if (desktop && row.source === 'default') details.push(t('chatDesktopDefault'));
+      if (desktop && row.source === 'profile') details.push(t('chatDesktopProfile',{account:accountLabel(s.account)}));
+      details.push(row.project);
       if (validTime(row.modified_at)) details.push(stamp(row.modified_at));
       if (typeof row.updated_at === 'string') {
         const at = Date.parse(row.updated_at) / 1000;
@@ -77,10 +96,12 @@ const CusageChats = (() => {
         const origin = s.records.find(a => a.id === row.origin_account);
         details.push(t('chatOrigin',{account:origin?.name || row.origin_account}));
       }
-      return `<label class="chat-row"><input type="checkbox" data-chat-id="${html(row.id)}"${s.selected.has(row.id) ? ' checked' : ''}${s.busy ? ' disabled' : ''}><span><strong>${html(row.title || row.id)}</strong>${details.filter(Boolean).length ? `<small>${html(details.filter(Boolean).join(' · '))}</small>` : ''}</span></label>`;
+      const unavailable = desktop && row.unavailable;
+      const reason = desktopIssues.get(unavailable) || 'chatDesktopUnavailable';
+      return `<label class="chat-row"><input ${input} data-chat-id="${html(row.id)}"${s.selected.has(row.id) ? ' checked' : ''} ${s.busy || unavailable ? 'disabled' : ''}><span><strong>${html(row.title || row.id)}</strong>${details.filter(Boolean).length ? `<small>${html(details.filter(Boolean).join(' · '))}</small>` : ''}${unavailable ? `<small>${html(t(reason))}</small>` : ''}</span></label>`;
     }).join('');
     if (!shown.length && !s.busy && !s.error) {
-      const empty = s.filter ? 'chatNoMatches' : s.preview ? (s.mode === 'code' ? 'chatDeviceEmpty' : 'chatEmptyExport')
+      const empty = s.filter ? 'chatNoMatches' : desktop ? 'chatDesktopEmpty' : s.preview ? (s.mode === 'code' ? 'chatDeviceEmpty' : 'chatEmptyExport')
         : s.mode === 'code' ? (s.archived ? 'chatEmptyArchive' : 'chatEmptySessions') : 'chatEmpty';
       list.innerHTML = `<p class="muted">${t(empty)}</p>`;
     }
@@ -94,22 +115,42 @@ const CusageChats = (() => {
     const count = s.selected.size;
     const targetAvailable = targets(s).some(a => a.id === s.target);
     const other = targetAvailable && s.target !== s.id;
+    const canContinue = targetAvailable && count === 1 && (!desktopPreview(s) ||
+      s.preview.canContinue && rows(s).some(row => s.selected.has(row.id) && !row.unavailable));
     const shown = [...panel.querySelectorAll('[data-chat-id]')];
     const checked = shown.filter(box => box.checked).length;
     const all = panel.querySelector('#chat-select-shown');
-    all.checked = !!shown.length && checked === shown.length;
-    all.indeterminate = checked > 0 && checked < shown.length;
-    all.disabled = s.busy || !shown.length;
-    panel.querySelector('#chat-count').textContent = t('chatCount',{n:count});
+    if (all) {
+      all.checked = !!shown.length && checked === shown.length;
+      all.indeterminate = checked > 0 && checked < shown.length;
+      all.disabled = s.busy || !shown.length;
+      panel.querySelector('#chat-count').textContent = t('chatCount',{n:count});
+    }
     for (const [action, enabled] of Object.entries({
       import:count > 0 && (s.mode !== 'code' || s.account.code_paired), copy:other && count > 0, delete:count > 0, archive:count > 0,
-      restore:count > 0, continue:targetAvailable && count === 1
+      restore:count > 0, continue:canContinue
     })) {
       const control = panel.querySelector(`[data-chat-action="${action}"]`);
       if (control) control.disabled = s.busy || !enabled;
     }
     const resume = panel.querySelector('#chat-continue');
-    if (resume && s.mode === 'code') resume.textContent = t(other ? 'chatCopyResume' : 'chatResume');
+    if (resume && s.mode === 'code') {
+      if (desktopPreview(s)) {
+        const verification = s.preview.verification;
+        resume.textContent = verification ? t('chatDesktopConfirm',{account:verification.email}) : t('chatDesktopContinue');
+        if (verification) resume.setAttribute('aria-describedby','chat-status');
+        else resume.removeAttribute('aria-describedby');
+      } else resume.textContent = t(other ? 'chatCopyResume' : 'chatResume');
+    }
+  }
+
+  function targetPicker(s, disabled) {
+    return `<label for="chat-target">${t('chatTarget')}</label>
+      <select id="chat-target" ${disabled}>${s.target ? '' : `<option value="">${t('chatChooseTarget')}</option>`}${targets(s).map(a => `<option value="${html(a.id)}"${a.id === s.target ? ' selected' : ''}>${html(accountLabel(a))}</option>`).join('')}</select>`;
+  }
+
+  function discoveryButtons(disabled) {
+    return btn('discover',t('chatDeviceFind'),disabled) + btn('desktop',t('chatDesktopFind'),disabled);
   }
 
   function paint(s) {
@@ -121,31 +162,33 @@ const CusageChats = (() => {
     const preserveFocus = active || (s.focus && document.activeElement === document.body);
     const disabled = s.busy ? 'disabled' : '';
     const code = s.mode === 'code';
+    const desktop = desktopPreview(s);
     const connected = !code || s.account.code_paired;
     const showList = connected || !!s.preview;
     const source = accountLabel(s.account);
-    const heading = s.preview ? t(code ? 'chatDeviceSessions' : 'chatSelectImport') : t(code ? (s.archived ? 'chatArchived' : 'chatSessions') : 'chatLibrary');
+    const heading = desktop ? t('chatDesktopSessions') : s.preview ? t(code ? 'chatDeviceSessions' : 'chatSelectImport') : t(code ? (s.archived ? 'chatArchived' : 'chatSessions') : 'chatLibrary');
+    const filterLabel = t(desktop ? 'chatDesktopFilter' : 'chatFilter');
     panel.innerHTML = `<div class="chat-toolbar">
       <div class="chat-modes">${btn('code','Claude Code',`aria-pressed="${code}" ${disabled}`)}${btn('chat','Claude Chat',`aria-pressed="${!code}" ${disabled}`)}</div>
-      ${connected && !s.preview ? btn('refresh',t('chatRefresh'),disabled) : ''}</div>
-      <h2 class="section-title chat-heading">${html(heading)}</h2>
-      ${!showList ? `<p class="chat-intro muted">${t('chatNoCode')}</p><div class="actions" data-ws-section="${html(s.id)}">${btn('discover',t('chatDeviceFind'),disabled)}${CusageWorkspaces.loginButton()}</div>` : `
-      ${code && s.preview ? `<p class="chat-intro muted">${html(t('chatDeviceInfo',{account:source}))}</p>` : ''}
+      ${(connected && !s.preview || desktop) ? btn('refresh',t('chatRefresh'),disabled) : ''}</div>
+      <h2 id="chat-heading" class="section-title chat-heading">${html(heading)}</h2>
+      ${!showList ? `<p class="chat-intro muted">${t('chatNoCode')}</p><div class="actions" data-ws-section="${html(s.id)}">${discoveryButtons(disabled)}${CusageWorkspaces.loginButton()}</div>` : `
+      ${code && s.preview ? `<p class="chat-intro muted">${html(desktop ? t(s.preview.canContinue ? 'chatDesktopInfo' : 'chatDesktopMacOnly') : t('chatDeviceInfo',{account:source}))}</p>` : ''}
       ${!s.preview ? `<p class="chat-intro muted">${t(code ? 'chatCodeInfo' : 'chatImportInfo')}</p>
-        ${code ? `<div class="actions">${!s.archived ? btn('discover',t('chatDeviceFind'),disabled) : ''}${btn('archived',t(s.archived ? 'chatSessions' : 'chatArchived'),disabled)}</div>` : `<div class="chat-cloud-links">${btn('pick',t('chatPick'),disabled)}${btn('export',t('chatOpenExport'),disabled)}${btn('history',t('chatOpenHistory'),disabled)}</div>`}` : ''}
-      ${rows(s).length ? `<div><input class="chat-filter" id="chat-filter" type="search" autocomplete="off" placeholder="${html(t('chatFilter'))}" aria-label="${html(t('chatFilter'))}" value="${html(s.filter)}" ${disabled}></div>` : ''}
-      <div class="chat-list-head"${rows(s).length ? '' : ' hidden'}><label><input id="chat-select-shown" type="checkbox">${t('chatAll')}</label><span id="chat-count" class="muted"></span></div>
-      <div id="chat-rows" class="chat-list"></div>${btn('more',t('chatMore'),disabled)}
+        ${code ? `<div class="actions">${!s.archived ? discoveryButtons(disabled) : ''}${btn('archived',t(s.archived ? 'chatSessions' : 'chatArchived'),disabled)}</div>` : `<div class="chat-cloud-links">${btn('pick',t('chatPick'),disabled)}${btn('export',t('chatOpenExport'),disabled)}${btn('history',t('chatOpenHistory'),disabled)}</div>`}` : ''}
+      ${rows(s).length ? `<div><input class="chat-filter" id="chat-filter" type="search" autocomplete="off" placeholder="${html(filterLabel)}" aria-label="${html(filterLabel)}" value="${html(s.filter)}" ${disabled}></div>` : ''}
+      ${desktop ? '' : `<div class="chat-list-head"${rows(s).length ? '' : ' hidden'}><label><input id="chat-select-shown" type="checkbox">${t('chatAll')}</label><span id="chat-count" class="muted"></span></div>`}
+      <div id="chat-rows" class="chat-list"${desktop ? ' role="radiogroup" aria-labelledby="chat-heading"' : ''}></div>${btn('more',t('chatMore'),disabled)}
       ${code && !s.archived && !s.preview && !s.items.length && !s.busy && !s.error ? `<div data-ws-section="${html(s.id)}">${CusageWorkspaces.projectActions(s.account)}</div>` : ''}
-      <div class="chat-tools">${s.preview ?
+      <div class="chat-tools">${desktop ?
+        `${rows(s).length && s.preview.canContinue ? targetPicker(s,disabled) : ''}<div class="actions">${rows(s).length ? btn('continue',t('chatDesktopContinue')) : ''}${btn('cancel',t('cancel'),disabled)}</div>` : s.preview ?
         `<div class="actions">${btn('import',t('chatImportTo',{account:source}))}${btn('cancel',t('cancel'),disabled)}</div>
           ${!connected ? `<p class="chat-intro muted">${t('chatDeviceConnect')}</p><div class="actions" data-ws-section="${html(s.id)}">${CusageWorkspaces.loginButton()}</div>` : ''}` :
         s.archived && rows(s).length ? `<div class="actions">${btn('restore',t('chatRestore'))}${btn('delete',t('chatDeleteArchive'),'aria-haspopup="dialog"')}</div>` :
-        rows(s).length ? `<label for="chat-target">${t('chatTarget')}</label>
-          <select id="chat-target" ${disabled}>${s.target ? '' : `<option value="">${t('chatChooseTarget')}</option>`}${targets(s).map(a => `<option value="${html(a.id)}"${a.id === s.target ? ' selected' : ''}>${html(accountLabel(a))}</option>`).join('')}</select>
+        rows(s).length ? `${targetPicker(s,disabled)}
           <div class="actions">${btn('continue',t(code ? 'chatResume' : 'chatHandoff'))}${btn('copy',t(code ? 'chatCopy' : 'chatCopyLocal'))}${btn(code ? 'archive' : 'delete',t(code ? 'chatArchive' : 'chatDelete'),'aria-haspopup="dialog"')}</div>
           <p class="muted">${t(code ? 'chatCodeTransferInfo' : 'chatHandoffInfo')}</p>` : ''}</div>`}
-      <p class="chat-feedback muted" role="status">${html(s.busy ? t('chatWorking') : s.note)}</p>
+      <p id="chat-status" class="chat-feedback muted" role="status">${html(s.busy ? t('chatWorking') : s.preview?.verification ? t('chatDesktopVerify',{account:s.preview.verification.email}) : s.note)}</p>
       ${s.error ? `<p class="error chat-feedback" role="alert">${html(s.error)}</p>` : ''}`;
     if (showList) {
       fillList(s);
@@ -153,6 +196,18 @@ const CusageChats = (() => {
     }
     if (preserveFocus && s.focus) panel.querySelector(s.focus)?.focus({preventScroll:true});
     if (confirmation?.s === s) drawConfirmation();
+  }
+
+  async function discover(s, desktop) {
+    const result = await dispatch(desktop ? 'code_chat_desktop_discover' : 'code_chat_discover',{id:s.id});
+    if (s !== view) return;
+    const items = desktop ? result?.items : result;
+    if (!Array.isArray(items) || (desktop && typeof result.can_continue !== 'boolean')) throw new Error(t('badResponse'));
+    const previousTarget = desktopPreview(s) ? s.preview.previousTarget : s.target;
+    const target = desktopPreview(s) ? s.target : '';
+    resetList(s);
+    s.preview = desktop ? {items,kind:'desktop',canContinue:result.can_continue,previousTarget} : {items};
+    if (desktop) s.target = targets(s).some(a => a.id === target) ? target : '';
   }
 
   async function load(s) {
@@ -178,7 +233,9 @@ const CusageChats = (() => {
   }
 
   function resetList(s) {
+    if (desktopPreview(s)) s.target = s.preview.previousTarget;
     s.filter = ''; s.scroll = 0; s.limit = pageSize; s.selected.clear(); s.preview = null;
+    if (!targets(s).some(a => a.id === s.target)) s.target = '';
   }
 
   function drawConfirmation() {
@@ -206,13 +263,38 @@ const CusageChats = (() => {
     if (request?.s === view) void run(view, () => changeSelected(request.s,request.action,request.ids));
   });
 
+  async function continueInDesktop(s, chat) {
+    const {id, target, preview} = s;
+    const email = targets(s).find(a => a.id === target)?.verified_email;
+    if (!preview.canContinue || !email || !preview.items.some(row => row.id === chat && !row.unavailable))
+      throw new Error(t('badResponse'));
+    const verification = preview.verification;
+    delete preview.verification;
+    const params = {id,target,chat};
+    if (verification?.email === email) params.receipt = verification.receipt;
+    const result = await dispatch('code_chat_desktop_continue',params);
+    if (s !== view || s.preview !== preview || target !== s.target || email !== targets(s).find(a => a.id === target)?.verified_email) return;
+    if (!result || typeof result.opened !== 'boolean') throw new Error(t('badResponse'));
+    if (!result.opened) throw new Error(result.error || t('chatDesktopOpenFailed',{account:email}));
+    if (result.mode === 'verify' && result.email === email && typeof result.receipt === 'string' && result.receipt) {
+      preview.verification = {email,receipt:result.receipt};
+    } else if (result.mode === 'signin') {
+      s.note = t('chatDesktopSignin',{account:email});
+    } else if (result.mode === 'direct' && params.receipt) {
+      const row = preview.items.find(item => item.id === chat);
+      s.note = t('chatDesktopRequested',{account:email,title:row.title || result.session_id});
+    } else throw new Error(t('badResponse'));
+  }
+
   async function changeSelected(s, action, ids) {
     const {id, target} = s;
     const targetName = accountLabel(s.records.find(a => a.id === target));
     const params = {id,target,ids};
     if (action === 'continue') {
       const chat = ids[0];
-      if (s.mode === 'code') {
+      if (desktopPreview(s)) {
+        await continueInDesktop(s,chat);
+      } else if (s.mode === 'code') {
         if (target === id) await dispatch('code_chat_resume',{id,chat});
         else await dispatch('code_chat_continue',{id,target,chat});
         s.note = `Claude Code · ${targetName}`;
@@ -254,16 +336,29 @@ const CusageChats = (() => {
 
   document.addEventListener('input', event => {
     if (event.target.id === 'chat-filter' && view && !view.busy) {
-      view.filter = event.target.value; view.scroll = 0; view.limit = pageSize; fillList(view);
+      view.filter = event.target.value; view.scroll = 0; view.limit = pageSize;
+      if (desktopPreview(view) && view.selected.size && !matching(view).some(row => view.selected.has(row.id))) {
+        view.selected.clear();
+        clearDesktopFeedback(view);
+      }
+      fillList(view);
       document.querySelector('#chat-rows').scrollTop = 0;
     }
   });
   document.addEventListener('scroll', event => {
     if (event.target.id === 'chat-rows' && view) view.scroll = event.target.scrollTop;
   }, {capture:true,passive:true});
+  function clearDesktopFeedback(s) {
+    delete s.preview.verification;
+    s.note = s.error = '';
+    const panel = document.querySelector('#chat-library');
+    panel.querySelector('#chat-status').textContent = '';
+    panel.querySelector('[role="alert"]')?.remove();
+  }
   document.addEventListener('change', event => {
     const s = view, el = event.target;
     if (!s || s.busy || !el.closest('#chat-library')) return;
+    if (desktopPreview(s) && (el.id === 'chat-target' || el.dataset.chatId)) clearDesktopFeedback(s);
     if (el.id === 'chat-target') s.target = el.value;
     else if (el.id === 'chat-select-shown') {
       for (const box of document.querySelectorAll('#chat-library [data-chat-id]')) {
@@ -271,6 +366,7 @@ const CusageChats = (() => {
         if (el.checked) s.selected.add(box.dataset.chatId); else s.selected.delete(box.dataset.chatId);
       }
     } else if (el.dataset.chatId) {
+      if (desktopPreview(s)) s.selected.clear();
       if (el.checked) s.selected.add(el.dataset.chatId); else s.selected.delete(el.dataset.chatId);
     }
     controls(s);
@@ -289,13 +385,15 @@ const CusageChats = (() => {
         if (action !== 'archived') s.mode = action;
         if (!targets(s).some(a => a.id === s.target)) s.target = s.id;
         await load(s);
-      } else if (action === 'discover') {
-        const items = await dispatch('code_chat_discover',{id:s.id});
-        if (s !== view) return;
-        if (!Array.isArray(items)) throw new Error(t('badResponse'));
-        resetList(s);
-        s.preview = {items};
-      } else if (action === 'refresh') await load(s);
+      } else if (action === 'discover' || action === 'desktop') {
+        await discover(s,action === 'desktop');
+      } else if (action === 'refresh') {
+        if (desktopPreview(s)) {
+          delete s.preview.verification;
+          await discover(s,true);
+        }
+        else await load(s);
+      }
       else if (action === 'history' || action === 'export') {
         await dispatch('chat_open_' + action,{id:s.id});
         s.note = t('chatOpened',{account:accountLabel(s.account)});

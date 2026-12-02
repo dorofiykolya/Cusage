@@ -1276,5 +1276,140 @@
     "Die lokale Sitzung hat sich geändert. Aktualisiere die Liste und wähle sie erneut aus",
     "Локальна сесія змінилася. Оновіть список і виберіть її ще раз",
     "La session locale a changé. Actualisez la liste et sélectionnez-la à nouveau"
+  ],
+  "The Desktop session changed. Find it again before continuing": [
+    "The Desktop session changed. Find it again before continuing",
+    "La sesión de Desktop ha cambiado. Vuelve a buscarla antes de continuar",
+    "A sessão do Desktop mudou. Procure-a novamente antes de continuar",
+    "La sessione di Desktop è cambiata. Cercala di nuovo prima di continuare",
+    "Die Desktop-Sitzung hat sich geändert. Suche sie erneut, bevor du fortfährst",
+    "Сесія Desktop змінилася. Знайдіть її ще раз, перш ніж продовжити",
+    "La session Desktop a changé. Recherchez-la à nouveau avant de continuer"
+  ],
+  "The complete local Desktop conversation is unavailable": [
+    "The complete local Desktop conversation is unavailable",
+    "El historial local completo de Desktop no está disponible",
+    "O histórico local completo do Desktop está indisponível",
+    "La cronologia locale completa di Desktop non è disponibile",
+    "Der vollständige lokale Desktop-Verlauf ist nicht verfügbar",
+    "Повна локальна історія цієї розмови Desktop недоступна",
+    "L’historique local complet de cette conversation Desktop est indisponible"
+  ],
+  "The original Desktop project folder is unavailable": [
+    "The original Desktop project folder is unavailable",
+    "La carpeta original del proyecto de Desktop no está disponible",
+    "A pasta original do projeto do Desktop está indisponível",
+    "La cartella originale del progetto Desktop non è disponibile",
+    "Der ursprüngliche Desktop-Projektordner ist nicht verfügbar",
+    "Початкова папка проєкту Desktop недоступна",
+    "Le dossier d’origine du projet Desktop est indisponible"
+  ],
+  "The Desktop conversation points to a different project folder": [
+    "The Desktop conversation points to a different project folder",
+    "La conversación de Desktop apunta a otra carpeta de proyecto",
+    "A conversa do Desktop aponta para outra pasta de projeto",
+    "La conversazione Desktop fa riferimento a un’altra cartella di progetto",
+    "Die Desktop-Unterhaltung verweist auf einen anderen Projektordner",
+    "Розмова Desktop посилається на іншу папку проєкту",
+    "La conversation Desktop renvoie à un autre dossier de projet"
+  ],
+  "Find Desktop Code sessions again before continuing": [
+    "Find Desktop Code sessions again before continuing",
+    "Vuelve a buscar las sesiones de Code en Desktop antes de continuar",
+    "Procure novamente as sessões de Code no Desktop antes de continuar",
+    "Cerca di nuovo le sessioni Code in Desktop prima di continuare",
+    "Suche erneut nach Code-Sitzungen in Desktop, bevor du fortfährst",
+    "Знайдіть сесії Code у Desktop ще раз, перш ніж продовжити",
+    "Recherchez à nouveau les sessions Code de Desktop avant de continuer"
+  ],
+  "Verify the destination account in Claude Desktop again before continuing": [
+    "Verify the destination account in Claude Desktop again before continuing",
+    "Vuelve a comprobar la cuenta de destino en Claude Desktop antes de continuar",
+    "Verifique novamente a conta de destino no Claude Desktop antes de continuar",
+    "Verifica di nuovo l’account di destinazione in Claude Desktop prima di continuare",
+    "Prüfe das Zielkonto erneut in Claude Desktop, bevor du fortfährst",
+    "Ще раз перевірте цільовий акаунт у Claude Desktop, перш ніж продовжити",
+    "Vérifiez à nouveau le compte de destination dans Claude Desktop avant de continuer"
+  ],
+  "Connect the destination account before continuing in Claude Desktop": [
+    "Connect the destination account before continuing in Claude Desktop",
+    "Conecta la cuenta de destino antes de continuar en Claude Desktop",
+    "Conecte a conta de destino antes de continuar no Claude Desktop",
+    "Collega l’account di destinazione prima di continuare in Claude Desktop",
+    "Verbinde das Zielkonto, bevor du in Claude Desktop fortfährst",
+    "Підключіть цільовий акаунт перед продовженням у Claude Desktop",
+    "Connectez le compte de destination avant de continuer dans Claude Desktop"
+  ],
+  "This Desktop profile already has different history for this session": [
+    "This Desktop profile already has different history for this session",
+    "Este perfil de Desktop ya tiene otro historial para esta sesión",
+    "Este perfil do Desktop já tem um histórico diferente para esta sessão",
+    "Questo profilo Desktop contiene già una cronologia diversa per la sessione",
+    "Dieses Desktop-Profil enthält bereits einen anderen Verlauf für diese Sitzung",
+    "У цьому профілі Desktop вже є інша версія історії цієї сесії",
+    "Ce profil Desktop contient déjà un historique différent pour cette session"
+  ],
+  "Opening a Code session in a specific Claude Desktop account is currently supported on macOS only": [
+    "Opening a Code session in a specific Claude Desktop account is currently supported on macOS only",
+    "Por ahora solo macOS permite abrir una sesión de Code en una cuenta específica de Claude Desktop",
+    "Abrir uma sessão de Code em uma conta específica do Claude Desktop está disponível apenas no macOS",
+    "L’apertura di una sessione Code in uno specifico account Claude Desktop è disponibile solo su macOS",
+    "Code-Sitzungen in einem bestimmten Claude-Desktop-Konto zu öffnen wird derzeit nur auf macOS unterstützt",
+    "Відкриття сесії Code у вибраному акаунті Claude Desktop наразі доступне лише на macOS",
+    "L’ouverture d’une session Code dans un compte Claude Desktop précis est actuellement disponible uniquement sur macOS"
+  ],
+  "A profile-aware Claude Desktop installation is required": [
+    "A profile-aware Claude Desktop installation is required",
+    "Instala una versión de Claude Desktop compatible con perfiles separados",
+    "Instale uma versão do Claude Desktop compatível com perfis separados",
+    "Installa una versione di Claude Desktop che supporti profili separati",
+    "Installiere eine Version von Claude Desktop mit Unterstützung für separate Profile",
+    "Встановіть версію Claude Desktop із підтримкою окремих профілів",
+    "Installez une version de Claude Desktop compatible avec les profils distincts"
+  ],
+  "Update Claude Desktop to a version supporting Claude Code session links": [
+    "Update Claude Desktop to a version supporting Claude Code session links",
+    "Actualiza Claude Desktop a una versión compatible con enlaces de sesión de Claude Code",
+    "Atualize o Claude Desktop para uma versão compatível com links de sessão do Claude Code",
+    "Aggiorna Claude Desktop a una versione che supporti i link alle sessioni Claude Code",
+    "Aktualisiere Claude Desktop auf eine Version, die Sitzungslinks für Claude Code unterstützt",
+    "Оновіть Claude Desktop до версії, що підтримує посилання на сесії Claude Code",
+    "Mettez Claude Desktop à jour vers une version qui prend en charge les liens de session Claude Code"
+  ],
+  "Could not deliver the session request to the selected Claude Desktop window. Reopen that profile and try again.": [
+    "Could not deliver the session request to the selected Claude Desktop window. Reopen that profile and try again.",
+    "No se pudo enviar la solicitud a la ventana seleccionada de Claude Desktop. Vuelve a abrir ese perfil e inténtalo de nuevo.",
+    "Não foi possível enviar a solicitação à janela selecionada do Claude Desktop. Reabra esse perfil e tente novamente.",
+    "Impossibile inviare la richiesta alla finestra selezionata di Claude Desktop. Riapri quel profilo e riprova.",
+    "Die Sitzungsanfrage konnte dem gewählten Claude-Desktop-Fenster nicht zugestellt werden. Öffne das Profil erneut und versuche es noch einmal.",
+    "Не вдалося надіслати запит у вибране вікно Claude Desktop. Знову відкрийте цей профіль і повторіть спробу.",
+    "Impossible d’envoyer la demande à la fenêtre Claude Desktop sélectionnée. Rouvrez ce profil et réessayez."
+  ],
+  "macOS denied the session request. Check Claude access in System Settings > Privacy & Security > Automation.": [
+    "macOS denied the session request. Check Claude access in System Settings > Privacy & Security > Automation.",
+    "macOS ha denegado la solicitud. Comprueba el acceso a Claude en Ajustes del Sistema > Privacidad y seguridad > Automatización.",
+    "O macOS negou a solicitação. Verifique o acesso ao Claude em Ajustes do Sistema > Privacidade e Segurança > Automação.",
+    "macOS ha negato la richiesta. Verifica l’accesso a Claude in Impostazioni di Sistema > Privacy e sicurezza > Automazione.",
+    "macOS hat die Sitzungsanfrage abgelehnt. Prüfe den Zugriff auf Claude unter Systemeinstellungen > Datenschutz & Sicherheit > Automation.",
+    "macOS відхилила запит на відкриття сесії. Перевірте доступ до Claude у Системних параметрах → Приватність і безпека → Автоматизація.",
+    "macOS a refusé la demande. Vérifiez l’accès à Claude dans Réglages Système > Confidentialité et sécurité > Automatisation."
+  ],
+  "The history is saved in the selected Desktop profile. Retry to open the session": [
+    "The history is saved in the selected Desktop profile. Retry to open the session",
+    "El historial está guardado en el perfil de Desktop seleccionado. Vuelve a intentarlo para abrir la sesión",
+    "O histórico está salvo no perfil selecionado do Desktop. Tente novamente para abrir a sessão",
+    "La cronologia è salvata nel profilo Desktop selezionato. Riprova ad aprire la sessione",
+    "Der Verlauf ist im gewählten Desktop-Profil gespeichert. Versuche erneut, die Sitzung zu öffnen",
+    "Історію збережено у вибраному профілі Desktop. Повторіть спробу, щоб відкрити сесію",
+    "L’historique est enregistré dans le profil Desktop sélectionné. Réessayez pour ouvrir la session"
+  ],
+  "The destination Desktop profile already links this session to different history": [
+    "The destination Desktop profile already links this session to different history",
+    "El perfil de Desktop de destino ya vincula esta sesión con otro historial",
+    "O perfil de destino do Desktop já vincula esta sessão a outro histórico",
+    "Il profilo Desktop di destinazione collega già questa sessione a una cronologia diversa",
+    "Das gewählte Desktop-Profil verknüpft diese Sitzung bereits mit einem anderen Verlauf",
+    "У цільовому профілі Desktop ця сесія вже пов’язана з іншою історією",
+    "Le profil Desktop de destination associe déjà cette session à un autre historique"
   ]
 }

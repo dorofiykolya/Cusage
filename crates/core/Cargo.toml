@@ -9,7 +9,7 @@ anyhow.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
-uuid = "1"
+uuid = { version = "1", features = ["v4"] }
 zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 tempfile.workspace = true
 directories = "6"

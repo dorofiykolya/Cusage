@@ -1,5 +1,5 @@
 use anyhow::{bail, Context, Result};
-use cusage_core::{self as core, chat_exports as library, chats as sessions};
+use cusage_core::{self as core, chat_exports as library, chats as sessions, desktop_sessions};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -17,13 +17,62 @@ struct Selection {
 #[derive(Default)]
 pub struct Picker {
     export: Mutex<Option<Selection>>,
-    local: Mutex<Option<LocalSelection>>,
-    local_request: AtomicU64,
+    local: Scan<sessions::Chat>,
+    desktop: Scan<desktop_sessions::Session>,
+    handoff: Mutex<Option<core::desktop_handoff::Verification>>,
 }
 
-struct LocalSelection {
+struct SelectionList<T> {
     account: String,
-    sessions: HashMap<String, sessions::Chat>,
+    sessions: HashMap<String, T>,
+}
+
+struct Scan<T> {
+    request: AtomicU64,
+    latest: Mutex<Option<SelectionList<T>>>,
+}
+
+impl<T> Default for Scan<T> {
+    fn default() -> Self {
+        Self {
+            request: AtomicU64::new(0),
+            latest: Mutex::new(None),
+        }
+    }
+}
+
+impl<T: serde::Serialize + Clone> Scan<T> {
+    fn discover(
+        &self,
+        account: &str,
+        list: impl FnOnce() -> Result<Vec<T>>,
+        id: impl Fn(&T) -> &str,
+    ) -> Result<Value> {
+        let request = self.request.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+        let entries = list()?;
+        let result = serde_json::to_value(&entries)?;
+        let mut latest = self.latest.lock().unwrap_or_else(|p| p.into_inner());
+        if self.request.load(Ordering::Relaxed) == request {
+            *latest = Some(SelectionList {
+                account: account.to_owned(),
+                sessions: entries
+                    .into_iter()
+                    .map(|c| (id(&c).to_owned(), c))
+                    .collect(),
+            });
+        }
+        Ok(result)
+    }
+
+    fn selected(&self, account: &str, id: &str) -> Option<T> {
+        self.latest
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_ref()
+            .filter(|s| s.account == account)
+            .and_then(|s| s.sessions.get(id))
+            .cloned()
+    }
 }
 
 const REDISCOVER: &str = "Find sessions on this computer again before importing";
@@ -108,35 +157,51 @@ impl Picker {
                 });
                 Ok(json!({"path":path,"opened":opened.is_ok(),"error":error}))
             }
-            "code_chat_discover" => {
-                // Switching accounts can start a second scan while the first still reads disk.
-                let request = self
-                    .local_request
-                    .fetch_add(1, Ordering::Relaxed)
-                    .wrapping_add(1);
-                let entries = sessions::discover_local()?;
-                let result = serde_json::to_value(&entries)?;
-                let mut local = self.local.lock().unwrap_or_else(|p| p.into_inner());
-                if self.local_request.load(Ordering::Relaxed) == request {
-                    *local = Some(LocalSelection {
-                        account: id.to_owned(),
-                        sessions: entries.into_iter().map(|c| (c.id.clone(), c)).collect(),
-                    });
-                }
-                Ok(result)
-            }
+            "code_chat_discover" => self.local.discover(id, sessions::discover_local, |s| &s.id),
             "code_chat_import" => {
-                let chat = field("chat")?;
                 let entry = self
                     .local
-                    .lock()
-                    .unwrap_or_else(|p| p.into_inner())
-                    .as_ref()
-                    .filter(|selection| selection.account == id)
-                    .and_then(|selection| selection.sessions.get(chat).cloned())
+                    .selected(id, field("chat")?)
                     .context(REDISCOVER)?;
                 sessions::import_local_checked(id, &entry)?;
                 Ok(Value::Null)
+            }
+            "code_chat_desktop_discover" => {
+                let items =
+                    self.desktop
+                        .discover(id, || desktop_sessions::discover(id), |s| &s.id)?;
+                Ok(json!({"items":items, "can_continue":cfg!(target_os = "macos")}))
+            }
+            "code_chat_desktop_continue" => {
+                let chat = field("chat")?;
+                let target = field("target")?;
+                let entry = self
+                    .desktop
+                    .selected(id, chat)
+                    .context("Find Desktop Code sessions again before continuing")?;
+                let mut pending = self.handoff.lock().unwrap_or_else(|p| p.into_inner());
+                if let Some(receipt) = p.get("receipt") {
+                    let receipt = receipt
+                        .as_str()
+                        .context(core::desktop_handoff::VERIFY_AGAIN)?;
+                    anyhow::ensure!(
+                        pending
+                            .as_ref()
+                            .is_some_and(|p| p.matches(id, target, chat, receipt)),
+                        core::desktop_handoff::VERIFY_AGAIN
+                    );
+                    let ticket = pending
+                        .take()
+                        .context(core::desktop_handoff::VERIFY_AGAIN)?;
+                    drop(pending);
+                    Ok(json!(ticket.finish()?))
+                } else {
+                    *pending = None;
+                    let ticket = core::desktop_handoff::begin(id, target, &entry)?;
+                    let response = json!({"mode":"verify","opened":true,"receipt":ticket.receipt,"email":ticket.email});
+                    *pending = Some(ticket);
+                    Ok(response)
+                }
             }
             "code_chat_list" => Ok(json!(sessions::list(
                 id,

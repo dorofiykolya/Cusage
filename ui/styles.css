@@ -387,6 +387,8 @@ body:is(.updates-open, :has(#remove-account-dialog[open], #chat-confirm[open])) 
 .chat-row { min-height:44px; padding:7px 4px; border-bottom:1px solid var(--line); }
 .chat-row:first-child { border-top:1px solid var(--line); }
 .chat-row:hover { background:var(--hover); }
+.chat-row:has(input:disabled) { cursor:default; }
+.chat-row:has(input:disabled):hover { background:transparent; }
 .chat-row:has(:checked) { background:var(--selected); }
 .chat-row span { min-width:0; overflow-wrap:anywhere; }
 .chat-row strong, .chat-row small { display:block; }

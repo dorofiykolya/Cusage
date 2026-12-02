@@ -1,6 +1,7 @@
 """Exercise the compiled CLI, native messaging, identity pinning and SQLite together."""
 import concurrent.futures
 from contextlib import closing
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -109,6 +110,29 @@ with tempfile.TemporaryDirectory(prefix="cusage-smoke-") as folder:
     assert [row["id"] for row in discovered] == [session_id]
     assert discovered[0]["title"] == "Earlier terminal session"
     if os.name == "posix":
+        # The scanner must find a real Code-tab descriptor, not just an unrelated
+        # terminal transcript. Give this subprocess a completely synthetic home.
+        fake_home = Path(folder) / "desktop-home"
+        fake_home.mkdir()
+        scoped = dict(env, HOME=str(fake_home), XDG_CONFIG_HOME=str(fake_home / ".config"))
+        key = hashlib.sha256(work.encode()).hexdigest()
+        desktop = Path(folder) / "launch-profiles" / key / "desktop"
+        desktop_id = "local_2cf0daa4-73ef-403d-89a7-5dc40d47b2ee"
+        org = desktop / "claude-code-sessions" / "1316ca4a-3b95-4931-b2f5-2c3e347c930a" / "052e7c97-4fb3-4b8b-8e4c-b28232bd6833"
+        org.mkdir(parents=True)
+        (org / (desktop_id + ".json")).write_text(json.dumps({
+            "sessionId": desktop_id, "cliSessionId": session_id, "title": "Desktop fixture", "cwd": str(project),
+        }), encoding="utf-8")
+        bucket = desktop / "code" / "projects" / "fixture"
+        bucket.mkdir(parents=True)
+        (bucket / (session_id + ".jsonl")).write_text(json.dumps(dict(turn, cwd=str(project))) + "\n", encoding="utf-8")
+        desktop_rows = json.loads(subprocess.check_output([cli, "chats", "code", "desktop", "list", work, "--json"], env=scoped))
+        assert len(desktop_rows) == 1 and desktop_rows[0]["title"] == "Desktop fixture"
+        assert desktop_rows[0]["source"] == "profile" and desktop_rows[0]["unavailable"] is None
+        assert not json.loads(subprocess.check_output([cli, "chats", "code", "desktop", "list", personal, "--json"], env=scoped))
+        blocked = subprocess.run([cli, "chats", "code", "desktop", "continue", work, personal, desktop_rows[0]["id"]],
+                                 env=scoped, stdin=subprocess.DEVNULL, capture_output=True)
+        assert blocked.returncode and not (desktop.parent.parent / hashlib.sha256(personal.encode()).hexdigest()).exists()
         # Exercise the real CLI without a Claude installation or credentials.
         fake = Path(folder) / "bin" / "claude"
         fake.parent.mkdir()

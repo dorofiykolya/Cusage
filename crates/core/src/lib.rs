@@ -2,7 +2,9 @@
 pub mod browser;
 pub mod chat_exports;
 pub mod chats;
+pub use chats::desktop_sessions;
 pub mod code;
+pub mod desktop_handoff;
 mod details;
 use details::store_usage_report;
 pub use details::{AccountDetails, ExtraUsage};

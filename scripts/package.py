@@ -40,12 +40,13 @@ elif args.platform == "macos":
     resources = contents / "Resources"
     resources.mkdir(exist_ok=True)
     shutil.copy2(root / "crates/desktop/icons/icon.icns", resources / "icon.icns")
+    usage = plistlib.loads((root / "crates/desktop/Info.plist").read_bytes())
     with (contents / "Info.plist").open("wb") as fp:
         plistlib.dump(dict(CFBundleName="Cusage", CFBundleDisplayName="Cusage",
             CFBundleExecutable="cusage-desktop", CFBundlePackageType="APPL",
             CFBundleIdentifier="app.cusage.desktop", CFBundleShortVersionString=version,
             CFBundleVersion="1", CFBundleIconFile="icon.icns",
-            NSHighResolutionCapable=True, NSPrincipalClass="NSApplication"), fp)
+            NSHighResolutionCapable=True, NSPrincipalClass="NSApplication", **usage), fp)
 for exe in (() if args.app_bundle else ("cusage", "cusage-desktop")):
     target = dest / (exe + ext)
     shutil.copy2(args.bin_dir / target.name, target)
@@ -59,7 +60,8 @@ if args.platform == "windows":
         shutil.copy2(loader, dest / loader.name)
 if args.platform == "macos" and not args.app_bundle:
     subprocess.run(["codesign","--force","--sign","-",str(dest/"cusage")], check=True)
-    subprocess.run(["codesign","--force","--deep","--sign","-",str(app)], check=True)
+    subprocess.run(["codesign","--force","--sign","-","--entitlements",
+                    str(root / "crates/desktop/Entitlements.plist"),str(app)], check=True)
     subprocess.run(["codesign","--verify","--deep","--strict",str(app)], check=True)
 shutil.copy2(root / "README.md", stage / "README.md")
 if (root / "LICENSE").exists():

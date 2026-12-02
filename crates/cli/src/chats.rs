@@ -1,7 +1,7 @@
 use crate::locale::Catalog;
-use anyhow::{ensure, Result};
+use anyhow::{ensure, Context, Result};
 use clap::Subcommand;
-use cusage_core::{self as core, chat_exports as library, chats as sessions};
+use cusage_core::{self as core, chat_exports as library, chats as sessions, desktop_sessions};
 use std::io::{self, IsTerminal, Write};
 use std::path::PathBuf;
 
@@ -55,6 +55,10 @@ pub enum ChatCommand {
 
 #[derive(Subcommand)]
 pub enum CodeCommand {
+    Desktop {
+        #[command(subcommand)]
+        command: DesktopCommand,
+    },
     Discover {
         #[arg(long)]
         json: bool,
@@ -98,6 +102,112 @@ pub enum CodeCommand {
         #[arg(short, long)]
         yes: bool,
     },
+}
+
+#[derive(Subcommand)]
+pub enum DesktopCommand {
+    List {
+        id: String,
+        #[arg(long)]
+        json: bool,
+    },
+    Continue {
+        id: String,
+        target: String,
+        chat: String,
+    },
+}
+
+fn desktop_source(row: &desktop_sessions::Session, account: &str, l: &Catalog) -> String {
+    if row.source == "default" {
+        l.text("desktop_default").to_owned()
+    } else {
+        l.text("desktop_profile").replace("{account}", account)
+    }
+}
+
+fn desktop_issue<'a>(code: &str, l: &'a Catalog) -> &'a str {
+    l.text(match code {
+        "missing" => "desktop_missing",
+        "split" => "desktop_split",
+        "unsupported" => "desktop_unsupported",
+        "ambiguous" => "desktop_ambiguous",
+        "active" => "desktop_active",
+        _ => "desktop_unavailable",
+    })
+}
+
+fn desktop(command: DesktopCommand, l: &Catalog) -> Result<()> {
+    match command {
+        DesktopCommand::List { id, json } => {
+            let rows = desktop_sessions::discover(&id)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&rows)?);
+            } else if rows.is_empty() {
+                println!("{}", l.text("empty_chats"));
+            } else {
+                for row in rows {
+                    println!(
+                        "{}  {}  {}  {}  {}",
+                        row.id,
+                        crate::stamp(row.modified_at),
+                        desktop_source(&row, &id, l),
+                        row.title.replace(char::is_control, " "),
+                        row.project.replace(char::is_control, " ")
+                    );
+                    if let Some(issue) = row.unavailable {
+                        println!("  {}", desktop_issue(issue, l));
+                    }
+                }
+            }
+        }
+        DesktopCommand::Continue { id, target, chat } => {
+            ensure!(
+                io::stdin().is_terminal() && io::stderr().is_terminal(),
+                "{}",
+                l.text("desktop_terminal")
+            );
+            let selected = desktop_sessions::discover(&id)?
+                .into_iter()
+                .find(|s| s.id == chat)
+                .with_context(|| l.text("desktop_find_again").to_owned())?;
+            if let Some(issue) = selected.unavailable {
+                anyhow::bail!("{}", desktop_issue(issue, l));
+            }
+            let verification = core::desktop_handoff::begin(&id, &target, &selected)?;
+            let email = verification.email.clone();
+            eprintln!(
+                "{}  {}  {}",
+                desktop_source(&selected, &id, l),
+                selected.title.replace(char::is_control, " "),
+                selected.project.replace(char::is_control, " ")
+            );
+            eprintln!("{}", l.text("desktop_destination").replace("{id}", &target));
+            eprintln!("{}", l.text("desktop_verify").replace("{account}", &email));
+            eprint!("{} ", l.text("desktop_type_email"));
+            io::stderr().flush()?;
+            let mut entered = String::new();
+            io::stdin().read_line(&mut entered)?;
+            ensure!(
+                entered.trim().eq_ignore_ascii_case(&email),
+                "{}",
+                l.text("desktop_cancelled")
+            );
+            let result = verification.finish()?;
+            let message = match result.mode {
+                "direct" => "desktop_requested",
+                "signin" => "desktop_signin",
+                _ => anyhow::bail!("{}", l.text("desktop_unavailable")),
+            };
+            println!(
+                "{}",
+                l.text(message)
+                    .replace("{id}", &result.session_id)
+                    .replace("{account}", &email)
+            );
+        }
+    }
+    Ok(())
 }
 
 fn display(chats: &[library::Chat], json: bool, l: &Catalog) -> Result<()> {
@@ -197,6 +307,7 @@ pub fn run(command: ChatCommand, l: &Catalog) -> Result<()> {
             println!("{}", library::delete(&id, &chats)?);
         }
         ChatCommand::Code { command } => match command {
+            CodeCommand::Desktop { command } => desktop(command, l)?,
             CodeCommand::List { id, archived, json } => {
                 let items = sessions::list(&id, archived)?;
                 display_sessions(&items, json, l)?;
