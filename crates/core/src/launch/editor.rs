@@ -218,7 +218,7 @@ mod tests {
             insiders: true,
         };
         let command = editor.command(&project, &data, &profile, root.path());
-        let extension_dir = root.path().join(".vscode-insiders/extensions");
+        let extension_dir = root.path().join(".vscode-insiders").join("extensions");
         let args: Vec<_> = command.get_args().collect();
         assert_eq!(
             args,
