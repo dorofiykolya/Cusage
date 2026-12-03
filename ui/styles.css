@@ -76,10 +76,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 [hidden] { display:none !important; }
 h1, h2, h3, p { margin: 0; }
 .shell { min-height: 100vh; display: grid; grid-template-columns: clamp(218px, 24vw, 295px) minmax(0, 1fr); }
-.rail { padding: 35px 18px 18px; display: flex; flex-direction: column; align-items: stretch; min-width: 0; background: var(--rail); border-right: 1px solid var(--line); height: 100vh; position: sticky; top: 0; }
+.rail { padding: 14px 18px 18px; display: flex; flex-direction: column; align-items: stretch; min-width: 0; background: var(--rail); border-right: 1px solid var(--line); height: 100vh; position: sticky; top: 0; }
 .brand, .rail-heading, .rail-foot, .trail, .search, .btn, .tabbar, .meter-head, .meter-foot { display:flex; align-items:center; }
-.brand { gap: 11px; margin: 0 11px 47px; font-weight: 735; font-size: 24px; letter-spacing: -.065em; }
-.brand-mark { display:block; flex:none; width:36px; height:36px; }
+.brand { gap: 8px; margin: 0 10px 10px; font-size: 18px; line-height: 1.25; font-weight: 700; letter-spacing: -.045em; }
+.brand-mark { display:block; flex:none; width:24px; height:24px; }
 .rail-heading { margin: 0 6px 13px 10px; justify-content: space-between; gap: 12px; }
 .rail-heading h2 { font-size: 16px; font-weight: 675; letter-spacing: -.02em; }
 .square { display: grid; place-content:center; width: 28px; height: 28px; padding: 0; color: var(--accent-ink); background: var(--surface); border: 1px solid var(--control-border); border-radius: 8px; }
@@ -221,7 +221,7 @@ code.path { word-break:break-all; user-select:all; }
 .error { background:var(--error-surface); border:1px solid var(--error-line); border-radius:8px; padding:10px 12px; margin:0 0 15px; color:var(--error-ink); font-size:13px; overflow-wrap:anywhere; }
 .toast { position:fixed; z-index:10; bottom:20px; left:50%; transform:translateX(-50%); padding:11px 17px; max-width:min(90vw,630px); border-radius:9px; background:var(--toast); color:var(--toast-ink); font-size:13px; box-shadow:0 5px 24px var(--toast-shadow); }
 @media (max-width:790px){ .rail{padding-inline:12px;} #workspace{padding-inline:24px;} .meter{padding:15px;} .trail{margin-bottom:26px;} }
-@media (max-width:640px){ .shell{grid-template-columns:1fr;} .rail{height:auto; position:static; padding:12px 16px; border-right:0; border-bottom:1px solid var(--line); display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; align-items:center;} .brand{font-size:19px; margin:0;gap:8px;} .brand-mark{width:29px;height:29px;} .rail-heading{margin:0;gap:8px;} .rail-heading h2,.rail-foot{display:none;} .search{grid-column:1 / -1;margin:0;height:31px;} #accounts{grid-column:1 / -1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:5px;max-height:180px;overflow:auto;} .account{padding:6px;gap:7px;margin:0;} .quota-ring{width:34px;height:34px;} .quota-readings{column-gap:7px;} .rail-note{margin:1px 3px;} #workspace{padding:19px 17px 45px;} .trail{margin-bottom:18px;} .tabbar,.section{margin-top:21px;} .detail-row{grid-template-columns:minmax(100px,.82fr) minmax(0,1.35fr);gap:8px;} }
+@media (max-width:640px){ .shell{grid-template-columns:1fr;} .rail{height:auto; position:static; padding:10px 16px 12px; border-right:0; border-bottom:1px solid var(--line); display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; align-items:center;} .brand{margin:0;} .rail-heading{margin:0;gap:8px;} .rail-heading h2,.rail-foot{display:none;} .search{grid-column:1 / -1;margin:0;height:31px;} #accounts{grid-column:1 / -1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:5px;max-height:180px;overflow:auto;} .account{padding:6px;gap:7px;margin:0;} .quota-ring{width:34px;height:34px;} .quota-readings{column-gap:7px;} .rail-note{margin:1px 3px;} #workspace{padding:19px 17px 45px;} .trail{margin-bottom:18px;} .tabbar,.section{margin-top:21px;} .detail-row{grid-template-columns:minmax(100px,.82fr) minmax(0,1.35fr);gap:8px;} }
 @media (max-width:640px){ .rail{grid-template-columns:minmax(0,1fr) auto auto;} .brand{grid-column:1;grid-row:1;} .theme-control{grid-row:1;grid-column:2;justify-self:end;margin:0;border:0;padding:0;font-size:11px;} .theme-control select{padding:4px 3px;} .rail-heading{grid-column:3;grid-row:1;} }
 @media (max-width:370px){ .field-row{flex-wrap:wrap;} .field-row input{flex-basis:100%;} }
 
