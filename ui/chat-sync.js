@@ -61,8 +61,9 @@ const CusageChatSync = (() => {
     const allSelected = connected.length > 0 && connected.every(a => draft.accounts.includes(a.id));
     const records = v.records.filter(a => (a.code_paired && signIn.confirmed(a)) || v.status.accounts.includes(a.id));
     const finder = status.finder;
-    const saved = status.accounts.length + Number(!!finder?.enabled) >= 2;
+    const saved = status.accounts.length + Number(!!finder?.enabled && !!finder.available) >= 2;
     const count = draft.accounts.length + Number(draft.include_finder);
+    const canSync = draft.accounts.length + Number(draft.include_finder && !!finder?.available) >= 2;
     const stopPair = finder?.enabled && !draft.include_finder && count === 1;
     const active = document.getElementById('sync-settings');
     if (active) v.expanded = active.open;
@@ -79,15 +80,15 @@ const CusageChatSync = (() => {
             <span>${html(t('syncSelected',{n:count}))}</span></div>
           <div class="sync-accounts">${records.map(a => `<label>${checkbox('sync-member-' + a.id,draft.accounts.includes(a.id),a.id,!connected.includes(a) && !draft.accounts.includes(a.id))}<span>${html(CusageChats.accountLabel(a,v.records))}</span></label>`).join('')}</div>
           ${finder?.available || finder?.enabled ? `<label class="sync-option">${checkbox('sync-finder',draft.include_finder)}<span>${html(t('syncFinder'))}
-            ${finder.email ? '<small>' + html(finder.email) + '</small>' : ''}<small>${html(t('syncFinderInfo'))}</small></span></label>` : ''}
+            ${finder.email ? '<small>' + html(finder.email) + '</small>' : ''}<small>${html(t(finder.available ? 'syncFinderInfo' : 'syncFinderMacOnly'))}</small></span></label>` : ''}
           ${connected.length + Number(!!finder?.available) < 2 ? '<p class="muted">' + html(t(finder?.available ? 'syncNeedFinderAccount' : 'syncNeedAccounts')) + '</p>' : ''}
           <label class="sync-option">${checkbox('sync-device',draft.include_device,null,!draft.accounts.length)}<span>${html(t('syncIncludeDevice'))}<small>${html(t('syncExternalInfo'))}</small></span></label>
-          <label class="sync-option">${checkbox('sync-auto',draft.automatic,null,count < 2)}<span>${html(t('syncAutomatic',{n:minutes}))}<small>${html(t(autoInfo))}</small></span></label>
+          <label class="sync-option">${checkbox('sync-auto',draft.automatic,null,!canSync)}<span>${html(t('syncAutomatic',{n:minutes}))}<small>${html(t(autoInfo))}</small></span></label>
         </fieldset>
         ${status.background_error ? `<details id="sync-schedule-details" ${v.showError ? 'open' : ''}><summary>${html(t('syncScheduleDetails'))}</summary><p class="error">${html(status.background_error)}</p></details>` : ''}
       </details>
       <div class="actions sync-actions">
-        <button type="button" class="btn primary" id="sync-run" ${count < 2 || v.busy ? 'disabled' : ''}>${html(t(v.busy === 'run' ? 'chatWorking' : dirty(v) ? 'syncSaveRun' : 'syncAll'))}</button>
+        <button type="button" class="btn primary" id="sync-run" ${!canSync || v.busy ? 'disabled' : ''}>${html(t(v.busy === 'run' ? 'chatWorking' : dirty(v) ? 'syncSaveRun' : 'syncAll'))}</button>
         ${dirty(v) ? '<button type="button" id="' + (stopPair ? 'sync-stop' : 'sync-save') + '" class="btn"' + ((count === 1 && !stopPair) || v.busy ? ' disabled' : '') + '>' + html(t(stopPair ? 'syncStop' : 'save')) + '</button>' : ''}
       </div>
       <p class="muted sync-feedback" role="status">${html(v.message ? t(v.message) : '')}</p>

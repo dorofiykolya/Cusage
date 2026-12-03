@@ -1032,7 +1032,7 @@ test("Finder is opt-in and each open profile has a separate restart action after
   await click('#sync-run');
   await waitFor('fixture.calls.some(c=>c.action==="code_chat_sync_run")');
   assert.deepEqual(await last('code_chat_sync_configure'),{accounts:['medium'],include_device:false,automatic:true,include_finder:true});
-  await evaluate(`fixture.sync.pending_restarts=[{target:'@finder',pending_count:2},{target:'medium',pending_count:0,migration:true}];fixture.readSync()`);
+  await evaluate(`fixture.sync.pending_restarts=[{target:'@finder',pending_count:2},{target:'low',pending_count:0,migration:true}];fixture.readSync()`);
   await waitFor('document.querySelectorAll("#sync-pending li").length===2');
   assert.match(await evaluate('document.getElementById("sync-pending").textContent'),/home@example.test/);
   assert.equal(await last('code_chat_sync_open_finder'),undefined);
@@ -1049,18 +1049,42 @@ test("Finder is opt-in and each open profile has a separate restart action after
   assert.deepEqual(await last('code_chat_sync_open_finder'),{receipt:'finder-only'});
   assert.match(await evaluate('document.getElementById("sync-pending").textContent'),/One-time restart/);
   await evaluate('fixture.switchQueue = [{mode:"restart_required",target:"desktop",pending_count:0,migration:true,receipt:"old-profile"}]');
-  await click('#sync-pending [data-ws-section="medium"] button');
+  await click('#sync-pending [data-ws-section="low"] button');
   await waitFor('document.getElementById("desktop-restart").open');
   const reason = await evaluate('document.getElementById("desktop-restart-detail").textContent');
-  assert.match(reason,/source@example.test/);
+  assert.match(reason,/target@example.test/);
   assert.match(reason,/once.*Finder/);
-  assert.deepEqual(await last('workspace_open_default'),{id:'medium'});
+  assert.deepEqual(await last('workspace_open_default'),{id:'low'});
   await click('#desktop-restart [value="cancel"]');
   await click('#sync-finder');
   await click('#sync-stop');
   await waitFor('fixture.sync.finder.enabled===false');
   assert.deepEqual(await last('code_chat_sync_configure'),{accounts:[],include_device:false,automatic:false,include_finder:false});
   assert.deepEqual(await evaluate('fixtureErrors'),[]);
+});
+
+test("a transferred Finder membership can be removed on other platforms without offering Mac restarts", async t => {
+  const {waitFor,click,evaluate,last} = await openChats(t);
+  await evaluate(`const backend=__TAURI__.core.invoke;
+    fixture.sync={accounts:['medium'],items:[],errors:[],automatic:false,include_device:false,
+      finder:{available:false,enabled:true,email:'home@example.test'},pending_restarts:[{target:'@finder',pending_count:1}]};
+    __TAURI__.core.invoke=async (cmd,args)=>{
+      if (args?.action==='code_chat_sync_status') return structuredClone(fixture.sync);
+      if (args?.action==='code_chat_sync_configure') {
+        fixture.calls.push(args);
+        Object.assign(fixture.sync,{accounts:[],finder:{available:false,enabled:false}});
+        return structuredClone(fixture.sync);
+      }
+      return backend(cmd,args);
+    };`);
+  await click('#chat-sync');
+  await waitFor('document.getElementById("sync-finder")?.checked');
+  assert.equal(await evaluate('document.getElementById("sync-run").disabled'),true);
+  assert.equal(await evaluate('!!document.querySelector("#sync-pending, #sync-desktop")'),false);
+  await click('#sync-finder');
+  await click('#sync-stop');
+  await waitFor('!document.getElementById("sync-finder")');
+  assert.deepEqual(await last('code_chat_sync_configure'),{accounts:[],include_device:false,automatic:false,include_finder:false});
 });
 
 test("syncs all Code chats only between chosen accounts and shows a verified destination", async t => {

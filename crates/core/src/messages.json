@@ -1142,6 +1142,15 @@
     "Виберіть для синхронізації принаймні два різні профілі, зокрема хоча б один підключений акаунт Claude Code.",
     "Choisissez au moins deux profils distincts à synchroniser, dont un compte Claude Code connecté."
   ],
+  "macOS could not verify the separate Claude Desktop copy for managed windows. Open the original Claude.app from Finder or reinstall the official app and try again": [
+    "macOS could not verify the separate Claude Desktop copy for managed windows. Open the original Claude.app from Finder or reinstall the official app and try again",
+    "macOS no pudo verificar la copia de Claude Desktop para las ventanas gestionadas. Abre la aplicación Claude.app original desde Finder o reinstala la aplicación oficial y vuelve a intentarlo.",
+    "O macOS não conseguiu verificar a cópia do Claude Desktop para as janelas geridas. Abra a Claude.app original pelo Finder ou reinstale a aplicação oficial e tente novamente.",
+    "macOS non ha potuto verificare la copia di Claude Desktop per le finestre gestite. Apri la Claude.app originale dal Finder oppure reinstalla l’app ufficiale e riprova.",
+    "macOS konnte die separate Claude-Desktop-Kopie für verwaltete Fenster nicht überprüfen. Öffne die ursprüngliche Claude.app über den Finder oder installiere die offizielle App erneut und versuche es noch einmal.",
+    "macOS не вдалося перевірити окрему копію Claude Desktop для вікон Cusage. Відкрийте оригінальний Claude.app із Finder або перевстановіть офіційний застосунок і спробуйте ще раз.",
+    "macOS n’a pas pu vérifier la copie de Claude Desktop utilisée pour les fenêtres gérées. Ouvrez l’app Claude.app originale depuis le Finder ou réinstallez l’app officielle et réessayez."
+  ],
   "Could not bring this Claude Desktop window forward": [
     "Could not bring this Claude Desktop window forward",
     "No se pudo traer esta ventana de Claude Desktop al frente",

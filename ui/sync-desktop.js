@@ -4,6 +4,7 @@ const CusageDesktopLibrary = (() => {
     return [t('syncFinder'), finder?.email].filter(Boolean).join(' · ');
   }
   function pending(v) {
+    if (!v.status.finder?.available) return '';
     const changes = v.status.pending_restarts || [];
     const rows = changes.map(({target,pending_count,migration}) => {
       const finder = target === '@finder';
@@ -14,7 +15,7 @@ const CusageDesktopLibrary = (() => {
         <div class="sync-pending-row"><span><strong>${html(name)}</strong>
         ${pending_count ? '<small>' + html(t('syncSidebarCount',{n:pending_count})) + '</small>' : ''}
         ${migration ? '<small>' + html(t('syncFinderMigration')) + '</small>' : ''}</span>
-        <button type="button" class="btn" data-ws-action="open" aria-label="${html(t('syncReviewRestart') + ' · ' + name)}" ${v.busy ? 'disabled' : ''}>${html(t('syncReviewRestart'))}</button></div>
+        <button type="button" class="btn" id="sync-review-${html(target)}" data-ws-action="open" aria-label="${html(t('syncReviewRestart') + ' · ' + name)}" ${v.busy ? 'disabled' : ''}>${html(t('syncReviewRestart'))}</button></div>
         ${CusageWorkspaces.switchNote(record)}</li>`;
     }).join('');
     return rows ? `<section id="sync-pending" aria-labelledby="sync-pending-title"><h3 id="sync-pending-title">${html(t('syncPendingWindows'))}</h3>
@@ -23,7 +24,7 @@ const CusageDesktopLibrary = (() => {
   function markup(v, accounts) {
     if (document.getElementById('open-launchers').hidden) return '';
     const profiles = accounts.map(account => ({account, name:CusageChats.accountLabel(account,v.records)}));
-    if (v.status.finder?.enabled) {
+    if (v.status.finder?.available && v.status.finder.enabled) {
       const name = finderLabel(v.status.finder);
       profiles.push({account:{id:'@finder',name},name});
     }
