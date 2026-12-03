@@ -175,6 +175,7 @@ fn isolated_session_copy_fork_archive_and_restore() -> Result<()> {
     fs::write(&source, &lines)?;
     check_import_from_local_history(root, &a, &pa)?;
     check_bulk_sync(root, &program, &project)?;
+    check_prepared_desktop_returns(root, &program, &project)?;
     let mut changed: Value = serde_json::from_slice(&fs::read(pb.join("fixture-status"))?)?;
     changed["projectsDirectory"] = json!(pa.join("projects"));
     fs::write(pb.join("fixture-status"), changed.to_string())?;
@@ -324,6 +325,7 @@ fn check_bulk_sync(root: &Path, program: &Path, project: &Path) -> Result<()> {
     fs::write(&a_chat, &first)?;
     fs::write(chat_path(&pc, OTHER), message(OTHER, "Separate chat"))?;
     let initial = sync::status()?;
+    assert!(sync::history(None, 10)?.runs.is_empty());
     assert!(initial.accounts.is_empty());
     assert!(!initial.automatic);
     assert!(initial.last_run.is_none());
@@ -352,8 +354,33 @@ fn check_bulk_sync(root: &Path, program: &Path, project: &Path) -> Result<()> {
         .unwrap();
     assert_eq!(received.source, a);
     assert_eq!(received.title, "Initial discussion");
+    let first_run = sync::history(None, 1)?.runs.remove(0);
+    assert!(!first_run.automatic);
+    assert_eq!(first_run.counts["copied"], 4);
+    assert_eq!(first_run.event_count, 4);
+    let page = sync::events(first_run.id, None, 2)?;
+    let end = sync::events(first_run.id, page.next_before, 2)?;
+    assert_eq!(page.events.len(), 2);
+    assert_eq!(end.events.len(), 2);
+    assert!(page.next_before.is_some() && end.next_before.is_none());
+    assert!(page.events[1].seq > end.events[0].seq);
+    assert!(page
+        .events
+        .iter()
+        .chain(&end.events)
+        .any(|event| event.id == ID
+            && event.source == a
+            && event.target == b
+            && event.title == "Initial discussion"
+            && event.state == "copied"));
     let unchanged_time = fs::metadata(&b_chat)?.modified()?;
     let repeated = sync::run(false)?;
+    let newest = sync::history(None, 1)?;
+    assert_eq!(newest.runs[0].event_count, 0);
+    assert_eq!(
+        sync::history(newest.next_before, 1)?.runs[0].id,
+        first_run.id
+    );
     assert_eq!(fs::metadata(&b_chat)?.modified()?, unchanged_time);
     let current = repeated
         .items
@@ -380,9 +407,29 @@ fn check_bulk_sync(root: &Path, program: &Path, project: &Path) -> Result<()> {
     assert_eq!(fs::read_to_string(&a_chat)?, first);
     fs::write(pb.join("fixture-agents"), "[]")?;
     let db = rusqlite::Connection::open(root.join("data/usage.sqlite3"))?;
+    // An existing v0.5 installation has only the latest snapshot. Opening history
+    // should retain that snapshot without inventing runs that were never recorded.
+    let legacy_dir = root.join("legacy-sync-data");
+    fs::create_dir_all(&legacy_dir)?;
+    let legacy_file = legacy_dir.join("usage.sqlite3");
+    db.execute("VACUUM INTO ?1", [legacy_file.to_str().unwrap()])?;
+    let legacy = rusqlite::Connection::open(&legacy_file)?;
+    legacy.execute_batch(
+        "DROP TABLE code_sync_events; DROP TABLE code_sync_runs; DROP TABLE code_sync_deletions;",
+    )?;
+    drop(legacy);
+    env::set_var("CUSAGE_DATA_DIR", &legacy_dir);
+    assert!(sync::history(None, 10)?.runs.is_empty());
+    let migrated = sync::status()?;
+    assert_eq!(migrated.accounts, sorted);
+    assert!(migrated.last_run.is_some() && !migrated.items.is_empty());
+    env::set_var("CUSAGE_DATA_DIR", root.join("data"));
     db.execute("UPDATE code_sync_settings SET last_run=0", [])?;
     sync::tick()?;
     let updated = sync::status()?;
+    let scheduled = sync::history(None, 1)?.runs.remove(0);
+    assert!(scheduled.automatic);
+    assert_eq!(scheduled.counts["updated"], 2);
     assert_eq!(state(&updated, ID, &a), "updated");
     assert_eq!(fs::read_to_string(&c_chat)?, next);
     // Subsequent turns on a different subscription travel back through the same group.
@@ -402,8 +449,42 @@ fn check_bulk_sync(root: &Path, program: &Path, project: &Path) -> Result<()> {
     assert_eq!(state(&sync::run(false)?, OTHER, &b), "archived");
     assert!(!chat_path(&pb, OTHER).exists());
     chats::delete_archived(&b, OTHER)?;
-    assert_eq!(state(&sync::run(false)?, OTHER, &b), "archived");
+    assert_eq!(state(&sync::run(false)?, OTHER, &b), "deleted");
     assert!(!chat_path(&pb, OTHER).exists());
+    // A deletion between checks, a disappearing last copy, and a failed profile
+    // scan are different observations. Nothing should reappear on the next run.
+    chats::archive(&c, OTHER)?;
+    chats::delete_archived(&c, OTHER)?;
+    fs::remove_file(chat_path(&pa, OTHER))?;
+    fs::write(pa.join("fixture-agents"), "unreadable")?;
+    let partial = sync::run(false)?;
+    assert_eq!(state(&partial, OTHER, &a), "error");
+    assert_eq!(state(&partial, OTHER, &c), "deleted");
+    let removed = sync::history(None, 1)?.runs.remove(0);
+    assert_eq!(removed.counts["deleted"], 1);
+    assert!(!removed.counts.contains_key("missing"));
+    assert!(sync::events(removed.id, None, 50)?
+        .events
+        .iter()
+        .any(|e| e.state == "deleted" && e.title == "Separate chat" && e.target == c));
+    fs::write(
+        pa.join("fixture-agents"),
+        json!([{"sessionId":OTHER}]).to_string(),
+    )?;
+    assert_eq!(state(&sync::run(false)?, OTHER, &a), "pending");
+    fs::write(pa.join("fixture-agents"), "[]")?;
+    assert_eq!(state(&sync::run(false)?, OTHER, &a), "missing");
+    let missing = sync::history(None, 1)?.runs.remove(0);
+    assert_eq!(missing.counts["missing"], 1);
+    sync::run(false)?;
+    assert_eq!(sync::history(None, 1)?.runs[0].event_count, 0);
+    fs::write(pb.join("fixture-agents"), "unreadable")?;
+    sync::run(false)?;
+    fs::write(pb.join("fixture-agents"), "[]")?;
+    assert_eq!(state(&sync::run(false)?, OTHER, &b), "deleted");
+    assert!(!sync::history(None, 1)?.runs[0]
+        .counts
+        .contains_key("deleted"));
     // No source path changes when a scheduled task is launched in a different environment.
     let local = root.join("enrolled-local");
     env::set_var("CLAUDE_CONFIG_DIR", &local);
@@ -445,6 +526,98 @@ fn check_bulk_sync(root: &Path, program: &Path, project: &Path) -> Result<()> {
     }
     let off = sync::configure(&[], false, false)?;
     assert!(off.accounts.is_empty() && !off.automatic && off.items.is_empty());
+    assert_eq!(sync::events(first_run.id, None, 50)?.events.len(), 4);
     assert_eq!(fs::read_to_string(&b_chat)?, divergent);
+    Ok(())
+}
+
+// A prior verified bulk preparation grants only this account/session pair to future runs.
+fn check_prepared_desktop_returns(root: &Path, program: &Path, project: &Path) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    use uuid::Uuid;
+    let (a, pa) = account("Desktop one", "native-a@example.test", program, project)?;
+    let (b, pb) = account("Desktop two", "native-b@example.test", program, project)?;
+    let ids: Vec<_> = (0..2).map(|_| Uuid::new_v4().to_string()).collect();
+    let (ready, unrelated) = (&ids[0], &ids[1]);
+    let message = |id: &str, text: &str| {
+        format!(
+            "{}\n",
+            json!({"type":"user","sessionId":id,"cwd":project,"message":{"role":"user","content":text}})
+        )
+    };
+    let chat = |p: &Path, id: &str| {
+        p.join("projects/native-roundtrip")
+            .join(format!("{id}.jsonl"))
+    };
+    let original = message(ready, "Original synced message");
+    let continued = original.clone() + &message(ready, "New turn in Desktop");
+    fs::create_dir_all(pa.join("projects/native-roundtrip"))?;
+    fs::write(chat(&pa, ready), &original)?;
+    chats::sync::configure(&[a.clone(), b.clone()], false, false)?;
+    chats::sync::run(false)?;
+    assert_eq!(fs::read_to_string(chat(&pb, ready))?, original);
+    let data = root.join("data");
+    let db = rusqlite::Connection::open(data.join("usage.sqlite3"))?;
+    db.execute(
+        "INSERT INTO code_sync_desktop_prepared(account_id,session_id) VALUES(?1,?2)",
+        [&b, ready],
+    )?;
+    let desktop = data
+        .join("launch-profiles")
+        .join(
+            Sha256::digest(b.as_bytes())
+                .iter()
+                .map(|n| format!("{n:02x}"))
+                .collect::<String>(),
+        )
+        .join("desktop");
+    let config = desktop.join("code");
+    fs::create_dir_all(config.join("projects/native-roundtrip"))?;
+    let index = desktop
+        .join("claude-code-sessions")
+        .join(Uuid::new_v4().to_string())
+        .join(Uuid::new_v4().to_string());
+    fs::create_dir_all(&index)?;
+    fs::write(config.join("fixture-agents"), "[]")?;
+    let native_id = |id: &str| format!("local_{id}");
+    let save_row = |id: &str, title: &str, running: bool| -> Result<()> {
+        let local = native_id(id);
+        fs::write(index.join(format!("{local}.json")), json!({"sessionId":local,"cliSessionId":id,"cwd":project,"title":title,"isRunning":running}).to_string())?;
+        Ok(())
+    };
+    fs::write(chat(&config, ready), &continued)?;
+    fs::write(
+        chat(&config, unrelated),
+        message(unrelated, "Private Desktop session"),
+    )?;
+    save_row(ready, "Prepared in Desktop", true)?;
+    save_row(unrelated, "Unselected in Desktop", false)?;
+    let waiting = chats::sync::run(false)?;
+    assert!(waiting
+        .items
+        .iter()
+        .any(|i| i.id == *ready && i.target == a && i.state == "pending"));
+    assert_eq!(fs::read_to_string(chat(&pa, ready))?, original);
+    save_row(ready, "Prepared in Desktop", false)?;
+    let next = chats::sync::run(false)?;
+    assert!(
+        !next.include_device && next.errors.is_empty(),
+        "{:?}",
+        next.errors
+    );
+    assert!(next.items.iter().any(|i| i.id == *ready
+        && i.target == a
+        && i.state == "updated"
+        && i.source == format!("@desktop:{b}")));
+    for profile in [&pa, &pb] {
+        assert_eq!(fs::read_to_string(chat(profile, ready))?, continued);
+        assert!(!chat(profile, unrelated).exists());
+    }
+    assert!(!next.items.iter().any(|i| i.id == *unrelated));
+    let outbound = continued.clone() + &message(ready, "Continue again on account A");
+    fs::write(chat(&pa, ready), &outbound)?;
+    chats::sync::run(false)?;
+    assert_eq!(fs::read_to_string(chat(&pb, ready))?, outbound);
+    assert_eq!(fs::read_to_string(chat(&config, ready))?, continued);
     Ok(())
 }

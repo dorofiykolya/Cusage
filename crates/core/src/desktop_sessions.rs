@@ -14,6 +14,9 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use tempfile::NamedTempFile;
 
+#[path = "desktop_library.rs"]
+pub mod library;
+
 const INDEX: &str = "claude-code-sessions";
 const RECORD_LIMIT: u64 = 10 * 1024 * 1024;
 const STALE: &str = "The Desktop session changed. Find it again before continuing";
@@ -430,6 +433,7 @@ fn read_row(
     file: &Path,
     files: &HashMap<String, Vec<Entry>>,
     claimed: Option<&mut HashSet<PathBuf>>,
+    permitted: Option<&HashSet<String>>,
 ) -> Result<Option<Session>> {
     let claim = |set: &mut HashSet<PathBuf>, id: &str| {
         if let Some(entries) = files.get(&id.to_ascii_lowercase()) {
@@ -448,6 +452,16 @@ fn read_row(
         return Ok(None);
     };
     let (row, descriptor_hash, meta) = descriptor(account_dir, org, file, local)?;
+    // A prepared library only enrolls exact native transcript IDs previously
+    // copied into this one Desktop profile. Do not open an unrelated history.
+    if let Some(ids) = permitted {
+        if !row["cliSessionId"]
+            .as_str()
+            .is_some_and(|id| ids.contains(&id.to_ascii_lowercase()))
+        {
+            return Ok(None);
+        }
+    }
     if let Some(set) = claimed {
         for id in claimed_ids(&row) {
             claim(set, id);
@@ -554,7 +568,7 @@ fn scan(origin: &Origin, only: Option<&Session>) -> Result<Vec<Session>> {
         return Ok(vec![]);
     }
     let files = transcript_entries(origin, only.and_then(|s| s.cli_id.as_deref()))?;
-    scan_index(origin, &index, only, &files, None)
+    scan_index(origin, &index, only, &files, None, None)
 }
 
 fn transcript_entries(
@@ -578,6 +592,7 @@ fn scan_index(
     only: Option<&Session>,
     files: &HashMap<String, Vec<Entry>>,
     mut claimed: Option<&mut HashSet<PathBuf>>,
+    permitted: Option<&HashSet<String>>,
 ) -> Result<Vec<Session>> {
     let mut sessions = Vec::new();
     if let Some(selected) = only {
@@ -588,7 +603,7 @@ fn scan_index(
             account.parent() == Some(index) && directory_below(index, org)?,
             STALE
         );
-        if let Some(row) = read_row(origin, account, org, wanted, files, None)? {
+        if let Some(row) = read_row(origin, account, org, wanted, files, None, permitted)? {
             sessions.push(row);
         }
         return Ok(sessions);
@@ -605,6 +620,7 @@ fn scan_index(
                     &file,
                     files,
                     claimed.as_deref_mut(),
+                    permitted,
                 );
                 match row {
                     Ok(Some(row)) => sessions.push(row),
@@ -650,6 +666,24 @@ pub(super) fn sync_inventory(account: &str, default: bool) -> Result<SyncInvento
 fn sync_origins(
     roots: impl IntoIterator<Item = (Origin, Option<String>)>,
 ) -> Result<SyncInventory> {
+    sync_origins_scoped(roots, None)
+}
+
+pub(super) fn sync_prepared_inventory(
+    account: &str,
+    ids: &HashSet<String>,
+) -> Result<SyncInventory> {
+    let roots = origins(account)?
+        .into_iter()
+        .filter(|r| r.source == "profile")
+        .map(|r| (r, None));
+    sync_origins_scoped(roots, Some(ids))
+}
+
+fn sync_origins_scoped(
+    roots: impl IntoIterator<Item = (Origin, Option<String>)>,
+    permitted: Option<&HashSet<String>>,
+) -> Result<SyncInventory> {
     let mut scan = SyncInventory {
         rows: Vec::new(),
         claimed: HashSet::new(),
@@ -663,11 +697,22 @@ fn sync_origins(
         }
         let files = match configs.entry(origin.config.clone()) {
             std::collections::hash_map::Entry::Vacant(v) => {
-                v.insert(transcript_entries(&origin, None)?)
+                let mut entries = transcript_entries(&origin, None)?;
+                if let Some(ids) = permitted {
+                    entries.retain(|id, _| ids.contains(id));
+                }
+                v.insert(entries)
             }
             std::collections::hash_map::Entry::Occupied(o) => o.into_mut(),
         };
-        for mut row in scan_index(&origin, &index, None, files, Some(&mut scan.claimed))? {
+        for mut row in scan_index(
+            &origin,
+            &index,
+            None,
+            files,
+            Some(&mut scan.claimed),
+            permitted,
+        )? {
             row.launcher = launcher.clone();
             scan.rows.push(sync_source(row));
         }

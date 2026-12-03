@@ -135,6 +135,25 @@ async fn dispatch(
                 }
                 "code_chat_sync_status" => return Ok(json!(core::chat_schedule::status()?)),
                 "code_chat_sync_run" => return Ok(json!(core::chat_schedule::run()?)),
+                "code_chat_sync_history" | "code_chat_sync_events" => {
+                    #[derive(serde::Deserialize)]
+                    struct Page {
+                        before: Option<i64>,
+                        limit: Option<usize>,
+                        run_id: Option<i64>,
+                    }
+                    let page: Page = serde_json::from_value(params)?;
+                    let limit = page.limit.unwrap_or(30);
+                    return if action == "code_chat_sync_events" {
+                        Ok(json!(core::chats::sync::events(
+                            page.run_id.context("Missing sync run ID")?,
+                            page.before,
+                            limit
+                        )?))
+                    } else {
+                        Ok(json!(core::chats::sync::history(page.before, limit)?))
+                    };
+                }
                 "code_chat_sync_configure" => {
                     #[derive(serde::Deserialize)]
                     struct Preferences {

@@ -43,6 +43,17 @@ function installFixture(titles) {
       }
       case 'code_chat_list': return [];
       case 'code_chat_sync_status': return sync;
+      case 'code_chat_sync_history': return {runs:sync.last_run ? [
+        {id:2,started_at:time,finished_at:time,automatic:false,event_count:2,counts:{copied:1,deleted:1}},
+        {id:1,started_at:time-300,finished_at:time-300,automatic:true,event_count:0,counts:{}}
+      ] : [],next_before:null};
+      case 'code_chat_sync_events': return {events:params.run_id === 2 ? [
+        {seq:2,at:time,id:'atlas-notes',title:titles[lang],source:'work',target:'personal',state:'copied',detail:null},
+        {seq:1,at:time,id:'atlas-readme',title:'Atlas README',source:'work',target:'work',state:'deleted',detail:null}
+      ] : [],next_before:null};
+      case 'code_chat_sync_desktop_library': return params.receipt
+        ? {mode:'prepared', ready:1, skipped:[]}
+        : {mode:'verify',email:profiles.find(p=>p.id === params.id).verified_email,receipt:'example'};
       case 'code_chat_sync_configure': return Object.assign(sync,params,{background:params.automatic ? 'installed' : 'off'});
       case 'code_chat_sync_run':
         sync.last_run = time;
@@ -140,14 +151,29 @@ try {
     await until(`${$('#chat-continue')}?.hasAttribute('aria-describedby')`);
     await capture(lang, 'verify', '#chat-library', 'label[for="chat-target"]', '#chat-status', 0);
     await click('#chat-cancel');
-    await until(`${$('#chat-sync')} && !${$('#chat-sync')}.disabled`);
-    await click('#chat-sync');
+    await click('#open-sync');
     await until($('#sync-member-work'));
-    await click('#sync-member-work'); await click('#sync-member-personal'); await click('#sync-auto');
+    await click('#sync-select-all'); await click('#sync-auto');
     await capture(lang, 'sync-setup', '#chat-sync-panel', '#sync-settings', '.sync-actions');
     await click('#sync-run');
+    const run = '#sync-history-runs [data-sync-run]';
+    await until($(run));
+    if (await evaluate(`${$(run)}.getAttribute('aria-expanded') !== 'true'`)) await click(run);
+    await until(`${$('#sync-history-runs')}.textContent.includes(${JSON.stringify(titles[lang])})`);
+    await evaluate(`${$('#sync-history-runs')}.scrollIntoView({block:'center'})`);
+    await capture(lang, 'sync-history', '#sync-history-view', '#sync-history-tab', '#sync-history-runs');
+    await click('#sync-results-tab');
     await until('document.querySelectorAll(".sync-results li").length === 2');
-    await capture(lang, 'sync-results', '.sync-report', '#sync-results-heading', '.sync-results');
+    await evaluate(`${$('.sync-results')}.scrollIntoView({block:'center'})`);
+    await capture(lang, 'sync-results', '#sync-results-view', '#sync-history-tab', '.sync-results');
+    await click('#sync-desktop summary');
+    await select('#sync-desktop-account','personal');
+    await click('#sync-desktop-prepare');
+    await until(`${$('#sync-desktop-help')}.textContent.includes('personal@example.test')`);
+    await click('#sync-desktop-prepare');
+    await until(`${$('#sync-desktop')}.textContent.includes('/resume') && ${$('#sync-desktop [role="status"]')}`);
+    await evaluate(`${$('#sync-desktop')}.scrollIntoView({block:'center'})`);
+    await capture(lang, 'sync-desktop', '#sync-desktop', '#sync-desktop', '#sync-desktop');
   }
   // Give every translation the same frame for a given figure. Preserve the original pixels
   // and add a margin around the crop so buttons and labels are readable even on a narrow page.

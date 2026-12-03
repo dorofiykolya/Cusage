@@ -37,6 +37,9 @@ with tempfile.TemporaryDirectory(prefix="cusage-smoke-") as folder:
     assert json.loads(run("list", "--json")) == []
     initial = json.loads(run("chats", "code", "sync", "status", "--json"))
     assert initial["accounts"] == [] and initial["background"] == "off" and initial["last_run"] is None
+    assert json.loads(run("chats", "code", "sync", "history", "--json")) == {"runs": [], "next_before": None}
+    all_empty = subprocess.run([cli, "chats", "code", "sync", "configure", "--all"], env=env, capture_output=True)
+    assert all_empty.returncode and b"panic" not in all_empty.stderr
     run("chats", "code", "sync", "tick")
     gui = cli.with_name("cusage-desktop.exe" if os.name == "nt" else "cusage-desktop")
     if gui.is_file():

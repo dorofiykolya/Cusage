@@ -234,5 +234,18 @@
   "sync_pending": "Waiting",
   "sync_conflict": "Different histories",
   "sync_archived": "Archived",
-  "sync_error": "Error"
+  "sync_error": "Error",
+  "chats.code.sync.configure.arg.all": "Select every currently connected Code account",
+  "chats.code.sync.history": "List sync runs or show the changes from one run",
+  "chats.code.sync.history.arg.run": "Show the chat changes for this run ID",
+  "chats.code.sync.history.arg.before": "Continue from the cursor on the previous page",
+  "chats.code.sync.history.arg.limit": "Number of entries per page",
+  "sync_no_events": "No changes on this page.",
+  "sync_no_runs": "No sync runs on this page.",
+  "sync_automatic": "Automatic",
+  "sync_manual": "Manual",
+  "sync_event_count": "Changes",
+  "sync_need_accounts": "Connect at least two Code accounts to sync chats.",
+  "sync_missing": "Missing from this profile",
+  "sync_deleted": "Deleted in this profile"
 }

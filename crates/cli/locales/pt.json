@@ -234,5 +234,18 @@
   "sync_pending": "Pendente",
   "sync_conflict": "Históricos diferentes",
   "sync_archived": "Arquivada",
-  "sync_error": "Erro"
+  "sync_error": "Erro",
+  "chats.code.sync.configure.arg.all": "Selecionar todas as contas Code atualmente conectadas",
+  "chats.code.sync.history": "Mostrar as sincronizações ou as alterações de uma execução",
+  "chats.code.sync.history.arg.run": "Mostrar as alterações de conversas para este ID de execução",
+  "chats.code.sync.history.arg.before": "Continuar a partir do cursor da página anterior",
+  "chats.code.sync.history.arg.limit": "Número de entradas por página",
+  "sync_no_events": "Nenhuma alteração nesta página.",
+  "sync_no_runs": "Nenhuma sincronização nesta página.",
+  "sync_automatic": "Automática",
+  "sync_manual": "Manual",
+  "sync_event_count": "Alterações",
+  "sync_need_accounts": "Conecte pelo menos duas contas Code para sincronizar as conversas.",
+  "sync_missing": "Ausente neste perfil",
+  "sync_deleted": "Excluída deste perfil"
 }

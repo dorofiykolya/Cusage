@@ -121,7 +121,9 @@
     ${section(t.examples, accounts)}
     ${section(t.chatHelp, [
       commandRow(window.CusageI18n.t('syncSettings'), cmd(`chats code sync configure ${id} DESTINATION_ID --automatic`)),
+      commandRow(window.CusageI18n.t('syncSelectAccounts'), cmd('chats code sync configure --all --automatic')),
       commandRow(window.CusageI18n.t('syncAll'), cmd('chats code sync run')),
+      commandRow(window.CusageI18n.t('syncHistory'), cmd('chats code sync history')),
       commandRow(window.CusageI18n.t('syncResults'), cmd('chats code sync status')),
       commandRow(t.desktopList, cmd(`chats code desktop list ${id}`)),
       commandRow(t.desktopContinue, cmd(`chats code desktop continue ${id} DESTINATION_ID DESKTOP_SESSION_ID`)),

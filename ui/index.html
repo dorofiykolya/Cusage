@@ -18,6 +18,8 @@
   <script defer src="./workspaces.js"></script>
   <script defer src="./sign-in.js"></script>
   <script defer src="./account-details.js"></script>
+  <script defer src="./sync-desktop.js"></script>
+  <script defer src="./sync-history.js"></script>
   <script defer src="./chat-sync.js"></script>
   <script defer src="./chats.js"></script>
   <script defer src="./app.js"></script>
@@ -35,6 +37,7 @@
       <div class="rail-heading"><h2 data-i18n="accounts">Акаунти</h2><button id="add" data-tr-title="add" data-tr-aria-label="add" class="square plus" type="button" title="Додати акаунт" aria-label="Додати акаунт"><span class="plus-mark" aria-hidden="true"></span></button></div>
       <label class="search"><span class="magnify" aria-hidden="true"></span><input id="search" data-tr-aria-label="search" data-tr-placeholder="search" type="search" placeholder="Пошук акаунта" aria-label="Пошук акаунта" autocomplete="off"></label>
       <nav id="accounts" data-tr-aria-label="accountList" aria-label="Акаунти Claude"></nav>
+      <button id="open-sync" type="button" class="rail-help" aria-controls="sync-center"><svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 9A8.5 8.5 0 0 1 18 5.8l2 2.2M20.5 15A8.5 8.5 0 0 1 6 18.2L4 16M20 3.5V8h-4.5M4 20.5V16h4.5"/></svg><span data-i18n="syncMenu">Синхронізація</span></button>
       <button id="open-launchers" type="button" class="rail-help" aria-controls="launchers" hidden><svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg><span data-i18n="launcherTitle"></span></button>
       <button id="open-user-guide" type="button" class="rail-help" aria-controls="user-guide"><svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6.5C9 4.5 6 4.3 2.5 5v13c3.5-.7 6.5-.5 9.5 1.5 3-2 6-2.2 9.5-1.5V5c-3.5-.7-6.5-.5-9.5 1.5Zm0 0v13"/></svg><span data-i18n="guideTitle">Як користуватися</span></button>
       <button id="open-cli-help" type="button" class="rail-help" aria-controls="cli-help"><svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg><span id="cli-link-label">Довідка CLI</span></button>
@@ -70,6 +73,10 @@
       <div id="trail" class="trail"><span data-i18n="accounts">Акаунти</span></div>
       <div id="error" class="error" role="alert" hidden></div>
       <div id="content"><p class="muted" data-i18n="loading">Завантаження акаунтів…</p></div>
+      <section id="sync-center" aria-labelledby="sync-heading" hidden>
+        <h1 id="sync-heading" data-i18n="syncTitle" tabindex="-1"></h1>
+        <div id="chat-sync-panel"></div>
+      </section>
       <section id="launchers" aria-labelledby="launcher-title" hidden>
         <h1 id="launcher-title" data-i18n="launcherTitle" tabindex="-1"></h1>
         <p class="lead" data-i18n="launcherIntro"></p>

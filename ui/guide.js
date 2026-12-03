@@ -19,7 +19,8 @@ function pointToGuideControl(control) {
     'launcher-setup': ['LauncherSetup', 848, 752], launchers: ['Launchers', 1068, 480],
     chats: ['DesktopChats', 1068, 332], verify: ['Verify', 1068, 524],
     workspace: ['Workspace', 1016, 322],
-    'sync-setup': ['SyncSetup', 1068, 758], 'sync-results': ['SyncResults', 1068, 512]
+    'sync-setup': ['SyncSetup', 1068, 836], 'sync-results': ['SyncResults', 1068, 554],
+    'sync-history': ['SyncHistory', 1068, 634], 'sync-desktop': ['SyncDesktop', 1068, 642]
   };
   // Each key places the illustration directly after the step that it demonstrates.
   const topics = {
@@ -27,7 +28,7 @@ function pointToGuideControl(control) {
     quota: {prefix:'Quota', pictures:{2:'quota'}},
     launchers: {prefix:'Launchers', mac:true, pictures:{2:'launcher-setup', 3:'launchers'}},
     desktopChats: {prefix:'DesktopChats', mac:true, pictures:{2:'chats', 3:'verify'}},
-    sync: {prefix:'Sync', pictures:{1:'sync-setup', 3:'sync-results'}},
+    sync: {prefix:'Sync', pictures:{1:'sync-setup', 2:'sync-history', 3:'sync-results'}},
     workspace: {prefix:'Workspace', pictures:{1:'workspace'}}
   };
   let topic = 'account';
@@ -65,7 +66,7 @@ function pointToGuideControl(control) {
     article.setAttribute('aria-label', label(prefix, 'Title'));
     article.innerHTML = `<ol class="guide-steps">${[1,2,3].map(step =>
       `<li><p>${html(label(prefix, 'Step' + step))}</p>${pictures[step] ? figure(pictures[step]) : ''}</li>`
-    ).join('')}</ol><p class="guide-tip">${html(label(prefix, 'Tip'))}</p>`;
+    ).join('')}</ol>${topic === 'sync' && available('desktopChats') ? figure('sync-desktop') : ''}<p class="guide-tip">${html(label(prefix, 'Tip'))}</p>`;
     updateAction();
     if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       article.animate([{opacity:.45, transform:'translateY(4px)'}, {opacity:1, transform:'none'}], {duration:180, easing:'ease-out'});
@@ -105,6 +106,7 @@ function pointToGuideControl(control) {
       openUtility('launchers');
       CusageLaunchers.refreshView();
     }
+    else if (previousScreen === 'sync-center') openSyncCenter();
     else if (previousScreen === 'cli-help') openCliGuide();
     else showPage(page);
     const source = document.getElementById(previousScreen);
@@ -112,13 +114,14 @@ function pointToGuideControl(control) {
     (trigger || $('#open-user-guide')).focus({preventScroll:true});
   });
 
-  const needsAccount = () => topic !== 'account' && topic !== 'launchers' && !signIn.confirmed(getAccount());
+  const needsAccount = () => topic !== 'account' && topic !== 'launchers' && topic !== 'sync' && !signIn.confirmed(getAccount());
   function updateAction() {
     const button = $('#guide-go');
     const title = needsAccount() ? t('guideConnectAction') : label(topics[topic].prefix, 'Action');
     if (button.textContent !== title) button.textContent = title;
   }
   $('#guide-go').addEventListener('click', () => {
+    if (topic === 'sync') { openSyncCenter(); return; }
     if (topic === 'launchers') { $('#open-launchers').click(); return; }
     if (topic === 'account' || needsAccount()) {
       showPage(topic === 'account' || !getAccount() ? 'add' : 'overview', true);
@@ -126,10 +129,9 @@ function pointToGuideControl(control) {
       if (login) pointToGuideControl(login);
       return;
     }
-    const destination = {quota:'overview', desktopChats:'chats', sync:'chats', workspace:'settings'};
+    const destination = {quota:'overview', desktopChats:'chats', workspace:'settings'};
     showPage(destination[topic]);
     if (topic === 'desktopChats') { void CusageChats.focusDesktopSearch(); return; }
-    if (topic === 'sync') { void CusageChats.openSync(); return; }
     const target = topic === 'workspace' ? $('#workspace-directory') : $('#content h1');
     if (target) pointToGuideControl(target);
   });

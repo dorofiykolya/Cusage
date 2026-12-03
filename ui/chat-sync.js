@@ -6,12 +6,15 @@ const CusageChatSync = (() => {
   const states = {
     copied:['syncCopied','ready'], updated:['syncUpdated','ready'], current:['syncCurrent','ready'],
     pending:['syncPending','waiting'], archived:['syncArchived','waiting'],
+    deleted:['syncEventDeleted','waiting'], missing:['syncEventMissing','waiting'],
     conflict:['syncConflict','attention'], error:['syncError','attention']
   };
 
   function leave() {
-    if (view) clearInterval(view.poll);
+    if (!view) return;
+    clearInterval(view.poll);
     view = null;
+    document.getElementById('chat-sync-panel').replaceChildren();
   }
 
   function validStatus(status) {
@@ -23,13 +26,14 @@ const CusageChatSync = (() => {
   }
 
   function name(v, id) {
+    if (!id) return '';
     if (id === '@device') return t('syncDevice');
     if (id.startsWith('@desktop:')) return t('chatDesktopProfile',{account:name(v,id.slice(9))});
-    const record = v.s.records.find(a => a.id === id);
-    return record ? v.accountLabel(record) : id;
+    const record = v.records.find(a => a.id === id);
+    return record ? CusageChats.accountLabel(record,v.records) : id;
   }
 
-  const eligible = v => v.s.records.filter(a => a.code_paired && signIn.confirmed(a));
+  const eligible = v => v.records.filter(a => a.code_paired && signIn.confirmed(a));
   const dirty = v => v.status && JSON.stringify(v.draft) !== JSON.stringify(preferences(v.status));
   function checkbox(id, checked, account, disabled = false) {
     const member = account ? ' data-sync-account="' + html(account) + '"' : '';
@@ -51,7 +55,9 @@ const CusageChatSync = (() => {
     }
     const draft = v.draft;
     const status = v.status;
-    const records = v.s.records.filter(a => (a.code_paired && signIn.confirmed(a)) || v.status.accounts.includes(a.id));
+    const connected = eligible(v);
+    const allSelected = connected.length > 0 && connected.every(a => draft.accounts.includes(a.id));
+    const records = v.records.filter(a => (a.code_paired && signIn.confirmed(a)) || v.status.accounts.includes(a.id));
     const saved = status.accounts.length >= 2;
     const count = draft.accounts.length;
     const active = document.getElementById('sync-settings');
@@ -65,8 +71,10 @@ const CusageChatSync = (() => {
       <details id="sync-settings" ${(v.expanded ?? !saved) ? 'open' : ''}><summary>${html(t('syncSettings'))}</summary>
         <fieldset class="sync-fields" ${v.busy ? 'disabled' : ''}>
           <legend>${html(t('syncChoose'))}</legend>
-          <div class="sync-accounts">${records.map(a => `<label>${checkbox('sync-member-' + a.id,draft.accounts.includes(a.id),a.id)}<span>${html(v.accountLabel(a))}</span></label>`).join('')}</div>
-          ${records.length < 2 ? '<p class="muted">' + html(t('syncNeedAccounts')) + '</p>' : ''}
+          <div class="sync-bulk"><button type="button" id="sync-select-all" class="btn" ${connected.length && !v.busy ? '' : 'disabled'}>${html(t(allSelected ? 'syncClearAccounts' : 'syncSelectAccounts'))}</button>
+            <span>${html(t('syncSelected',{n:count}))}</span></div>
+          <div class="sync-accounts">${records.map(a => `<label>${checkbox('sync-member-' + a.id,draft.accounts.includes(a.id),a.id,!connected.includes(a) && !draft.accounts.includes(a.id))}<span>${html(CusageChats.accountLabel(a,v.records))}</span></label>`).join('')}</div>
+          ${connected.length < 2 ? '<p class="muted">' + html(t('syncNeedAccounts')) + '</p>' : ''}
           <label class="sync-option">${checkbox('sync-device',draft.include_device,null,!count)}<span>${html(t('syncIncludeDevice'))}<small>${html(t('syncExternalInfo'))}</small></span></label>
           <label class="sync-option">${checkbox('sync-auto',draft.automatic,null,count < 2)}<span>${html(t('syncAutomatic',{n:minutes}))}<small>${html(t(autoInfo))}</small></span></label>
         </fieldset>
@@ -78,8 +86,13 @@ const CusageChatSync = (() => {
       </div>
       <p class="muted sync-feedback" role="status">${html(v.message ? t(v.message) : '')}</p>
       ${v.error ? '<p class="error" role="alert">' + html(v.error) + '</p>' : ''}
-      <section class="sync-report" aria-labelledby="sync-results-heading">
-        <h3 id="sync-results-heading">${html(t('syncResults'))}</h3>
+      ${CusageDesktopLibrary.markup(v, connected.filter(a => a.verified_email && status.accounts.includes(a.id)))}
+      <div class="sync-views" role="group" aria-label="${html(t('syncTitle'))}">
+        <button type="button" id="sync-history-tab" aria-pressed="${v.tab === 'history'}" aria-controls="sync-history-view">${html(t('syncHistory'))}</button>
+        <button type="button" id="sync-results-tab" aria-pressed="${v.tab === 'results'}" aria-controls="sync-results-view">${html(t('syncResults'))}</button>
+      </div>
+      <section id="sync-history-view" class="sync-report" aria-labelledby="sync-history-tab" ${v.tab === 'history' ? '' : 'hidden'}></section>
+      <section id="sync-results-view" class="sync-report" aria-labelledby="sync-results-tab" ${v.tab === 'results' ? '' : 'hidden'}>
         <p class="muted">${html(status.last_run ? t('syncLast',{time:stamp(status.last_run)}) : t('syncNever'))}</p>
         ${status.errors.map(e => '<p class="error">' + html(name(v,e.source)) + ' · ' + html(e.detail) + '</p>').join('')}
         ${status.items.length ? `<div class="sync-filters"><input type="search" id="sync-filter" autocomplete="off" placeholder="${html(t('chatFilter'))}" aria-label="${html(t('chatFilter'))}" value="${html(v.filter)}">
@@ -87,6 +100,7 @@ const CusageChatSync = (() => {
         <ul class="sync-results"></ul><button type="button" class="btn" id="sync-more" hidden>${html(t('chatMore'))}</button>
       </section>`;
     results(v);
+    v.history.render();
     const restored = focusId ? document.getElementById(focusId) : session && [...panel.querySelectorAll('[data-sync-session]')].find(b => b.dataset.syncSession === session && b.dataset.syncTarget === target);
     if (focus) restored?.focus({preventScroll:true});
     if (caret) restored?.setSelectionRange(...caret);
@@ -133,6 +147,7 @@ const CusageChatSync = (() => {
       if (v !== view || revision !== v.revision) return;
       const changed = accept(v,status);
       if (changed || v.readError) { v.readError = false; v.error = ''; draw(v); }
+      if (v.tab === 'history') void v.history.refresh();
     } catch (err) {
       if (v === view && revision === v.revision) {
         v.error = t('failed',{error:err?.message || String(err)}); v.readError = true; draw(v);
@@ -150,21 +165,31 @@ const CusageChatSync = (() => {
       v.message = run ? 'syncFinished' : 'syncSaved';
     } catch (err) {
       v.error = t('failed',{error:err?.message || String(err)});
-    } finally { mutations--; v.busy = ''; draw(v); }
+    } finally {
+      mutations--; v.busy = ''; draw(v);
+      if (run && v === view) void v.history.refresh(false,true);
+    }
   }
 
-  function mount(s,accountLabel) {
-    if (view?.s !== s) {
-      leave();
-      const v = view = {s,accountLabel,status:null,draft:null,expanded:null,busy:'',filter:'',group:'all',limit:pageSize,revision:0};
+  function mount(records, force = false) {
+    const signature = JSON.stringify(records.map(a => [a.id,a.name,a.verified_email,!!a.code_paired,signIn.confirmed(a)]));
+    if (!view) {
+      const v = view = {records,signature,status:null,draft:null,expanded:null,busy:'',tab:'history',filter:'',group:'all',limit:pageSize,revision:0,desktop:{}};
+      v.history = CusageSyncHistory.create(() => v === view && v.tab === 'history' && !document.getElementById('sync-center').hidden,id => name(v,id));
       v.poll = setInterval(() => { void refresh(v); }, 10000);
+      draw(v); void refresh(v);
+    } else {
+      view.records = records;
+      if (force || view.signature !== signature) { view.signature = signature; draw(view); }
     }
-    draw(view); void refresh(view);
   }
 
   document.addEventListener('change', event => {
     const v = view, el = event.target;
     if (!v?.draft || v.busy || !el.closest('#chat-sync-panel')) return;
+    if (el.id === 'sync-desktop-account') {
+      v.desktop = {target:el.value, expanded:true}; draw(v); return;
+    }
     if (el.id === 'sync-state') { v.group = el.value; v.limit = pageSize; results(v); return; }
     if (el.dataset.syncAccount) {
       const ids = new Set(v.draft.accounts);
@@ -177,6 +202,9 @@ const CusageChatSync = (() => {
     v.message = ''; draw(v);
   });
   document.addEventListener('toggle', event => {
+    if (!event.target.isConnected) return;
+    if (view && event.target.matches('.sync-skipped')) view.desktop.skipped = event.target.open;
+    if (view && event.target.id === 'sync-desktop') view.desktop.expanded = event.target.open;
     if (view && event.target.id === 'sync-settings') view.expanded = event.target.open;
     if (view && event.target.id === 'sync-schedule-details') view.showError = event.target.open;
   }, true);
@@ -186,10 +214,30 @@ const CusageChatSync = (() => {
   document.addEventListener('click', event => {
     const button = event.target.closest('#chat-sync-panel button'), v = view;
     if (!button || !v || button.disabled) return;
+    if (button.id === 'sync-history-tab' || button.id === 'sync-results-tab') {
+      v.tab = button.id === 'sync-history-tab' ? 'history' : 'results'; draw(v);
+      if (v.tab === 'history') void v.history.refresh();
+    }
+    if (button.closest('#sync-history-view')) v.history.click(button);
+    if (button.id === 'sync-select-all' && !v.busy) {
+      const connected = eligible(v);
+      v.draft.accounts = connected.every(a => v.draft.accounts.includes(a.id)) ? [] : connected.map(a => a.id).sort();
+      if (!v.draft.accounts.length) { v.draft.automatic = false; v.draft.include_device = false; }
+      v.message = ''; draw(v);
+    }
+    if (button.id === 'sync-desktop-prepare') void prepareDesktop(v);
     if (button.id === 'sync-retry') void refresh(v);
     if (button.id === 'sync-run' || button.id === 'sync-save') void update(v, button.id === 'sync-run');
     if (button.id === 'sync-more') { v.limit += pageSize; results(v); }
     if (button.dataset.syncSession) void CusageChats.showSyncedChat(button.dataset.syncTarget,button.dataset.syncSession);
   });
+  async function prepareDesktop(v) {
+    if (v.busy || !v.desktop.target) return;
+    v.busy = 'desktop'; mutations++; draw(v);
+    try { await CusageDesktopLibrary.prepare(v); }
+    finally { mutations--; v.busy = ''; draw(v); }
+  }
+
+  window.addEventListener('cusage-desktop-support', () => { if (view) draw(view); });
   return {mount,leave,get busy() { return mutations > 0; }};
 })();

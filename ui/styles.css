@@ -357,12 +357,13 @@ body:is(.updates-open, :has(#remove-account-dialog[open], #chat-confirm[open], #
   #workspace { height:100%; overflow-y:auto; scrollbar-gutter:stable; }
 }
 @media (max-width:640px) {
-  .rail { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:'brand add' 'search search' 'accounts accounts' 'guide guide' 'help updates' 'language theme' 'zoom .'; align-content:start; gap:8px 12px; }
-  .rail:has(#open-launchers:not([hidden])) { grid-template-areas:'brand add' 'search search' 'accounts accounts' 'launchers guide' 'help updates' 'language theme' 'zoom .'; }
+  .rail { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:'brand add' 'search search' 'accounts accounts' 'sync guide' 'help updates' 'language theme' 'zoom .'; align-content:start; gap:8px 12px; }
+  .rail:has(#open-launchers:not([hidden])) { grid-template-areas:'brand add' 'search search' 'accounts accounts' 'sync launchers' 'guide help' 'updates .' 'language theme' 'zoom .'; }
   .rail .brand { grid-area:brand; }
   .rail .rail-heading { grid-area:add; justify-self:end; }
   .rail .search { grid-area:search; }
   .rail #accounts { grid-area:accounts; }
+  .rail #open-sync { grid-area:sync; }
   .rail #open-launchers { grid-area:launchers; }
   .rail #open-user-guide { grid-area:guide; }
   .rail #open-cli-help { grid-area:help; }
@@ -490,3 +491,37 @@ body:is(.updates-open, :has(#remove-account-dialog[open], #chat-confirm[open], #
 .sync-state { font-size:var(--text-caption); font-weight:600; color:var(--muted); }
 .sync-state[data-group="ready"] { color:var(--teal); }
 .sync-state[data-group="attention"] { color:var(--error-ink); }
+#sync-center { max-width:760px; min-width:0; overflow-wrap:anywhere; container-type:inline-size; }
+#sync-center .guide-link { max-width:100%; overflow-wrap:anywhere; }
+#sync-center .sync-intro { margin-top:10px; }
+.sync-bulk { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; margin:2px 0 6px; }
+.sync-bulk .btn, .sync-report > .btn, .sync-run-detail > .btn { min-height:30px; padding:4px 10px; }
+.sync-bulk span, .sync-run-counts, .sync-events small, .sync-run-summary small { font-size:var(--text-caption); color:var(--muted); }
+.sync-views { margin-top:22px; display:flex; flex-wrap:wrap; gap:4px 14px; border-bottom:1px solid var(--line); }
+.sync-views button { max-width:100%; overflow-wrap:anywhere; padding:8px 1px; font-size:var(--text-control); font-weight:650; color:var(--muted); background:none; border:0; border-bottom:2px solid transparent; text-align:start; }
+.sync-views button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent-ink); }
+#sync-center .sync-report { margin:10px 0 0; }
+#sync-history-runs, .sync-events { padding:0; margin:0; list-style:none; }
+#sync-history-runs > li { border-bottom:1px solid var(--line); }
+.sync-run-summary { overflow-wrap:anywhere; display:grid; grid-template-columns:minmax(9.5rem, .9fr) minmax(0,1.35fr) .75rem; gap:6px 14px; align-items:center; text-align:start; padding:10px 4px; width:100%; border:0; background:none; color:var(--ink); font-size:var(--text-control); }
+button.sync-run-summary:hover { background:var(--hover); }
+.sync-run-summary strong { font-weight:630; font-variant-numeric:tabular-nums; }
+.sync-run-summary small, .sync-events small { display:block; }
+.sync-chevron { justify-self:center; width:.48rem; height:.48rem; border:solid var(--muted); border-width:0 1.5px 1.5px 0; transform:rotate(-45deg); }
+.sync-run-summary[aria-expanded="true"] .sync-chevron { transform:rotate(45deg); }
+.sync-run-detail { margin:0 0 10px 5px; padding:0 0 0 14px; border-inline-start:2px solid var(--line); overflow-wrap:anywhere; }
+.sync-events li { padding:4px 0; }
+.sync-events strong { font-weight:600; }
+.sync-state[data-group="removed"] { color:var(--error-ink); }
+.sync-report > .btn, .sync-run-detail > .btn { margin-top:10px; }
+#sync-desktop { margin-top:14px; padding:0 2px; }
+#sync-desktop summary { cursor:pointer; font-size:var(--text-control); font-weight:650; }
+#sync-desktop > p, #sync-desktop > label { display:block; margin:8px 0; font-size:var(--text-control); }
+#sync-desktop select { width:min(100%,30em); padding:6px 8px; background:var(--input); border:1px solid var(--control-border); border-radius:6px; color:var(--ink); }
+#sync-desktop .sync-skipped { margin-top:6px; }
+#sync-desktop .sync-skipped ul { margin:5px 0; padding-inline-start:20px; overflow-wrap:anywhere; }
+@container (max-width:34rem) {
+  .sync-run-summary { grid-template-columns:minmax(0,1fr) .75rem; gap:2px 8px; }
+  .sync-run-counts { grid-column:1; }
+  .sync-chevron { grid-area:1 / 2 / span 2 / 3; }
+}

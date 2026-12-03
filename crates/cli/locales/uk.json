@@ -234,5 +234,18 @@
   "sync_pending": "Очікує",
   "sync_conflict": "Історії розійшлися",
   "sync_archived": "В архіві",
-  "sync_error": "Помилка"
+  "sync_error": "Помилка",
+  "chats.code.sync.configure.arg.all": "Вибрати всі підключені зараз акаунти Code",
+  "chats.code.sync.history": "Показати журнал синхронізації або зміни за один запуск",
+  "chats.code.sync.history.arg.run": "Показати зміни чатів для цього номера запуску",
+  "chats.code.sync.history.arg.before": "Продовжити з позиції, вказаної на попередній сторінці",
+  "chats.code.sync.history.arg.limit": "Кількість записів на сторінці",
+  "sync_no_events": "На цій сторінці немає змін.",
+  "sync_no_runs": "На цій сторінці немає запусків синхронізації.",
+  "sync_automatic": "Автоматично",
+  "sync_manual": "Вручну",
+  "sync_event_count": "Зміни",
+  "sync_need_accounts": "Для синхронізації чатів підключіть щонайменше два акаунти Code.",
+  "sync_missing": "Відсутній у цьому профілі",
+  "sync_deleted": "Видалено в цьому профілі"
 }

@@ -37,7 +37,7 @@ node --test extension/tests/worker.test.mjs extension/tests/browser.test.mjs ext
 python3 scripts/smoke.py
 ```
 
-Chat synchronization tests use three disposable Claude Code profiles and a fake local client. The GUI and scheduler share the same five-minute checks and SQLite journal. Set `CUSAGE_DATA_DIR` when exercising the CLI against a fixture. This keeps its account inventory separate and prevents it from registering a timer for your normal installation. You can test a due check in that environment with `cusage chats code sync tick`.
+Chat synchronization tests use three disposable Claude Code profiles and a fake local client. The GUI and scheduler share the same five-minute checks and SQLite journal. Set `CUSAGE_DATA_DIR` when exercising the CLI against a fixture. This keeps its account inventory separate and prevents it from registering a timer for your normal installation. You can test a due check in that environment with `cusage chats code sync tick`. Use `cusage chats code sync history` to inspect the run, then `cusage chats code sync history --run ID --json` for individual changes. When testing removal, check separately for archiving, explicit deletion in Cusage, disappearance after an external edit and an unreadable profile. Only an explicit deletion generates a confirmed deletion event.
 
 On Windows use `py` for Python. The browser tests require Node 20+ and Chrome, Chromium or Edge. Set `CUSAGE_TEST_BROWSER` if the executable lives outside the usual locations. The smoke test runs against the compiled CLI, uses a temporary data directory and checks account separation and browser messages.
 

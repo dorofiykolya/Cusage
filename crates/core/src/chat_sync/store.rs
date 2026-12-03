@@ -17,9 +17,25 @@ pub(super) fn open() -> Result<Connection> {
         CREATE TABLE IF NOT EXISTS code_sync_seen (
             target TEXT REFERENCES accounts(id) ON DELETE CASCADE, id TEXT NOT NULL,
             PRIMARY KEY(target,id));
+        CREATE TABLE IF NOT EXISTS code_sync_desktop_prepared (
+            account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+            session_id TEXT NOT NULL, PRIMARY KEY(account_id,session_id));
         CREATE TABLE IF NOT EXISTS code_sync_cache (
             source TEXT NOT NULL, id TEXT NOT NULL, stamp TEXT NOT NULL, hash BLOB NOT NULL, title TEXT NOT NULL,
             PRIMARY KEY(source,id));
+        CREATE TABLE IF NOT EXISTS code_sync_deletions (
+            account TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, id TEXT NOT NULL, title TEXT NOT NULL,
+            PRIMARY KEY(account,id));
+        CREATE TABLE IF NOT EXISTS code_sync_runs (
+            id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, finished_at INTEGER NOT NULL,
+            automatic INTEGER NOT NULL, counts TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS code_sync_events (
+            seq INTEGER PRIMARY KEY, run INTEGER NOT NULL REFERENCES code_sync_runs(id),
+            at INTEGER NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, source TEXT NOT NULL,
+            target TEXT NOT NULL, state TEXT NOT NULL, detail TEXT);
+        CREATE INDEX IF NOT EXISTS code_sync_events_by_run ON code_sync_events(run,seq);
+        CREATE INDEX IF NOT EXISTS code_sync_events_by_copy ON code_sync_events(target,id,seq)
+            WHERE state IN ('copied','updated','current','archived','deleted','missing');
         CREATE TRIGGER IF NOT EXISTS code_sync_forget_removed AFTER DELETE ON code_sync_accounts
         BEGIN
             DELETE FROM code_sync_cache WHERE source=OLD.account OR source='@desktop:'||OLD.account;
@@ -91,9 +107,19 @@ pub(super) fn configure(
     let tx = db.transaction()?;
     let old = selection(&tx)?;
     if ids != old || device != self::device(&tx)?.as_deref() {
-        tx.execute("DELETE FROM code_sync_accounts", [])?;
+        // Keep the baseline for profiles that remain selected. Re-selecting the
+        // group or changing device sources must not turn old removals into new events.
+        for id in old.iter().filter(|id| !ids.contains(id)) {
+            tx.execute("DELETE FROM code_sync_accounts WHERE account=?1", [id])?;
+        }
         for id in ids {
-            tx.execute("INSERT INTO code_sync_accounts VALUES(?1)", [id])?;
+            tx.execute("INSERT OR IGNORE INTO code_sync_accounts VALUES(?1)", [id])?;
+        }
+        if device.is_none() {
+            tx.execute(
+                "UPDATE code_sync_results SET source=target WHERE source='@device' OR source GLOB '@desktop:*'",
+                [],
+            )?;
         }
         // Receipts survive reconfiguration so removing a copy stays effective on re-enrolment.
         tx.execute("DELETE FROM code_sync_cache", [])?;
@@ -128,6 +154,19 @@ pub(super) fn remember(db: &Connection, target: &str, id: &str) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn deletions(db: &Connection, target: &str) -> Result<BTreeMap<String, String>> {
+    let mut query =
+        db.prepare_cached("SELECT id,title FROM code_sync_deletions WHERE account=?1")?;
+    let rows = query.query_map([target], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+pub(super) fn forget_deletion(db: &Connection, target: &str, id: &str) -> Result<()> {
+    db.prepare_cached("DELETE FROM code_sync_deletions WHERE account=?1 AND id=?2")?
+        .execute(params![target, id])?;
+    Ok(())
+}
+
 pub(super) fn cached(
     db: &Connection,
     source: &str,
@@ -158,8 +197,10 @@ pub(super) fn cache(
 pub(super) fn finish(
     db: &mut Connection,
     started: i64,
+    automatic: bool,
     rows: &[Item],
     errors: &[Issue],
+    changes: &[Event],
 ) -> Result<()> {
     let tx = db.transaction()?;
     tx.execute("DELETE FROM code_sync_results", [])?;
@@ -171,6 +212,7 @@ pub(super) fn finish(
         "UPDATE code_sync_settings SET last_run=?1,errors=?2",
         params![started, serde_json::to_string(errors)?],
     )?;
+    history::append(&tx, started, automatic, changes)?;
     tx.commit()?;
     Ok(())
 }

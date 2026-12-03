@@ -5,6 +5,10 @@ use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
+#[path = "chat_sync/history.rs"]
+mod history;
+pub(super) use history::remove_archived;
+pub use history::{events, history, Event, EventPage, HistoryRun, RunPage};
 #[path = "chat_sync/store.rs"]
 mod store;
 
@@ -95,7 +99,7 @@ pub fn tick() -> Result<()> {
             Err(std::fs::TryLockError::Error(err)) => return Err(err.into()),
         }
         if store::due(&db)? {
-            reconcile(&mut db)?;
+            reconcile(&mut db, true)?;
         }
     }
     Ok(())
@@ -108,7 +112,7 @@ pub fn run(automatic: bool) -> Result<Status> {
     }
     let mut db = store::open()?;
     let _lock = operation_lock()?;
-    reconcile(&mut db)?;
+    reconcile(&mut db, false)?;
     store::read(&db)
 }
 
@@ -117,11 +121,12 @@ struct Profile {
     path: PathBuf,
     active: HashSet<String>,
     archived: HashSet<String>,
+    deleted: BTreeMap<String, String>,
     // Renew both identity and activity before a batch of writes, even after a long scan.
     checked_write: Option<Instant>,
 }
 impl Profile {
-    fn new(id: &str) -> Result<Self> {
+    fn new(id: &str, db: &Connection) -> Result<Self> {
         let path = verified(id)?;
         let active = code::active_sessions(&path)?;
         let archived = entries(&path.join(ARCHIVE), None)?
@@ -133,6 +138,7 @@ impl Profile {
             path,
             active,
             archived,
+            deleted: store::deletions(db, id)?,
             checked_write: None,
         })
     }
@@ -187,25 +193,38 @@ fn managed_inventory(profile: &Profile, inventory: &mut Inventory) -> Result<()>
 }
 
 fn external_inventory(
+    db: &Connection,
     accounts: &[String],
-    device: &Path,
+    device: Option<&Path>,
     inventory: &mut Inventory,
     errors: &mut Vec<Issue>,
 ) {
     let mut desktop_paths = HashSet::new();
     let mut shared_index_readable = true;
     // Ordinary Desktop is shared across accounts. Managed Desktop indexes are per account.
-    for (account, default) in accounts
-        .iter()
-        .map(|id| (id, false))
-        .chain(accounts.first().map(|id| (id, true)))
-    {
+    for (account, default) in accounts.iter().map(|id| (id, false)).chain(
+        accounts
+            .first()
+            .filter(|_| device.is_some())
+            .map(|id| (id, true)),
+    ) {
         let source = if default {
             DEVICE.into()
         } else {
             format!("@desktop:{account}")
         };
-        match desktop_sessions::sync_inventory(account, default) {
+        let scan = if device.is_some() {
+            desktop_sessions::sync_inventory(account, default)
+        } else {
+            // Only native sessions published for this exact profile belong to the
+            // selected group. Ordinary Desktop history still requires explicit opt-in.
+            match desktop_sessions::library::prepared_ids(db, account) {
+                Ok(ids) if ids.is_empty() => continue,
+                Ok(ids) => desktop_sessions::sync_prepared_inventory(account, &ids),
+                Err(err) => Err(err),
+            }
+        };
+        match scan {
             Err(err) => {
                 if default {
                     shared_index_readable = false;
@@ -244,7 +263,7 @@ fn external_inventory(
             }
         }
     }
-    if shared_index_readable {
+    if let Some(device) = device.filter(|_| shared_index_readable) {
         if let Err(err) = device_inventory(device, &desktop_paths, inventory) {
             issue(errors, DEVICE, err);
         }
@@ -460,10 +479,48 @@ struct Run<'a> {
     previous: BTreeMap<(String, String), Item>,
     results: Vec<Item>,
     errors: Vec<Issue>,
+    changes: Vec<Event>,
 }
 impl Run<'_> {
-    fn record(&mut self, id: &str, title: &str, source: &str, target: &str, state: &str) {
+    fn record(
+        &mut self,
+        id: &str,
+        title: &str,
+        source: &str,
+        target: &str,
+        state: &str,
+    ) -> Result<()> {
         let old = self.previous.get(&(target.to_owned(), id.to_owned()));
+        let local_removal = matches!(state, "archived" | "deleted" | "missing");
+        let source = if local_removal { target } else { source };
+        let append = match state {
+            "copied" | "updated" => true,
+            "current" if old.is_none() => matches!(
+                history::last_copy_state(self.db, target, id)?.as_deref(),
+                Some("archived" | "deleted" | "missing")
+            ),
+            "current" => old.is_some_and(|item| {
+                !matches!(item.state.as_str(), "current" | "copied" | "updated")
+            }),
+            _ => old.is_none_or(|item| item.state != state),
+        };
+        // Coming back online, or enrolling again, cannot turn an old deletion into
+        // a second deletion. Previously recorded material changes survive both.
+        if append
+            && (!local_removal
+                || history::last_copy_state(self.db, target, id)?.as_deref() != Some(state))
+        {
+            self.changes.push(Event {
+                seq: 0,
+                at: crate::now(),
+                id: id.into(),
+                title: title.into(),
+                source: source.into(),
+                target: target.into(),
+                state: state.into(),
+                detail: None,
+            });
+        }
         let keep = old.filter(|o| {
             (o.state == state && !matches!(state, "copied" | "updated"))
                 || (state == "current"
@@ -481,6 +538,7 @@ impl Run<'_> {
             state: state.into(),
             at: keep.map_or_else(crate::now, |o| o.at),
         });
+        Ok(())
     }
     fn process(&mut self, id: &str, group: &SessionFiles) -> Result<()> {
         let mut blocked = group.blocked;
@@ -490,8 +548,11 @@ impl Run<'_> {
             }
         }
         for candidate in &group.copies {
-            if self.profiles.contains_key(&candidate.source) {
+            if let Some(profile) = self.profiles.get_mut(&candidate.source) {
                 store::remember(self.db, &candidate.source, id)?;
+                if profile.deleted.remove(id).is_some() {
+                    store::forget_deletion(self.db, &candidate.source, id)?;
+                }
             }
         }
         let versions = if blocked.is_none() {
@@ -545,8 +606,16 @@ impl Run<'_> {
             .or_else(|| group.copies.first().map(|c| c.source.as_str()))
             .unwrap_or(DEVICE);
         for target in targets {
+            let visible = group.copies.iter().any(|copy| copy.source == target);
+            let absence = if visible {
+                None
+            } else {
+                self.absence(&target, id)?
+            };
             let state = if !self.profiles.contains_key(&target) {
                 "error"
+            } else if let Some(state) = absence {
+                state
             } else if let Some(state) = blocked {
                 state
             } else {
@@ -560,9 +629,27 @@ impl Run<'_> {
                     }
                 }
             };
-            self.record(id, &title, source, &target, state);
+            self.record(id, &title, source, &target, state)?;
         }
         Ok(())
+    }
+    fn absence(&self, target: &str, id: &str) -> Result<Option<&'static str>> {
+        let Some(profile) = self.profiles.get(target) else {
+            return Ok(None);
+        };
+        if profile.active.contains(id) {
+            return Ok(Some("pending"));
+        }
+        if profile.archived.contains(id) {
+            return Ok(Some("archived"));
+        }
+        if profile.deleted.contains_key(id) {
+            return Ok(Some("deleted"));
+        }
+        if store::seen(self.db, target, id)? {
+            return Ok(Some("missing"));
+        }
+        Ok(None)
     }
     fn apply_to(
         &mut self,
@@ -573,11 +660,6 @@ impl Run<'_> {
         let id = &best.copy.entry.id;
         if existing.is_some_and(|e| e.hash == best.hash) {
             return Ok("current");
-        }
-        if existing.is_none()
-            && (self.profiles[target].archived.contains(id) || store::seen(self.db, target, id)?)
-        {
-            return Ok("archived");
         }
         let root = self.profiles[target].path.join(PROJECTS);
         let dest = Entry {
@@ -622,10 +704,22 @@ impl Run<'_> {
     }
 }
 
-fn reconcile(db: &mut Connection) -> Result<()> {
+fn reconcile(db: &mut Connection, automatic: bool) -> Result<()> {
     let started = crate::now();
     let prior = store::read(db)?;
     ensure!(prior.accounts.len() >= 2, MIN_GROUP);
+    if let Err(err) = reconcile_group(db, prior, automatic, started) {
+        history::failed(db, started, automatic, &err)?;
+        return Err(err);
+    }
+    Ok(())
+}
+fn reconcile_group(
+    db: &mut Connection,
+    prior: Status,
+    automatic: bool,
+    started: i64,
+) -> Result<()> {
     let mut run = Run {
         db,
         accounts: prior.accounts,
@@ -637,10 +731,11 @@ fn reconcile(db: &mut Connection) -> Result<()> {
             .collect(),
         results: vec![],
         errors: vec![],
+        changes: vec![],
     };
     let mut inventory = Inventory::new();
     for id in &run.accounts {
-        let result = Profile::new(id).and_then(|profile| {
+        let result = Profile::new(id, db).and_then(|profile| {
             managed_inventory(&profile, &mut inventory)?;
             Ok(profile)
         });
@@ -651,17 +746,59 @@ fn reconcile(db: &mut Connection) -> Result<()> {
             Err(err) => issue(&mut run.errors, id, err),
         }
     }
-    if let Some(device) = store::device(db)? {
-        if !run.profiles.is_empty() {
-            let verified = run.profiles.keys().cloned().collect::<Vec<_>>();
-            external_inventory(&verified, &device, &mut inventory, &mut run.errors);
+    if !run.profiles.is_empty() {
+        let verified = run.profiles.keys().cloned().collect::<Vec<_>>();
+        let device = store::device(db)?;
+        external_inventory(
+            db,
+            &verified,
+            device.as_deref(),
+            &mut inventory,
+            &mut run.errors,
+        );
+    }
+    for (id, group) in &inventory {
+        run.process(id, group)?;
+    }
+    // Even the last copy can be archived or removed. An unreadable/unpaired source
+    // cannot establish absence; retain its previous observation until it can be scanned.
+    let mut absent = BTreeMap::new();
+    for ((target, id), item) in &run.previous {
+        if !inventory.contains_key(id) {
+            absent.insert((target.clone(), id.clone()), item.title.clone());
         }
     }
-    for (id, group) in inventory {
-        run.process(&id, &group)?;
+    for (target, profile) in &run.profiles {
+        for (id, title) in &profile.deleted {
+            if !inventory.contains_key(id) {
+                absent.insert((target.clone(), id.clone()), title.clone());
+            }
+        }
+    }
+    for ((target, id), title) in absent {
+        if let Some(state) = run.absence(&target, &id)? {
+            run.record(&id, &title, &target, &target, state)?;
+        } else if !run.profiles.contains_key(&target) {
+            run.record(&id, &title, &target, &target, "error")?;
+        }
+    }
+    for err in &run.errors {
+        run.changes.push(Event {
+            seq: 0,
+            at: crate::now(),
+            id: String::new(),
+            title: String::new(),
+            source: err.source.clone(),
+            target: String::new(),
+            state: "error".into(),
+            detail: Some(err.detail.clone()),
+        });
     }
     let Run {
-        results, errors, ..
+        results,
+        errors,
+        changes,
+        ..
     } = run;
-    store::finish(db, started, &results, &errors)
+    store::finish(db, started, automatic, &results, &errors, &changes)
 }

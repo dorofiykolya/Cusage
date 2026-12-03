@@ -11,11 +11,11 @@ const CusageChats = (() => {
   ]);
   const dialog = document.querySelector('#chat-confirm');
 
-  function accountLabel(account) {
+  function accountLabel(account, records = view?.records) {
     if (!account) return '';
     const {name, verified_email:email} = account;
     const label = email && email !== name ? `${name} · ${email}` : name;
-    const duplicate = view?.records?.some(a => a.id !== account.id && a.name === name && a.verified_email === email);
+    const duplicate = records?.some(a => a.id !== account.id && a.name === name && a.verified_email === email);
     return duplicate ? `${label} · ${account.id}` : label;
   }
 
@@ -25,7 +25,6 @@ const CusageChats = (() => {
   }
 
   function leave() {
-    CusageChatSync.leave();
     if (view) document.querySelector('#chat-library')?.replaceChildren();
     view = null;
     confirmation = null;
@@ -167,11 +166,6 @@ const CusageChats = (() => {
   function paint(s) {
     const panel = document.querySelector('#chat-library');
     if (s !== view || !panel) return;
-    if (s.syncOpen) {
-      panel.innerHTML = `<header class="chat-toolbar"><h2 tabindex="-1" id="sync-heading">${html(t('syncTitle'))}</h2>${btn('sync-back',t('guideBack'))}</header><div id="chat-sync-panel"></div>`;
-      CusageChatSync.mount(s,accountLabel);
-      return;
-    }
     const active = panel.contains(document.activeElement) ? document.activeElement : null;
     if (active) s.focus = active.id ? '#' + CSS.escape(active.id) :
       active.dataset.chatId ? `[data-chat-id="${CSS.escape(active.dataset.chatId)}"]` : null;
@@ -224,7 +218,7 @@ const CusageChats = (() => {
   }
 
   async function showSyncedChat(target, id) {
-    if (!view?.records.some(a => a.id === target && a.code_paired && signIn.confirmed(a))) return;
+    if (!accounts.some(a => a.id === target && a.code_paired && signIn.confirmed(a))) return;
     leave();
     remember(target);
     showPage('chats');
@@ -289,8 +283,7 @@ const CusageChats = (() => {
     if (!s) return;
     await s.pending;
     if (!stillHere()) return;
-    if (s.syncOpen || s.mode !== 'code' || s.archived || (s.preview && !desktopPreview(s))) {
-      if (s.syncOpen) { CusageChatSync.leave(); s.syncOpen = false; }
+    if (s.mode !== 'code' || s.archived || (s.preview && !desktopPreview(s))) {
       await run(s, async () => {
         resetList(s);
         s.mode = 'code';
@@ -302,17 +295,6 @@ const CusageChats = (() => {
     }
     const control = document.querySelector('#chat-desktop, #chat-launcher-source, #chat-filter');
     if (control) pointToGuideControl(control);
-  }
-
-  async function openSync() {
-    const s = view;
-    if (!s) return;
-    await s.pending;
-    if (s !== view || document.querySelector('#content').hidden) return;
-    s.mode = 'code';
-    resetList(s);
-    s.syncOpen = true; paint(s);
-    pointToGuideControl(document.getElementById('sync-heading'));
   }
 
   function resetList(s) {
@@ -469,15 +451,7 @@ const CusageChats = (() => {
     const button = event.target.closest('[data-chat-action]');
     if (!button || button.disabled || !view || view.busy) return;
     const s = view, action = button.dataset.chatAction;
-    if (action === 'sync') {
-      delete s.verification; s.syncOpen = true; paint(s);
-      document.getElementById('sync-heading').focus(); return;
-    }
-    if (action === 'sync-back') {
-      CusageChatSync.leave(); s.syncOpen = false;
-      void run(s, () => load(s)).then(() => { if (s === view) document.getElementById('chat-sync')?.focus(); });
-      return;
-    }
+    if (action === 'sync') { openSyncCenter(); return; }
     if (action === 'open-desktop') { void run(s, () => continueInDesktop(s,[...s.selected][0])); return; }
     if (action === 'delete' || action === 'archive') { confirm(s,action,[...s.selected]); return; }
     if (action === 'more') { s.limit += pageSize; fillList(s); return; }
@@ -517,6 +491,6 @@ const CusageChats = (() => {
     });
   });
 
-  window.addEventListener('cusage-desktop-support', () => { if (view && !view.syncOpen) paint(view); });
-  return {mount,leave,signature,focusDesktopSearch,openSync,showSyncedChat,get busy() { return jobs > 0 || CusageChatSync.busy; }};
+  window.addEventListener('cusage-desktop-support', () => { if (view) paint(view); });
+  return {mount,leave,signature,focusDesktopSearch,accountLabel,showSyncedChat,get busy() { return jobs > 0 || CusageChatSync.busy; }};
 })();

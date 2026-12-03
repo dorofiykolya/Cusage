@@ -318,6 +318,11 @@ function codeResultHtml(result) {
 
 function render(force = false) {
   renderAccounts();
+  if (!$('#sync-center').hidden) {
+    $('#trail').innerHTML = `Cusage <span aria-hidden="true">/</span> ${html(t('syncMenu'))}`;
+    CusageChatSync.mount(accounts,force);
+    return;
+  }
   if (!$('#user-guide').hidden) { window.CusageGuide?.updateAction(); return; }
   if (!$('#launchers').hidden) {
     CusageChats.leave();
@@ -545,7 +550,7 @@ function openUtility(panelId) {
   const panel = $(`#${panelId}`);
   if (!panel.hidden) return false;
   const scroller = workspaceScroller();
-  if ($('#content').hidden) closeUtility();
+  if ($('#content').hidden) closeUtility(panelId);
   else accountScroll = scroller.scrollTop;
   if (panelId !== 'user-guide') CusageChats.leave();
   $('#content').hidden = true;
@@ -557,16 +562,26 @@ function openUtility(panelId) {
   return true;
 }
 
-function closeUtility() {
+function closeUtility(next = '') {
   const panel = document.querySelector('#workspace > section:not([hidden])');
   if (!panel) return false;
   utilityScroll.set(panel.id, workspaceScroller().scrollTop);
+  if (panel.id === 'sync-center' && next !== 'user-guide' ||
+      panel.id === 'user-guide' && next !== 'sync-center') CusageChatSync.leave();
   panel.hidden = true;
   utilityButton(panel.id).removeAttribute('aria-current');
   $('#content').hidden = false;
   $('#workspace').classList.remove('showing-help');
   return true;
 }
+
+function openSyncCenter() {
+  openUtility('sync-center');
+  render();
+  $('#sync-heading').focus({preventScroll:true});
+}
+
+$('#open-sync').addEventListener('click', openSyncCenter);
 
 function openCliGuide() {
   if (openUtility('cli-help')) window.CusageCliGuide.open();

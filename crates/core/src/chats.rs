@@ -768,6 +768,19 @@ pub(crate) fn stage_desktop_file(
     source: &mut File,
     allow_fast_forward: bool,
 ) -> Result<()> {
+    stage_desktop_checked(to, session, bucket, source, allow_fast_forward, || {
+        code::require_inactive_session(to, session)
+    })
+}
+
+fn stage_desktop_checked(
+    to: &Path,
+    session: &str,
+    bucket: &OsStr,
+    source: &mut File,
+    allow_fast_forward: bool,
+    before_publish: impl FnOnce() -> Result<()>,
+) -> Result<()> {
     ensure!(Path::new(bucket).file_name() == Some(bucket), UNSAFE);
     let id = valid_id(session)?;
     let root = to.join(PROJECTS);
@@ -796,8 +809,7 @@ pub(crate) fn stage_desktop_file(
     io::copy(source, stage.as_file_mut())?;
     stage.as_file().sync_all()?;
     if allow_fast_forward {
-        // Recheck native activity after copying a potentially large transcript.
-        code::require_inactive_session(to, &entry.id)?;
+        before_publish()?;
         publish_sync_snapshot(&entry, &root, &dir, stage, expected.as_ref())
     } else {
         publish_snapshot(&entry, &root, &dir, stage, DESKTOP_CONFLICT)
@@ -879,14 +891,13 @@ pub fn delete_archived(account: &str, id: &str) -> Result<()> {
     let _lock = operation_lock()?;
     let profile = verified(account)?;
     let entry = find(&profile.join(ARCHIVE), &id)?.context(MISSING)?;
-    let (_file, before) = entry.open()?;
+    let (file, before) = entry.open()?;
     code::require_inactive_session(&profile, &id)?;
     ensure!(
         verified(account)? == profile && unchanged(&before, &entry.metadata()?),
         CHANGED
     );
-    fs::remove_file(entry.path())?;
-    Ok(())
+    sync::remove_archived(account, &entry, file, before)
 }
 
 #[cfg(test)]

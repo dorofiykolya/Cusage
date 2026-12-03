@@ -149,6 +149,47 @@ pub(crate) fn show_desktop_handoff_target(id: &str) -> Result<u32> {
     selected_pid.context(FOCUS_ERROR)
 }
 
+/// Run a bulk history operation on the Code directory passed to the confirmed
+/// Desktop process at launch. No session is opened, and no OS URL handler is used.
+#[cfg(target_os = "macos")]
+pub(crate) fn prepare_desktop_library<T>(
+    id: &str,
+    pid: u32,
+    prepare: impl FnOnce(&Path, &dyn Fn() -> Result<()>) -> Result<T>,
+) -> Result<T> {
+    let program = desktop_program().context(DESKTOP_ERROR)?;
+    let mut result = None;
+    launch_for(id, "desktop", |path, first| {
+        let same_window = || {
+            ensure!(
+                !first && mac_pid(&program, path)? == Some(pid),
+                crate::desktop_handoff::VERIFY_AGAIN
+            );
+            Ok(())
+        };
+        same_window()?;
+        let code = path.join("code");
+        private_dir(&code).context(PRIVATE_DIR)?;
+        result = Some(prepare(&code, &same_window)?);
+        // If the user closed the window during the final copy the report still
+        // matters. The next launch can use the already prepared histories.
+        if same_window().is_ok() {
+            let _ = focus_pid(pid);
+        }
+        Ok(())
+    })?;
+    result.context(DESKTOP_ERROR)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn prepare_desktop_library<T>(
+    _id: &str,
+    _pid: u32,
+    _prepare: impl FnOnce(&Path, &dyn Fn() -> Result<()>) -> Result<T>,
+) -> Result<T> {
+    anyhow::bail!(HANDOFF_UNAVAILABLE)
+}
+
 #[cfg(target_os = "macos")]
 pub(crate) fn resume_desktop_session(
     id: &str,

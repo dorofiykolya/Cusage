@@ -234,5 +234,18 @@
   "sync_pending": "Ausstehend",
   "sync_conflict": "Abweichende Verläufe",
   "sync_archived": "Archiviert",
-  "sync_error": "Fehler"
+  "sync_error": "Fehler",
+  "chats.code.sync.configure.arg.all": "Alle derzeit verbundenen Code-Konten auswählen",
+  "chats.code.sync.history": "Synchronisationsläufe oder Änderungen eines Laufs anzeigen",
+  "chats.code.sync.history.arg.run": "Chatänderungen für diese Lauf-ID anzeigen",
+  "chats.code.sync.history.arg.before": "Ab dem Cursor der vorigen Seite fortfahren",
+  "chats.code.sync.history.arg.limit": "Anzahl der Einträge pro Seite",
+  "sync_no_events": "Keine Änderungen auf dieser Seite.",
+  "sync_no_runs": "Keine Synchronisationsläufe auf dieser Seite.",
+  "sync_automatic": "Automatisch",
+  "sync_manual": "Manuell",
+  "sync_event_count": "Änderungen",
+  "sync_need_accounts": "Verbinde mindestens zwei Code-Konten, um Chats zu synchronisieren.",
+  "sync_missing": "In diesem Profil nicht gefunden",
+  "sync_deleted": "In diesem Profil gelöscht"
 }

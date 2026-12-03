@@ -20,6 +20,7 @@ pub struct Picker {
     local: Scan<sessions::Chat>,
     desktop: Scan<desktop_sessions::Session>,
     handoff: Mutex<Option<core::desktop_handoff::Verification>>,
+    library: Mutex<Option<desktop_sessions::library::Verification>>,
 }
 
 struct SelectionList<T> {
@@ -191,6 +192,30 @@ impl Picker {
                 Ok(
                     json!({"items":items, "can_continue":cfg!(target_os = "macos"), "launchers":launchers}),
                 )
+            }
+            "code_chat_sync_desktop_library" => {
+                let mut pending = self.library.lock().unwrap_or_else(|p| p.into_inner());
+                if let Some(value) = p.get("receipt") {
+                    let receipt = value
+                        .as_str()
+                        .context(core::desktop_handoff::VERIFY_AGAIN)?;
+                    anyhow::ensure!(
+                        pending.as_ref().is_some_and(|v| v.matches(id, receipt)),
+                        core::desktop_handoff::VERIFY_AGAIN
+                    );
+                    let verified = pending
+                        .take()
+                        .context(core::desktop_handoff::VERIFY_AGAIN)?;
+                    drop(pending);
+                    Ok(json!(verified.finish()?))
+                } else {
+                    *pending = None;
+                    let verified = desktop_sessions::library::begin(id)?;
+                    let response =
+                        json!({"mode":"verify","email":verified.email,"receipt":verified.receipt});
+                    *pending = Some(verified);
+                    Ok(response)
+                }
             }
             "code_chat_desktop_continue" | "code_chat_open_desktop" => {
                 let chat = field("chat")?;

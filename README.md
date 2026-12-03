@@ -171,23 +171,31 @@ cusage chats code continue work personal SESSION_ID
 
 ### Sync all local Code chats between subscriptions
 
-Open **Chats → Claude Code → Chat sync** and choose at least two connected accounts under **Accounts and schedule**. You can also include the usual local Claude Code, VS Code and Desktop history on this computer. This optional source can contain conversations from several logins. Its main transcripts will be shared with every account you select.
+Open the **Sync** page in the sidebar. Under **Accounts and schedule**, select all currently connected Code accounts, or choose at least two individually. Save the selection and sync all chats. Run this again after connecting another account to include it. To include the ordinary Claude Code, VS Code and Desktop sessions on this device, select the additional local source. Its main transcripts will be shared with the accounts you selected.
 
-1. Finish and close the source session, then sync all chats. Cusage checks newly created sessions and appends made to existing ones across the selected accounts.
-2. Open **Sync results** to search for a conversation and see the destination, timestamp and status. Active conversations can wait for the next check. If two profiles contain different continuations, both versions are preserved and the report identifies the conflict.
-3. Open a ready result or go to the destination account’s **Chats → Claude Code** list. On Mac you can open a synced session in its Claude Desktop window after verifying the account there. Desktop maintains its own Recents list when it opens the session. Select the original project directory to work with the same files.
+![Select all connected accounts and set the schedule](ui/guide-images/en/sync-setup.webp)
 
-![Account selection and automatic chat sync](ui/guide-images/en/sync-setup.webp)
+1. Before switching subscriptions, close the active Code session and click **Sync all chats now**. This picks up new sessions and new messages.
+2. Open a run in **Sync history** to see its time, whether it ran automatically, and which chat changed in which account. A check with no changes still appears. Cusage distinguishes an archive, a deletion confirmed in Cusage, and a copy missing during a successful scan. Removing a chat in one profile preserves the other profiles’ copies. The journal is stored locally. It starts with the first check after upgrading to 0.6 and remains available when you change the selected accounts.
+3. Under **Sync results**, select a ready conversation in the destination account. To work with the same files, choose the original project directory.
 
-![Per-conversation sync results](ui/guide-images/en/sync-results.webp)
+![An expanded sync run with the chat that changed](ui/guide-images/en/sync-history.webp)
+
+![Current state of each account’s copy](ui/guide-images/en/sync-results.webp)
+
+**Use the list in Claude Desktop on Mac.** In the sync page’s Claude Desktop section, choose the destination account, open its window and check the email. Confirm once to prepare the ready conversations together. In a local Code session in that window, type `/resume` to search by title, folder or branch. When you finish a prepared chat in Desktop and close its session, the next sync can bring the new messages back to the other selected accounts. Claude Desktop keeps its own Recent list. Its documented picker lets you choose a local CLI session to continue. [Claude Desktop session picker](https://code.claude.com/docs/en/desktop#coming-from-the-cli)
+
+![Choose a prepared chat in Claude Desktop](ui/guide-images/en/sync-desktop.webp)
 
 Automatic sync checks every **five minutes**. Cusage registers a per-user launchd agent on macOS, a Windows scheduled task or a systemd user timer on Linux. When registered, checks continue with Cusage closed while you are signed in. If registration is unavailable, the panel reports that checks run while Cusage is open. Custom databases configured through `CUSAGE_DATA_DIR` also use that fallback. You can turn off the schedule or sync manually at any time. A headless process can run due checks with `cusage chats code sync watch`.
 
-The group shares main local Code transcripts. Project files, external attachments and subagent logs stay in their existing directories. Cloud Claude Chat exports use the separate workflow below. Replace `work` and `personal` with the IDs from `cusage list`.
+The group shares main local Code transcripts. Project files, external attachments and subagent logs stay in their existing directories. Cloud Claude Chat exports use the separate workflow below. In the CLI, use `--all` for the currently connected accounts or pass specific IDs from `cusage list`. Use the run number from the history list in place of `42`.
 
 ```sh
-cusage chats code sync configure work personal --automatic --include-device
+cusage chats code sync configure --all --automatic --include-device
 cusage chats code sync run
+cusage chats code sync history
+cusage chats code sync history --run 42
 cusage chats code sync status --json
 cusage chats code sync configure --clear
 ```

@@ -12,10 +12,12 @@ pub enum Command {
     Configure {
         #[arg(
             value_name = "ACCOUNT",
-            required_unless_present = "clear",
-            conflicts_with = "clear"
+            required_unless_present_any = ["clear", "all"],
+            conflicts_with_all = ["clear", "all"]
         )]
         accounts: Vec<String>,
+        #[arg(long, conflicts_with = "clear")]
+        all: bool,
         #[arg(long, conflicts_with_all=["automatic","include_device"])]
         clear: bool,
         #[arg(long)]
@@ -29,9 +31,90 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    History {
+        #[arg(long)]
+        run: Option<i64>,
+        #[arg(long)]
+        before: Option<i64>,
+        #[arg(long, default_value_t = 30)]
+        limit: usize,
+        #[arg(long)]
+        json: bool,
+    },
     Watch,
     #[command(hide = true)]
     Tick,
+}
+
+fn history(
+    run: Option<i64>,
+    before: Option<i64>,
+    limit: usize,
+    json: bool,
+    l: &Catalog,
+) -> Result<()> {
+    let next = if let Some(id) = run {
+        let page = sync::events(id, before, limit)?;
+        if json {
+            println!("{}", serde_json::to_string_pretty(&page)?);
+            return Ok(());
+        }
+        if page.events.is_empty() {
+            println!("{}", l.text("sync_no_events"));
+        }
+        for event in page.events {
+            let fields = [
+                event.source,
+                event.target,
+                event.title,
+                event.id,
+                event.detail.unwrap_or_default(),
+            ];
+            let details = fields
+                .iter()
+                .filter(|s| !s.is_empty())
+                .map(|s| s.replace(char::is_control, " "))
+                .collect::<Vec<_>>()
+                .join("  ");
+            println!(
+                "{}  {}  {}",
+                crate::stamp(event.at),
+                l.text(&format!("sync_{}", event.state)),
+                details
+            );
+        }
+        page.next_before
+    } else {
+        let page = sync::history(before, limit)?;
+        if json {
+            println!("{}", serde_json::to_string_pretty(&page)?);
+            return Ok(());
+        }
+        if page.runs.is_empty() {
+            println!("{}", l.text("sync_no_runs"));
+        }
+        for row in page.runs {
+            let kind = if row.automatic {
+                "sync_automatic"
+            } else {
+                "sync_manual"
+            };
+            println!(
+                "#{}  {}  {}  {} {}",
+                row.id,
+                crate::stamp(row.finished_at),
+                l.text(kind),
+                l.text("sync_event_count"),
+                row.event_count
+            );
+        }
+        page.next_before
+    };
+    if let Some(cursor) = next {
+        let scope = run.map(|id| format!(" --run {id}")).unwrap_or_default();
+        println!("cusage chats code sync history{scope} --before {cursor} --limit {limit}");
+    }
+    Ok(())
 }
 
 fn display(view: chat_schedule::View, json: bool, l: &Catalog) -> Result<()> {
@@ -85,21 +168,38 @@ fn display(view: chat_schedule::View, json: bool, l: &Catalog) -> Result<()> {
 pub fn run(command: Command, l: &Catalog) -> Result<()> {
     match command {
         Command::Configure {
-            accounts,
+            mut accounts,
+            all,
             automatic,
             include_device,
             json,
             ..
-        } => display(
-            chat_schedule::configure(
-                &std::env::current_exe()?,
-                &accounts,
-                automatic,
-                include_device,
-            )?,
+        } => {
+            if all {
+                accounts = cusage_core::list_accounts()?
+                    .into_iter()
+                    .filter(|a| a.code_paired && a.authenticated)
+                    .map(|a| a.id)
+                    .collect();
+                anyhow::ensure!(accounts.len() >= 2, "{}", l.text("sync_need_accounts"));
+            }
+            display(
+                chat_schedule::configure(
+                    &std::env::current_exe()?,
+                    &accounts,
+                    automatic,
+                    include_device,
+                )?,
+                json,
+                l,
+            )
+        }
+        Command::History {
+            run,
+            before,
+            limit,
             json,
-            l,
-        ),
+        } => history(run, before, limit, json, l),
         Command::Status { json } => display(chat_schedule::status()?, json, l),
         Command::Run { json } => display(chat_schedule::run()?, json, l),
         Command::Tick => sync::tick(),
