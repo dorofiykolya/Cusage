@@ -172,7 +172,7 @@
   "desktop_signin": "Accedi come {account} in Desktop e riesegui il comando.",
   "desktop": "Gestisci i programmi di avvio degli account macOS che condividono la configurazione di Claude Code",
   "desktop.add": "Crea un programma di avvio con accesso separato",
-  "desktop.list": "Elenca i programmi di avvio con configurazione condivisa e il loro stato",
+  "desktop.list": "Elenca i launcher di Desktop, il loro stato e le cartelle dei profili",
   "desktop.open": "Apri il programma di avvio Desktop selezionato",
   "desktop.icon": "Modifica l’icona o il colore del contrassegno di un programma di avvio",
   "desktop.rename": "Rinomina un programma di avvio mantenendo il profilo",

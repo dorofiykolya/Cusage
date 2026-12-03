@@ -172,7 +172,7 @@
   "desktop_signin": "Connectez-vous avec {account} dans Desktop, puis relancez cette commande.",
   "desktop": "Gérer les lanceurs de comptes macOS qui partagent la configuration de Claude Code",
   "desktop.add": "Créer un lanceur avec sa propre connexion",
-  "desktop.list": "Afficher les lanceurs à configuration partagée et leur état",
+  "desktop.list": "Afficher les lanceurs Desktop, leur état et les dossiers de profil",
   "desktop.open": "Ouvrir le lanceur Desktop sélectionné",
   "desktop.icon": "Modifier l’icône ou la couleur du badge d’un lanceur",
   "desktop.rename": "Renommer un lanceur en conservant son profil",

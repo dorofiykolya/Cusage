@@ -172,7 +172,7 @@
   "desktop_signin": "Inicia sesión como {account} en Desktop y vuelve a ejecutar este comando.",
   "desktop": "Gestiona los lanzadores de cuentas de macOS que comparten la configuración de Claude Code",
   "desktop.add": "Crea un lanzador con su propio inicio de sesión",
-  "desktop.list": "Lista los lanzadores con configuración compartida y su estado",
+  "desktop.list": "Mostrar los lanzadores de Desktop, su estado y las carpetas de sus perfiles",
   "desktop.open": "Abre el lanzador de Desktop seleccionado",
   "desktop.icon": "Cambia el icono o el color de la insignia de un lanzador",
   "desktop.rename": "Cambia el nombre de un lanzador y conserva su perfil",

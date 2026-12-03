@@ -59,6 +59,14 @@ pub(crate) fn prepared_ids(db: &Connection, account: &str) -> Result<HashSet<Str
     Ok(ids)
 }
 
+pub(crate) fn remember(db: &Connection, account: &str, id: &str) -> Result<()> {
+    db.prepare_cached(
+        "INSERT OR IGNORE INTO code_sync_desktop_prepared (account_id,session_id) VALUES (?1,?2)",
+    )?
+    .execute(params![account, id])?;
+    Ok(())
+}
+
 impl Verification {
     pub fn matches(&self, account: &str, receipt: &str) -> bool {
         self.account == account
@@ -108,10 +116,8 @@ impl Verification {
                 .items
                 .into_iter()
                 .filter(|row| row.target == *account);
-            let mut remember = db.prepare_cached("INSERT OR IGNORE INTO code_sync_desktop_prepared (account_id,session_id) VALUES (?1,?2)")?;
             prepare(&source, dest, selected, &mut inactive, |id| {
-                remember.execute(params![account, id])?;
-                Ok(())
+                remember(&db, account, id)
             })
         })
     }
@@ -195,21 +201,25 @@ fn prepare_entry(
 ) -> Result<()> {
     let before = entry.metadata()?;
     let mut snapshot = snapshot_transcript(source, entry, &before)?;
-    check_destination(dest, &mut snapshot, true)?;
+    let destination = check_destination(dest, &mut snapshot, true)?;
+    let mut verify = || {
+        ensure!(inactive(&entry.id)?, ACTIVE);
+        ensure!(
+            chats::unchanged(&before, &entry.metadata()?),
+            chats::CHANGED
+        );
+        Ok(())
+    };
+    if destination == super::Destination::AlreadyContinued {
+        return verify();
+    }
     chats::stage_desktop_checked(
         dest,
         &entry.id,
         &entry.bucket,
         snapshot.transcript.as_file_mut(),
         true,
-        || {
-            ensure!(inactive(&entry.id)?, ACTIVE);
-            ensure!(
-                chats::unchanged(&before, &entry.metadata()?),
-                chats::CHANGED
-            );
-            Ok(())
-        },
+        verify,
     )
 }
 

@@ -96,7 +96,7 @@ fn publish_replacement(entry: &Entry, stage: NamedTempFile, expected: &Metadata)
     );
 }
 
-fn is_prefix(file: &mut File, mut size: u64, stage: &mut File) -> Result<bool> {
+pub(super) fn is_prefix(file: &mut File, mut size: u64, stage: &mut File) -> Result<bool> {
     file.rewind()?;
     stage.rewind()?;
     let mut a = [0; 32 * 1024];

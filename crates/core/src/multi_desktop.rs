@@ -57,6 +57,9 @@ pub struct Launcher {
     pub running: bool,
     pub is_default: bool,
     pub broken: bool,
+    pub profile_folder: Option<PathBuf>,
+    pub icon_style: Option<String>,
+    pub icon_color: Option<String>,
 }
 #[derive(Serialize, Debug, Ord, PartialOrd, Eq, PartialEq)]
 pub struct Peer {
@@ -339,10 +342,105 @@ mod mac {
             names.sort();
             Ok((names, broken))
         }
+        fn programs(&self) -> Vec<PathBuf> {
+            [PathBuf::from("/Applications"), self.apps()]
+                .into_iter()
+                .filter_map(|apps| {
+                    apps.join("Claude.app/Contents/MacOS/Claude")
+                        .canonicalize()
+                        .ok()
+                })
+                .collect()
+        }
+        fn instances(&self, programs: &[PathBuf]) -> Result<Vec<crate::mac_process::Instance>> {
+            #[cfg(not(test))]
+            let pids = crate::mac_process::claude_pids()?;
+            #[cfg(test)]
+            let pids: Vec<i32> = fs::read_to_string(self.home.join("fixture-pids"))
+                .unwrap_or_default()
+                .lines()
+                .filter_map(|p| p.parse().ok())
+                .collect();
+            Ok(pids
+                .into_iter()
+                .filter_map(|p| crate::mac_process::Instance::inspect(p, programs))
+                .collect())
+        }
+        fn quit(&self, names: &[String], all: bool) -> Result<Report> {
+            let default = if all {
+                self.profile("Claude")?
+            } else {
+                self.support().join("Claude")
+            };
+            let mut targets = Vec::new();
+            for name in names {
+                targets.push((format!("Claude {name}"), self.item(name)?.profile));
+            }
+            if all && !targets.iter().any(|(_, dir)| dir == &default) {
+                targets.push(("Claude (default account)".into(), default.clone()));
+            }
+            let programs = self.programs();
+            let running = self.instances(&programs)?;
+            let mut messages = Vec::new();
+            let mut closing = Vec::new();
+            for (label, dir) in targets {
+                let matching: Vec<_> = running
+                    .iter()
+                    .filter(|p| p.profile.as_deref().unwrap_or(&default) == dir)
+                    .collect();
+                if matching.is_empty() {
+                    if !all {
+                        messages.push(format!("Not open {label}"));
+                    }
+                    continue;
+                }
+                for instance in matching {
+                    instance.terminate(&programs)?;
+                    closing.push(instance);
+                }
+                messages.push(format!("Quit     {label}"));
+            }
+            if all && closing.is_empty() {
+                messages.push("No Claude window was open.".into());
+            }
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            while closing.iter().any(|instance| instance.alive()) {
+                ensure!(
+                    std::time::Instant::now() < deadline,
+                    "A Claude window is still open. Check for unsaved work and try again."
+                );
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            Ok(Report {
+                ok: true,
+                output: messages.join("\n"),
+                rows: None,
+            })
+        }
         fn invoke(&self, args: &[String], diagnose: bool, names: &[String]) -> Result<Report> {
             let mut cmd = Command::new("/bin/bash");
             cmd.env_clear()
                 .env("CUSAGE_ALLOWED_LAUNCHERS", names.join("\n"));
+            if matches!(args.first().map(String::as_str), Some("list" | "open")) {
+                let support = self.support();
+                let default = support.join("Claude");
+                let mut rows = Vec::new();
+                for instance in self.instances(&self.programs())? {
+                    let path = instance.profile.as_deref().unwrap_or(&default);
+                    if path.parent() == Some(&support) {
+                        if let Some(folder) = path.file_name().and_then(OsStr::to_str) {
+                            if folder == "Claude"
+                                || folder
+                                    .strip_prefix("Claude-")
+                                    .is_some_and(|s| name_ok(s).is_ok())
+                            {
+                                rows.push(format!("{}\t{folder}", instance.pid));
+                            }
+                        }
+                    }
+                }
+                cmd.env("CUSAGE_RUNNING_PROFILES", rows.join("\n"));
+            }
             #[cfg(test)]
             cmd.env("CUSAGE_TEST_USER_APP", "1");
             let out = cmd
@@ -354,16 +452,19 @@ mod mac {
                 .stdin(Stdio::null())
                 .output()
                 .context("Could not run the Desktop launcher manager")?;
-            let message = format!(
-                "{}{}",
-                String::from_utf8_lossy(&out.stdout),
-                String::from_utf8_lossy(&out.stderr)
-            );
-            let message = message
+            let message = if out.status.success() && args == ["list", "--cusage"] {
+                String::from_utf8(out.stdout)?
+            } else {
+                format!(
+                    "{}{}",
+                    String::from_utf8_lossy(&out.stdout),
+                    String::from_utf8_lossy(&out.stderr)
+                )
                 .trim()
                 .replace("claude-multi-desktop ", "cusage desktop ")
                 .replace("claude-multi-desktop:", "cusage desktop:")
-                .replace(" (set CLAUDE_APP=/path/to/Claude.app)", "");
+                .replace(" (set CLAUDE_APP=/path/to/Claude.app)", "")
+            };
             ensure!(
                 out.status.success() || (diagnose && out.status.code() == Some(1)),
                 "{}",
@@ -386,6 +487,9 @@ mod mac {
                 running: false,
                 is_default: false,
                 broken: true,
+                profile_folder: None,
+                icon_style: None,
+                icon_color: None,
             });
             if expected.is_empty() {
                 return Ok(damaged.collect());
@@ -397,9 +501,9 @@ mod mac {
                 .map(|line| {
                     let p: Vec<_> = line.split('\t').collect();
                     ensure!(
-                        p.len() == 4
+                        p.len() == 7
                             && expected.iter().any(|n| n == p[0])
-                            && p[1..].iter().all(|x| matches!(*x, "0" | "1")),
+                            && p[1..4].iter().all(|x| matches!(*x, "0" | "1")),
                         "The launcher list changed. Refresh it and try again"
                     );
                     Ok(Launcher {
@@ -407,6 +511,12 @@ mod mac {
                         running: p[1] == "1",
                         is_default: p[2] == "1",
                         broken: p[3] == "1",
+                        profile_folder: Some(self.profile(p[4])?),
+                        icon_style: matches!(p[5], "letter" | "claude" | "image")
+                            .then(|| p[5].to_owned()),
+                        icon_color: (p[6].len() == 6
+                            && p[6].bytes().all(|b| b.is_ascii_hexdigit()))
+                        .then(|| p[6].to_ascii_uppercase()),
                     })
                 })
                 .collect::<Result<_>>()?;
@@ -504,22 +614,12 @@ mod mac {
                     self.item(name)?;
                     args.extend(["open".into(), name.clone()]);
                 }
-                Action::Quit { name } => {
-                    self.item(name)?;
-                    args.extend(["quit".into(), name.clone()]);
-                }
+                Action::Quit { name } => return self.quit(std::slice::from_ref(name), false),
                 Action::QuitMany { names } => {
                     ensure!(!names.is_empty(), "Select a launcher");
-                    args.push("quit".into());
-                    for name in names {
-                        self.item(name)?;
-                        args.push(name.clone());
-                    }
+                    return self.quit(names, false);
                 }
-                Action::QuitAll => {
-                    self.profile("Claude")?;
-                    args.extend(["quit".into(), "--all".into()]);
-                }
+                Action::QuitAll => return self.quit(&names, true),
                 Action::Repair => args.extend(["doctor".into(), "--fix".into()]),
                 Action::Remove { name } => return self.discard(name, None, &names),
                 Action::Purge { name, confirm } => {
@@ -808,20 +908,24 @@ mod mac {
                 icon: None,
                 color: Some("FF9933".into()),
             };
-            store.run(&add("Work", false))?;
-            let item = store.item("Work")?;
+            let original = "claude-multi-desktop QA";
+            store.run(&add(original, false))?;
+            let item = store.item(original)?;
             let script = fs::read_to_string(item.bundle.join("Contents/MacOS/launcher"))?;
-            assert!(script.contains("export CLAUDE_CONFIG_DIR=\"$HOME/.claude\"") && script.contains("export CLAUDE_USER_DATA_DIR=\"$HOME/Library/Application Support/Claude-Work\""));
+            assert!(script.contains("export CLAUDE_CONFIG_DIR=\"$HOME/.claude\"") && script.contains("export CLAUDE_USER_DATA_DIR=\"$HOME/Library/Application Support/Claude-claude-multi-desktop QA\""));
             fs::create_dir(&item.profile)?;
             fs::write(item.profile.join("fixture"), "original")?;
             store.run(&Action::Rename {
-                name: "Work".into(),
+                name: original.into(),
                 new_name: "Client A".into(),
             })?;
             assert_eq!(store.item("Client A")?.profile, item.profile);
             let rows = store.list()?;
             assert_eq!(rows.len(), 1);
             assert!(!rows[0].running && !rows[0].broken && !rows[0].is_default);
+            assert_eq!(rows[0].profile_folder.as_ref(), Some(&item.profile));
+            assert_eq!(rows[0].icon_style.as_deref(), Some("letter"));
+            assert_eq!(rows[0].icon_color.as_deref(), Some("FF9933"));
             assert!(store
                 .run(&Action::Purge {
                     name: "Client A".into(),
@@ -846,6 +950,39 @@ mod mac {
                 })
                 .is_err());
             assert!(store.item("Main")?.bundle.is_dir());
+            Ok(())
+        }
+
+        #[test]
+        fn launcher_list_retains_legacy_appearance_and_marks_unreadable_profiles() -> Result<()> {
+            let (_temp, store) = demo()?;
+            store.run(&Action::Add {
+                name: "Existing".into(),
+                default: true,
+                icon: None,
+                color: None,
+            })?;
+            let bundle = store.item("Existing")?.bundle;
+            let info = bundle.join("Contents/Info.plist");
+            let contents = fs::read_to_string(&info)?;
+            let legacy: Vec<_> = contents
+                .lines()
+                .filter(|line| {
+                    !line.contains("ClaudeMultiDesktopIcon")
+                        && !line.contains("ClaudeMultiDesktopColor")
+                })
+                .collect();
+            fs::write(info, legacy.join("\n"))?;
+            let row = store.list()?.pop().unwrap();
+            assert_eq!(row.profile_folder, Some(store.support().join("Claude")));
+            assert_eq!(row.icon_style.as_deref(), Some("letter"));
+            assert_eq!(row.icon_color.unwrap().len(), 6);
+
+            let script = bundle.join("Contents/MacOS/launcher");
+            fs::write(script, format!("#!/bin/bash\n{MARKER}\n"))?;
+            let row = store.list()?.pop().unwrap();
+            assert!(row.broken);
+            assert!(row.profile_folder.is_none());
             Ok(())
         }
         #[test]
@@ -942,7 +1079,8 @@ printf '%s\n' "$CLAUDE_CONFIG_DIR" "$CLAUDE_USER_DATA_DIR" "$1" "${ANTHROPIC_API
             Ok(())
         }
         #[test]
-        fn quitting_one_synthetic_main_process_keeps_the_other_running() -> Result<()> {
+        fn extra_electron_arguments_preserve_exact_profile_routing_and_quit() -> Result<()> {
+            use std::os::unix::process::{CommandExt, ExitStatusExt};
             struct Child(std::process::Child);
             impl Drop for Child {
                 fn drop(&mut self) {
@@ -976,22 +1114,55 @@ printf '%s\n' "$CLAUDE_CONFIG_DIR" "$CLAUDE_USER_DATA_DIR" "$1" "${ANTHROPIC_API
                     icon: None,
                 })?;
             }
-            let start = |n: &str| -> Result<Child> {
-                Ok(Child(
-                    Command::new(&binary)
-                        .arg(format!(
-                            "--user-data-dir={}",
-                            store.item(n)?.profile.display()
-                        ))
-                        .spawn()?,
-                ))
+            let work = store.item("Work")?.profile;
+            let other = store.item("Work A")?.profile;
+            let isolated = store.home.join("isolated profile");
+            fs::create_dir_all(&isolated)?;
+            let start = |path: &Path, dir: Option<&Path>, extra: &[&str]| -> Result<Child> {
+                let mut command = Command::new(path);
+                command.arg0(&binary).arg("--enable-logging").args(extra);
+                if let Some(dir) = dir {
+                    command.arg(format!("--user-data-dir={}", dir.display()));
+                }
+                Ok(Child(command.arg("--disable-gpu").spawn()?))
             };
-            let mut first = start("Work")?;
-            let mut second = start("Work A")?;
+            let mut first = start(&binary, Some(&work), &[])?;
+            let mut second = start(&binary, Some(&other), &[])?;
+            let mut ordinary = start(&binary, None, &["-psn_0_123"])?;
+            let mut private = start(&binary, Some(&isolated), &[])?;
+            let mut renderer = start(&binary, Some(&work), &["--type=renderer"])?;
+            let mut ambiguous = start(
+                &binary,
+                Some(&other),
+                &[&format!("--user-data-dir={}", work.display())],
+            )?;
+            let unrelated = store.home.join("another program");
+            fs::copy(&binary, &unrelated)?;
+            let mut wrong_program = start(&unrelated, Some(&work), &[])?;
             fs::write(
                 store.home.join("fixture-pids"),
-                format!("{}\n{}\n", first.0.id(), second.0.id()),
+                [
+                    &first,
+                    &second,
+                    &ordinary,
+                    &private,
+                    &renderer,
+                    &ambiguous,
+                    &wrong_program,
+                ]
+                .map(|child| child.0.id().to_string())
+                .join("\n"),
             )?;
+            // The isolated Desktop handoff must recognize the same arguments.
+            fs::write(
+                isolated.join("cusage-desktop.pid"),
+                private.0.id().to_string(),
+            )?;
+            assert_eq!(
+                crate::launch::mac_pid(&binary, &isolated)?,
+                Some(private.0.id())
+            );
+
             assert!(store.list()?.iter().all(|r| r.running));
             assert!(store
                 .run(&Action::Purge {
@@ -1002,8 +1173,32 @@ printf '%s\n' "$CLAUDE_CONFIG_DIR" "$CLAUDE_USER_DATA_DIR" "$1" "${ANTHROPIC_API
             store.run(&Action::Quit {
                 name: "Work".into(),
             })?;
-            assert!(first.0.wait()?.code().is_none());
+            assert_eq!(
+                first.0.try_wait()?.and_then(|s| s.signal()),
+                Some(libc::SIGTERM)
+            );
             assert!(second.0.try_wait()?.is_none());
+            assert!(ordinary.0.try_wait()?.is_none());
+            let rows = store.list()?;
+            assert!(rows.iter().any(|r| r.name == "Work" && !r.running));
+            assert!(rows.iter().any(|r| r.name == "Work A" && r.running));
+            store.run(&Action::QuitAll)?;
+            assert_eq!(
+                second.0.try_wait()?.and_then(|s| s.signal()),
+                Some(libc::SIGTERM)
+            );
+            assert_eq!(
+                ordinary.0.try_wait()?.and_then(|s| s.signal()),
+                Some(libc::SIGTERM)
+            );
+            for untouched in [
+                &mut private,
+                &mut renderer,
+                &mut ambiguous,
+                &mut wrong_program,
+            ] {
+                assert!(untouched.0.try_wait()?.is_none());
+            }
             Ok(())
         }
         #[test]

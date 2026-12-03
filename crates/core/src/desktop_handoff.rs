@@ -117,11 +117,10 @@ impl Verification {
     }
 
     pub fn finish(self) -> Result<Outcome> {
-        let managed = matches!(self.selected, Selection::Managed(_));
         self.finish_with(
             target_email,
             |account, selected| selected.resolve(account),
-            |to, selected| chats::install_desktop_snapshot(to, selected, managed),
+            chats::install_desktop_snapshot,
             |target, pid, id, prepare| launch::resume_desktop_session(target, pid, id, prepare),
         )
     }
@@ -130,7 +129,7 @@ impl Verification {
         self,
         account_email: impl Fn(&str) -> Result<String>,
         resolve: impl FnOnce(&str, &Selection) -> Result<desktop_sessions::Resolved>,
-        install: impl Fn(&Path, &mut desktop_sessions::Resolved) -> Result<()>,
+        install: impl Fn(&Path, &mut desktop_sessions::Resolved, Option<&str>) -> Result<()>,
         resume: impl FnOnce(
             &str,
             u32,
@@ -150,7 +149,12 @@ impl Verification {
         let id = Uuid::parse_str(&selected.transcript_id)?;
         let opened = resume(&self.target, self.process, id, &mut |target| {
             verify()?;
-            install(target, &mut selected)
+            let managed = matches!(self.selected, Selection::Managed(_));
+            install(
+                target,
+                &mut selected,
+                managed.then_some(self.target.as_str()),
+            )
         })?;
         Ok(Outcome {
             mode: if opened.first_launch {
@@ -198,7 +202,7 @@ mod tests {
         let expired = ticket.finish_with(
             |_| Ok(EMAIL.into()),
             |_, _| panic!("expired ticket read the source"),
-            |_, _| panic!("expired ticket installed a transcript"),
+            |_, _, _| panic!("expired ticket installed a transcript"),
             |_, _, _, _| panic!("expired ticket opened a window"),
         );
         assert!(matches!(expired, Err(e) if e.to_string() == VERIFY_AGAIN));
@@ -244,7 +248,11 @@ mod tests {
                         Selection::Managed(_) => unreachable!(),
                     }
                 },
-                |to, snapshot| {
+                |to, snapshot, managed_account| {
+                    ensure!(
+                        managed_account.is_none(),
+                        "unselected chat enrolled in sync"
+                    );
                     ensure!(to == target, "wrong Desktop directory");
                     desktop_sessions::check_destination(to, snapshot, false)?;
                     chats::stage_desktop_file(
@@ -314,3 +322,6 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod sync_tests;

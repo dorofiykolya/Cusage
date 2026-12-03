@@ -1,69 +1,23 @@
 // Exercises the public core API with isolated fake Claude processes, no API calls.
 use anyhow::Result;
-use cusage_core::{add_account, bind_email, chats, code, workspace};
+use cusage_core as core_api;
+use cusage_core::{chats, workspace};
+#[path = "support/chat_accounts.rs"]
+mod chat_accounts;
+use chat_accounts::{account, setup_cli};
 use serde_json::{json, Value};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const ID: &str = "11223344-5566-4789-babc-001122334455";
-const CLI: &str = r#"
-use std::{env,fs,path::PathBuf};
-fn main() {
-    let profile = PathBuf::from(env::var_os("CLAUDE_CONFIG_DIR").unwrap());
-    assert_eq!(env::current_dir().unwrap().canonicalize().unwrap(), profile.canonicalize().unwrap());
-    let args: Vec<_> = env::args().skip(1).collect();
-    let response = if args == ["auth","status"] { "fixture-status" }
-        else if args == ["agents","--json"] { "fixture-agents" }
-        else { panic!("unexpected command {:?}", args) };
-    print!("{}",fs::read_to_string(profile.join(response)).unwrap());
-}
-"#;
-
-fn account(name: &str, email: &str, program: &Path, project: &Path) -> Result<(String, PathBuf)> {
-    let id = add_account(name)?.id;
-    bind_email(&id, email)?;
-    workspace::set_directory(&id, Some(project))?;
-    let dir = code::setup(&id, program)?;
-    fs::write(
-        dir.join("fixture-status"),
-        json!({"loggedIn":true,"authMethod":"claude.ai","email":email}).to_string(),
-    )?;
-    fs::write(
-        dir.join("cusage-account.json"),
-        json!({"person":email,"organization":null}).to_string(),
-    )?;
-    fs::write(dir.join("fixture-agents"), "[]")?;
-    Ok((id, dir))
-}
-
 #[test]
 fn isolated_session_copy_fork_archive_and_restore() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let root = tmp.path();
     let project = root.join("project with spaces");
     fs::create_dir(&project)?;
-    let program = root.join(if cfg!(windows) {
-        "claude.exe"
-    } else {
-        "claude"
-    });
-    fs::write(root.join("fake.rs"), CLI)?;
-    assert!(Command::new("rustc")
-        .current_dir(root)
-        .args(["fake.rs", "-o"])
-        .arg(&program)
-        .status()?
-        .success());
-    env::set_var(
-        "PATH",
-        env::join_paths(
-            std::iter::once(root.to_path_buf())
-                .chain(env::split_paths(&env::var_os("PATH").unwrap_or_default())),
-        )?,
-    );
-    env::set_var("CUSAGE_DATA_DIR", root.join("data"));
+    let program = setup_cli(root)?;
     let (a, pa) = account("First", "one@example.org", &program, &project)?;
     let (b, pb) = account("Second", "two@example.org", &program, &project)?;
     let source_bucket = pa.join("projects/-demo");
@@ -175,7 +129,6 @@ fn isolated_session_copy_fork_archive_and_restore() -> Result<()> {
     fs::write(&source, &lines)?;
     check_import_from_local_history(root, &a, &pa)?;
     check_bulk_sync(root, &program, &project)?;
-    check_prepared_desktop_returns(root, &program, &project)?;
     let mut changed: Value = serde_json::from_slice(&fs::read(pb.join("fixture-status"))?)?;
     changed["projectsDirectory"] = json!(pa.join("projects"));
     fs::write(pb.join("fixture-status"), changed.to_string())?;
@@ -528,96 +481,5 @@ fn check_bulk_sync(root: &Path, program: &Path, project: &Path) -> Result<()> {
     assert!(off.accounts.is_empty() && !off.automatic && off.items.is_empty());
     assert_eq!(sync::events(first_run.id, None, 50)?.events.len(), 4);
     assert_eq!(fs::read_to_string(&b_chat)?, divergent);
-    Ok(())
-}
-
-// A prior verified bulk preparation grants only this account/session pair to future runs.
-fn check_prepared_desktop_returns(root: &Path, program: &Path, project: &Path) -> Result<()> {
-    use sha2::{Digest, Sha256};
-    use uuid::Uuid;
-    let (a, pa) = account("Desktop one", "native-a@example.test", program, project)?;
-    let (b, pb) = account("Desktop two", "native-b@example.test", program, project)?;
-    let ids: Vec<_> = (0..2).map(|_| Uuid::new_v4().to_string()).collect();
-    let (ready, unrelated) = (&ids[0], &ids[1]);
-    let message = |id: &str, text: &str| {
-        format!(
-            "{}\n",
-            json!({"type":"user","sessionId":id,"cwd":project,"message":{"role":"user","content":text}})
-        )
-    };
-    let chat = |p: &Path, id: &str| {
-        p.join("projects/native-roundtrip")
-            .join(format!("{id}.jsonl"))
-    };
-    let original = message(ready, "Original synced message");
-    let continued = original.clone() + &message(ready, "New turn in Desktop");
-    fs::create_dir_all(pa.join("projects/native-roundtrip"))?;
-    fs::write(chat(&pa, ready), &original)?;
-    chats::sync::configure(&[a.clone(), b.clone()], false, false)?;
-    chats::sync::run(false)?;
-    assert_eq!(fs::read_to_string(chat(&pb, ready))?, original);
-    let data = root.join("data");
-    let db = rusqlite::Connection::open(data.join("usage.sqlite3"))?;
-    db.execute(
-        "INSERT INTO code_sync_desktop_prepared(account_id,session_id) VALUES(?1,?2)",
-        [&b, ready],
-    )?;
-    let desktop = data
-        .join("launch-profiles")
-        .join(
-            Sha256::digest(b.as_bytes())
-                .iter()
-                .map(|n| format!("{n:02x}"))
-                .collect::<String>(),
-        )
-        .join("desktop");
-    let config = desktop.join("code");
-    fs::create_dir_all(config.join("projects/native-roundtrip"))?;
-    let index = desktop
-        .join("claude-code-sessions")
-        .join(Uuid::new_v4().to_string())
-        .join(Uuid::new_v4().to_string());
-    fs::create_dir_all(&index)?;
-    fs::write(config.join("fixture-agents"), "[]")?;
-    let native_id = |id: &str| format!("local_{id}");
-    let save_row = |id: &str, title: &str, running: bool| -> Result<()> {
-        let local = native_id(id);
-        fs::write(index.join(format!("{local}.json")), json!({"sessionId":local,"cliSessionId":id,"cwd":project,"title":title,"isRunning":running}).to_string())?;
-        Ok(())
-    };
-    fs::write(chat(&config, ready), &continued)?;
-    fs::write(
-        chat(&config, unrelated),
-        message(unrelated, "Private Desktop session"),
-    )?;
-    save_row(ready, "Prepared in Desktop", true)?;
-    save_row(unrelated, "Unselected in Desktop", false)?;
-    let waiting = chats::sync::run(false)?;
-    assert!(waiting
-        .items
-        .iter()
-        .any(|i| i.id == *ready && i.target == a && i.state == "pending"));
-    assert_eq!(fs::read_to_string(chat(&pa, ready))?, original);
-    save_row(ready, "Prepared in Desktop", false)?;
-    let next = chats::sync::run(false)?;
-    assert!(
-        !next.include_device && next.errors.is_empty(),
-        "{:?}",
-        next.errors
-    );
-    assert!(next.items.iter().any(|i| i.id == *ready
-        && i.target == a
-        && i.state == "updated"
-        && i.source == format!("@desktop:{b}")));
-    for profile in [&pa, &pb] {
-        assert_eq!(fs::read_to_string(chat(profile, ready))?, continued);
-        assert!(!chat(profile, unrelated).exists());
-    }
-    assert!(!next.items.iter().any(|i| i.id == *unrelated));
-    let outbound = continued.clone() + &message(ready, "Continue again on account A");
-    fs::write(chat(&pa, ready), &outbound)?;
-    chats::sync::run(false)?;
-    assert_eq!(fs::read_to_string(chat(&pb, ready))?, outbound);
-    assert_eq!(fs::read_to_string(chat(&config, ready))?, continued);
     Ok(())
 }

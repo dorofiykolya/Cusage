@@ -491,37 +491,21 @@ fn mac_session_event(pid: u32, program: &Path, session: Option<uuid::Uuid>) -> R
 }
 
 #[cfg(target_os = "macos")]
-fn mac_pid(program: &Path, path: &Path) -> Result<Option<u32>> {
-    // Check the whole command, not just PID or bundle ID. A stale PID may
-    // have been reused, and all accounts share Claude's bundle ID.
-    let expected = format!("{} --user-data-dir={}", program.display(), path.display());
-    let matches = |pid: u32| -> Result<bool> {
-        let out = Command::new("/bin/ps")
-            .args(["-ww", "-p", &pid.to_string(), "-o", "command="])
-            .output()
-            .context(FOCUS_ERROR)?;
-        Ok(out.status.success() && String::from_utf8_lossy(&out.stdout).trim_end() == expected)
+pub(crate) fn mac_pid(program: &Path, path: &Path) -> Result<Option<u32>> {
+    let programs = [program.canonicalize().context(FOCUS_ERROR)?];
+    let matches = |pid| {
+        crate::mac_process::Instance::inspect(pid, &programs)
+            .is_some_and(|instance| instance.profile.as_deref() == Some(path))
     };
     let saved = fs::read_to_string(path.join("cusage-desktop.pid"))
         .ok()
-        .and_then(|s| s.trim().parse::<u32>().ok())
-        .filter(|n| *n > 0);
-    if let Some(pid) = saved {
-        if matches(pid)? {
-            return Ok(Some(pid));
-        }
+        .and_then(|s| s.trim().parse::<i32>().ok());
+    if let Some(pid) = saved.filter(|pid| matches(*pid)) {
+        return Ok(Some(pid as u32));
     }
-    // A Desktop update can restart the same profile under a new PID.
-    let ids = Command::new("/usr/bin/pgrep")
-        .args(["-x", "Claude"])
-        .output()
-        .context(FOCUS_ERROR)?;
-    for pid in String::from_utf8_lossy(&ids.stdout)
-        .lines()
-        .filter_map(|line| line.parse().ok())
-    {
-        if matches(pid)? {
-            return Ok(Some(pid));
+    for pid in crate::mac_process::claude_pids()? {
+        if matches(pid) {
+            return Ok(Some(pid as u32));
         }
     }
     Ok(None)

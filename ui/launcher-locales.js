@@ -14,6 +14,7 @@
     launcherDefaultBadge: ["Usual Desktop profile", "Perfil habitual de Desktop", "Perfil habitual do Desktop", "Profilo Desktop abituale", "Gewohntes Desktop-Profil", "Основний профіль Desktop", "Profil Desktop habituel"],
     launcherColor: ["Icon color", "Color del icono", "Cor do ícone", "Colore dell’icona", "Symbolfarbe", "Колір іконки", "Couleur de l’icône"],
     launcherStyle: ["Icon style", "Estilo del icono", "Estilo do ícone", "Stile dell’icona", "Symbolstil", "Вигляд іконки", "Style d’icône"],
+    launcherKeepIcon: ["Keep current icon", "Conservar el icono actual", "Manter o ícone atual", "Mantieni l’icona attuale", "Aktuelles Symbol beibehalten", "Залишити поточну іконку", "Conserver l’icône actuelle"],
     launcherLetter: ["Colored initial", "Inicial de color", "Inicial colorida", "Iniziale colorata", "Farbiges Initial", "Кольорова літера", "Initiale colorée"],
     launcherBadge: ["Claude with initial", "Claude con inicial", "Claude com inicial", "Claude con iniziale", "Claude mit Initial", "Claude з літерою", "Claude avec initiale"],
     launcherPicture: ["Custom picture", "Imagen personalizada", "Imagem personalizada", "Immagine personalizzata", "Eigenes Bild", "Власне зображення", "Image personnalisée"],

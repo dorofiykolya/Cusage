@@ -12,6 +12,8 @@ pub use details::{AccountDetails, ExtraUsage};
 pub mod integration;
 pub mod language;
 pub mod launch;
+#[cfg(target_os = "macos")]
+mod mac_process;
 pub mod multi_desktop;
 pub mod workspace;
 

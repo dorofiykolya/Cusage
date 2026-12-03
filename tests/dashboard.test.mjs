@@ -1480,6 +1480,38 @@ test("Desktop launcher commands use the chosen shared profile and explicit confi
   assert.deepEqual(await evaluate('fixtureErrors'),[]);
 });
 
+test("editing a launcher's color preserves its artwork and existing pictures survive save", async t => {
+  const {evaluate,waitFor,openTool} = await openDashboard(t,false,true);
+  await evaluate(`fixture.launchers = [
+    {name:"Work",icon_style:"claude",icon_color:"118833",running:false,is_default:false,broken:false},
+    {name:"Photo",icon_style:"image",icon_color:"118833",running:false,is_default:false,broken:false}
+  ]`);
+  await openTool('#open-launchers');
+  await waitFor('document.querySelectorAll(".launcher-row").length === 2');
+  const edit = name => evaluate(`document.querySelector('[data-launcher-action="icon"][data-name="${name}"]').click()`);
+  const submit = async () => {
+    await evaluate('document.querySelector("#launcher-submit").click()');
+    await waitFor('!document.querySelector("#launcher-dialog").open && !CusageLaunchers.busy');
+  };
+  const changes = () => evaluate('fixture.calls.filter(c => c.action === "desktop_launchers_action" && c.params.operation === "icon").map(c => c.params)');
+  await edit('Work');
+  assert.equal(await evaluate('document.querySelector("#launcher-style").value'), 'claude');
+  assert.equal(await evaluate('document.querySelector("#launcher-color").value'), '#118833');
+  await evaluate('document.querySelector("#launcher-custom-color").click(); document.querySelector("#launcher-color").value = "#998877"');
+  await submit();
+  assert.deepEqual(await changes(),[{operation:'icon',name:'Work',color:'998877'}]);
+  await edit('Photo');
+  assert.equal(await evaluate('document.querySelector("#launcher-style").value'), 'image');
+  assert.equal(await evaluate('document.querySelector("#launcher-color-row").hidden'), true);
+  await submit();
+  assert.equal((await changes()).length, 1);
+  await edit('Photo');
+  await evaluate('document.querySelector("#launcher-picture").click()');
+  await waitFor('document.querySelector("#launcher-file").textContent.includes("river")');
+  await submit();
+  assert.deepEqual((await changes())[1], {operation:'icon',name:'Photo',icon:'/fixture/river & sea.png'});
+});
+
 test("Desktop launcher navigation is hidden on unsupported platforms", async t => {
   const {evaluate,openMenu} = await openDashboard(t);
   await openMenu();

@@ -14,6 +14,9 @@ pub(super) fn open() -> Result<Connection> {
             target TEXT REFERENCES code_sync_accounts(account) ON DELETE CASCADE, id TEXT NOT NULL,
             source TEXT NOT NULL, title TEXT NOT NULL, state TEXT NOT NULL, at INTEGER NOT NULL,
             PRIMARY KEY(target,id));
+        CREATE TABLE IF NOT EXISTS code_sync_ready (
+            target TEXT NOT NULL REFERENCES code_sync_accounts(account) ON DELETE CASCADE,
+            id TEXT NOT NULL, PRIMARY KEY(target,id));
         CREATE TABLE IF NOT EXISTS code_sync_seen (
             target TEXT REFERENCES accounts(id) ON DELETE CASCADE, id TEXT NOT NULL,
             PRIMARY KEY(target,id));
@@ -203,11 +206,23 @@ pub(super) fn finish(
     changes: &[Event],
 ) -> Result<()> {
     let tx = db.transaction()?;
+    // A pending scan replaces 'current' even for the original source, which may
+    // have no copy event. Preserve its last verified state, including v0.6.1 rows.
+    tx.execute(
+        "INSERT OR IGNORE INTO code_sync_ready(target,id) SELECT target,id FROM code_sync_results
+         WHERE state IN ('copied','updated','current')",
+        [],
+    )?;
     tx.execute("DELETE FROM code_sync_results", [])?;
     for row in rows {
         tx.prepare_cached("INSERT INTO code_sync_results(target,id,source,title,state,at) SELECT ?1,?2,?3,?4,?5,?6 WHERE EXISTS (SELECT 1 FROM code_sync_accounts WHERE account=?1)")?
             .execute(params![row.target,row.id,row.source,row.title,row.state,row.at])?;
     }
+    tx.execute(
+        "DELETE FROM code_sync_ready WHERE (target,id) IN
+         (SELECT target,id FROM code_sync_results WHERE state IN ('archived','deleted','missing'))",
+        [],
+    )?;
     tx.execute(
         "UPDATE code_sync_settings SET last_run=?1,errors=?2",
         params![started, serde_json::to_string(errors)?],

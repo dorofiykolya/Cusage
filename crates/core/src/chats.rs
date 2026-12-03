@@ -742,20 +742,28 @@ fn publish_snapshot(
 pub(crate) fn install_desktop_snapshot(
     to: &Path,
     selected: &mut desktop_sessions::Resolved,
-    allow_fast_forward: bool,
+    managed_account: Option<&str>,
 ) -> Result<()> {
     let _lock = operation_lock()?;
     ensure!(directory(to)? && selected.project.is_dir(), UNSAFE);
     code::require_inactive_session(to, &selected.transcript_id)?;
     code::require_inactive_session(&selected.config_dir, &selected.transcript_id)?;
-    desktop_sessions::check_destination(to, selected, allow_fast_forward)?;
-    stage_desktop_file(
-        to,
-        &selected.transcript_id,
-        &selected.bucket,
-        selected.transcript.as_file_mut(),
-        allow_fast_forward,
-    )
+    let managed = managed_account.is_some();
+    if desktop_sessions::check_destination(to, selected, managed)?
+        == desktop_sessions::Destination::Stage
+    {
+        stage_desktop_file(
+            to,
+            &selected.transcript_id,
+            &selected.bucket,
+            selected.transcript.as_file_mut(),
+            managed,
+        )?;
+    }
+    if let Some(account) = managed_account {
+        sync::track_opened_desktop(account, &selected.transcript_id)?;
+    }
+    Ok(())
 }
 
 const DESKTOP_CONFLICT: &str =

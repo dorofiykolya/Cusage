@@ -117,15 +117,20 @@
       <small class="muted" id="launcher-name-help">${html(t('launcherNameHint'))}</small>`;
   }
 
-  function iconFields() {
+  function iconFields(launcher) {
+    const keep = launcher && !launcher.icon_style
+      ? `<option value="">${html(t('launcherKeepIcon'))}</option>` : '';
+    const color = /^[a-f0-9]{6}$/i.test(launcher?.icon_color) ? launcher.icon_color : '3b6fd8';
+    const canRecolor = !launcher || launcher.icon_style === 'letter' || launcher.icon_style === 'claude';
     return `<label for="launcher-style">${html(t('launcherStyle'))}</label>
-      <select id="launcher-style"><option value="letter">${html(t('launcherLetter'))}</option><option value="claude">${html(t('launcherBadge'))}</option><option value="image">${html(t('launcherPicture'))}</option></select>
-      <div id="launcher-color-row"><label class="launcher-check"><input id="launcher-custom-color" type="checkbox"> ${html(t('launcherCustomColor'))}</label><input id="launcher-color" type="color" aria-label="${html(t('launcherColor'))}" value="#3b6fd8" hidden></div>
-      <div id="launcher-picture-row" hidden><button type="button" class="btn" id="launcher-picture">${html(t('launcherPick'))}</button><span id="launcher-file" class="muted"></span></div>`;
+      <select id="launcher-style">${keep}<option value="letter">${html(t('launcherLetter'))}</option><option value="claude">${html(t('launcherBadge'))}</option><option value="image">${html(t('launcherPicture'))}</option></select>
+      <div id="launcher-color-row" ${canRecolor ? '' : 'hidden'}><label class="launcher-check"><input id="launcher-custom-color" type="checkbox"> ${html(t('launcherCustomColor'))}</label><input id="launcher-color" type="color" aria-label="${html(t('launcherColor'))}" value="#${color}" hidden></div>
+      <div id="launcher-picture-row" ${launcher?.icon_style === 'image' ? '' : 'hidden'}><button type="button" class="btn" id="launcher-picture">${html(t('launcherPick'))}</button><span id="launcher-file" class="muted"></span></div>`;
   }
 
   function edit(operation, name) {
-    editing = {operation,name,picture:''};
+    const launcher = operation === 'icon' ? items.find(item => item.name === name) : null;
+    editing = {operation,name,picture:'',originalStyle:launcher?.icon_style || ''};
     $('#launcher-dialog-title').textContent = name ? `${t(labels[operation])} · ${name}` : t(labels[operation]);
     const description = descriptions[operation];
     const help = $('#launcher-dialog-help');
@@ -139,8 +144,9 @@
     if (operation === 'add') fields += `<label class="launcher-check"><input type="checkbox" id="launcher-default" aria-describedby="launcher-profile-hint"> ${html(t('launcherDefault'))}</label>
       <small id="launcher-profile-hint" class="muted" role="status">${html(t('guideLauncherNew'))}</small>
       <details class="launcher-icon-options"><summary>${html(t('guideIconOptions'))}</summary><div>${iconFields()}</div></details>`;
-    if (operation === 'icon') fields += iconFields();
+    if (operation === 'icon') fields += iconFields(launcher);
     $('#launcher-fields').innerHTML = fields;
+    if (launcher) $('#launcher-style').value = editing.originalStyle;
     $('#launcher-submit').textContent = t(operation === 'rename' || operation === 'icon' ? 'save' : labels[operation]);
     $('#launcher-submit').classList.toggle('remove-confirm',operation === 'remove');
     dialog.showModal();
@@ -158,7 +164,7 @@
     }
     if (event.target.id !== 'launcher-style') return;
     const picture = event.target.value === 'image';
-    $('#launcher-color-row').hidden = picture;
+    $('#launcher-color-row').hidden = picture || !event.target.value;
     $('#launcher-picture-row').hidden = !picture;
   });
 
@@ -180,7 +186,7 @@
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (!editing || working) return;
-    const {operation, name, picture} = editing;
+    const {operation, name, picture, originalStyle} = editing;
     const params = name ? {name} : {};
     const input = $('#launcher-name');
     if (input) {
@@ -195,13 +201,18 @@
     if (operation === 'add') params.default = $('#launcher-default').checked;
     const style = $('#launcher-style');
     if (style) {
-      if (style.value === 'image' && !picture) {
+      if (style.value === 'image' && !picture && originalStyle !== 'image') {
         showErrorAt($('#launcher-dialog-error'),t('launcherPick'));
         $('#launcher-picture').focus();
         return;
       }
-      params.icon = style.value === 'image' ? picture : style.value;
-      if (style.value !== 'image' && $('#launcher-custom-color').checked) params.color = $('#launcher-color').value.slice(1).toUpperCase();
+      if (style.value === 'image') {
+        if (picture) params.icon = picture;
+      } else if (style.value && (operation === 'add' || style.value !== originalStyle)) {
+        params.icon = style.value;
+      }
+      if (style.value && style.value !== 'image' && $('#launcher-custom-color').checked) params.color = $('#launcher-color').value.slice(1).toUpperCase();
+      if (operation === 'icon' && !params.icon && !params.color) { dialog.close(); return; }
     }
     void run(operation, params);
   });

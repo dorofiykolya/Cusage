@@ -358,11 +358,17 @@ fn destination_has_owner(config: &Path, selected: &Resolved) -> Result<bool> {
     Ok(found)
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Destination {
+    Stage,
+    AlreadyContinued,
+}
+
 pub(crate) fn check_destination(
     config: &Path,
     selected: &mut Resolved,
     allow_fast_forward: bool,
-) -> Result<()> {
+) -> Result<Destination> {
     // An unreadable record could be the owner. Report one localized conflict
     // without exposing unrelated account paths or duplicate nested messages.
     let owner =
@@ -372,14 +378,32 @@ pub(crate) fn check_destination(
             .context(DESTINATION_LINK)?
         else {
             ensure!(!owner, DESTINATION_LINK);
-            return Ok(());
+            return Ok(Destination::Stage);
         };
         ensure!(
             target.bucket == selected.bucket && !has_sidecars(&target).context(DESTINATION_LINK)?,
             DESTINATION_LINK
         );
-        // On explicit open of a managed copy the publisher verifies the old target is an
-        // exact prefix immediately before replacement. Ordinary handoff remains an exact copy.
+        // Previously opened chats can already contain later Desktop turns. Only a
+        // matching native owner and a validated extension can resume in place.
+        if owner && allow_fast_forward {
+            let meta = target.metadata()?;
+            let source_len = selected.transcript.as_file().metadata()?.len();
+            if meta.len() > source_len {
+                let mut continued = snapshot_transcript(config, &target, &meta)?;
+                ensure!(
+                    continued.project == selected.project
+                        && super::sync_publish::is_prefix(
+                            selected.transcript.as_file_mut(),
+                            source_len,
+                            continued.transcript.as_file_mut(),
+                        )?,
+                    super::DESKTOP_CONFLICT
+                );
+                ensure!(unchanged(&meta, &target.metadata()?), STALE);
+                return Ok(Destination::AlreadyContinued);
+            }
+        }
         if !allow_fast_forward {
             ensure!(
                 super::same_bytes(&target, selected.transcript.as_file_mut())?,
@@ -387,7 +411,7 @@ pub(crate) fn check_destination(
             );
         }
     }
-    Ok(())
+    Ok(Destination::Stage)
 }
 
 fn local_stem(file: &Path) -> Option<&str> {

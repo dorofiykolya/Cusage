@@ -75,39 +75,15 @@ EOF
   chmod +x "$1/Contents/MacOS/launcher"
 }
 
-# Match only the full account argument and real Claude main executable. A
-# profile whose name extends another's name must never be signalled instead.
-process_snapshot() {
-  local pids
-  if [ "${CUSAGE_TEST_USER_APP:-}" = 1 ]; then
-    [ -f "$HOME/fixture-pids" ] || return 0
-    pids="$(grep -E '^[0-9]+$' "$HOME/fixture-pids" | paste -sd, -)" || return 0
-  else pids="$(/usr/bin/pgrep -u "$(/usr/bin/id -u)" -x Claude | paste -sd, -)" || return 0; fi
-  [ -n "$pids" ] || return 0
-  /bin/ps -ww -p "$pids" -o pid=,command= 2>/dev/null || true
-}
+# The native manager supplies only verified main-process PIDs and profile folders.
 account_pids() {
-  local pid cmd bin default_running
-  while read -r pid cmd; do
-    [[ "$pid" =~ ^[0-9]+$ ]] || continue
-    for bin in "/Applications/Claude.app/Contents/MacOS/Claude" "$HOME/Applications/Claude.app/Contents/MacOS/Claude"; do
-      default_running=0
-      if [ "$1" = "$SUPPORT/Claude" ]; then
-        if [ "$cmd" = "$bin" ] || { [[ "$cmd" == "$bin -psn_"* ]] && [[ "${cmd#"$bin -psn_"}" =~ ^[0-9_]+$ ]]; }; then default_running=1; fi
-      fi
-      if [ "$cmd" = "$bin --user-data-dir=$1" ] || [ "$default_running" = 1 ]; then printf '%s\n' "$pid"; break; fi
-    done
-  done <<< "${PROCESS_SNAPSHOT-$(process_snapshot)}"
+  local pid folder
+  while IFS=$'\t' read -r pid folder; do
+    if [[ "$pid" =~ ^[0-9]+$ ]] && [ "$1" = "$SUPPORT/$folder" ]; then printf '%s\n' "$pid"; fi
+  done <<< "${CUSAGE_RUNNING_PROFILES?uninitialized}"
 }
 
-is_open() { [ -n "$(account_pids "$1")" ]; } # true when Claude runs with this account folder
-
-still_running() { # "PID PID ..." -> prints those that have not ended (a finished process waiting to be reaped counts as ended)
-  [ -n "${1// /}" ] || return 0
-  # ps exits 1 when none of the PIDs exists any more; that is the answer "none", not an error.
-  { ps -o pid=,stat= -p "$(printf '%s' "$1" | tr -s ' ' ',' | sed 's/^,//; s/,$//')" 2>/dev/null || true; } |
-    awk '$2 !~ /^Z/ { print $1 }'
-}
+is_open() { [ -n "$(account_pids "$1")" ]; }
 
 # Draw the launcher icon. STYLE is letter, claude or image; SRC is Claude.app (claude) or the picture (image).
 # Only the picture you choose or the Claude.app on this Mac is read; this tool ships no Anthropic artwork.
@@ -350,7 +326,6 @@ launchers() { # prints one launcher path per line
 }
 
 cmd_list() {
-  local PROCESS_SNAPSHOT; PROCESS_SNAPSHOT="$(process_snapshot)"
   local found=0 broken=0 a name dir state
   if [ "${1:-}" = --names ]; then # one NAME per line, for scripts and the Claude Multi Desktop app
     while IFS= read -r a; do [ -z "$a" ] || { a="$(basename "$a" .app)"; say "${a#Claude }"; }; done < <(launchers)
@@ -364,7 +339,11 @@ cmd_list() {
       if [ "$dir" = "$SUPPORT/Claude" ]; then ordinary=1; fi
       local target; target="$(launcher_target "$a" || true)"
       if [ ! -x "$a/Contents/MacOS/launcher" ] || ! is_claude "$target" || { [ "$target" != "/Applications/Claude.app" ] && [ "$target" != "$HOME/Applications/Claude.app" ]; }; then broken=1; fi
-      printf '%s\t%s\t%s\t%s\n' "$name" "$running" "$ordinary" "$broken"
+      local style color
+      IFS=$'\t' read -r style color < <(icon_settings "$a" "$name"; printf '\n')
+      case "$style" in letter|claude|image) ;; *) style=- ;; esac
+      [[ "$color" =~ ^[0-9A-Fa-f]{6}$ ]] || color=-
+      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$running" "$ordinary" "$broken" "${dir#"$SUPPORT/"}" "$style" "$color"
     done < <(launchers)
     return 0
   fi
@@ -403,63 +382,6 @@ JXA
     CLAUDE_CONFIG_DIR="$CLAUDE_HOME" CLAUDE_USER_DATA_DIR="$dir" "$target/Contents/MacOS/Claude" "--user-data-dir=$dir" </dev/null >/dev/null 2>&1 &
   fi
   say "Opened Claude $1"
-}
-
-# Ask Claude in one account, several, or every account to quit, as Cmd-Q does, and wait until each has closed.
-# Quit every account before updating Claude Desktop: the update may not install while another account is open.
-cmd_quit() {
-  local all=0 names="" n a targets="" label dir pids every="" rows="" alive p left closed=0 stuck=0
-  local secs="${CMD_QUIT_WAIT:-20}"
-  [[ "$secs" =~ ^[0-9]+$ ]] || die "CMD_QUIT_WAIT must be a number of seconds"
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --all|-a) all=1 ;;
-      -*) die "unknown option: $1" ;;
-      *) names+="$1"$'\n' ;;
-    esac
-    shift
-  done
-  if [ "$all" = 1 ] && [ -z "$names" ]; then
-    while IFS= read -r a; do
-      [ -n "$a" ] || continue
-      targets+="$(basename "$a" .app)"$'\t'"$(launcher_dir "$a" || true)"$'\n'
-    done < <(launchers)
-    # Claude opened the normal way uses the default folder, whether or not a launcher points at it.
-    cut -f2 <<< "$targets" | grep -qxF -- "$SUPPORT/Claude" || targets+="Claude (default account)"$'\t'"$SUPPORT/Claude"$'\n'
-  elif [ "$all" = 0 ] && [ -n "$names" ]; then
-    while IFS= read -r n; do
-      [ -n "$n" ] || continue
-      a="$(app_path "$n")"
-      is_ours "$a" || die "no launcher named '$n' (see: claude-multi-desktop list)"
-      targets+="Claude $n"$'\t'"$(launcher_dir "$a" || true)"$'\n'
-    done <<< "$names"
-  else
-    die "usage: claude-multi-desktop quit NAME...   or   claude-multi-desktop quit --all"
-  fi
-
-  # SIGTERM makes Claude quit the way Cmd-Q does: it saves its state and closes its windows.
-  while IFS=$'\t' read -r label dir; do
-    [ -n "$label" ] || continue
-    pids=""; [ -z "$dir" ] || pids="$(account_pids "$dir" | tr '\n' ' ')"
-    # shellcheck disable=SC2086  # one argument per PID
-    for pid in $pids; do
-      if account_pids "$dir" | grep -Fxq -- "$pid"; then kill -TERM "$pid" 2>/dev/null || true; fi
-    done
-    rows+="$label"$'\t'"$pids"$'\n'; every+=" $pids"
-  done <<< "$targets"
-  left=$((secs * 10))
-  while [ "$left" -gt 0 ] && [ -n "$(still_running "$every")" ]; do sleep 0.1; left=$((left - 1)); done
-
-  alive=" $(still_running "$every" | tr '\n' ' ') "
-  while IFS=$'\t' read -r label pids; do
-    [ -n "$label" ] || continue
-    if [ -z "${pids// /}" ]; then [ "$all" = 1 ] || say "Not open $label"; continue; fi
-    n=0; for p in $pids; do [[ "$alive" != *" $p "* ]] || n=1; done
-    if [ "$n" = 1 ]; then stuck=1; say "Running  $label: still open after ${secs}s"
-    else closed=1; say "Quit     $label"; fi
-  done <<< "$rows"
-  [ "$all" = 0 ] || [ "$closed" = 1 ] || [ "$stuck" = 1 ] || say "No Claude window was open."
-  [ "$stuck" = 0 ] || die "a window may be asking you something (unsaved work, a running task); answer it and run quit again, or force it with Option-Command-Esc"
 }
 
 report_line() { printf '  %-7s %s\n' "$1" "$2"; }
@@ -558,7 +480,6 @@ main() {
     icon) cmd_icon "$@" ;;
     rename|mv) cmd_rename "$@" ;;
     open) cmd_open "$@" ;;
-    quit) cmd_quit "$@" ;;
     doctor) cmd_doctor "$@" ;;
     version|--version|-v) say "claude-multi-desktop $VERSION" ;;
     help|--help|-h) usage ;;

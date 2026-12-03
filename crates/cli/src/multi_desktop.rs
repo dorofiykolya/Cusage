@@ -80,7 +80,12 @@ fn print_launchers(names: bool, json: bool, l: &Catalog) -> Result<()> {
             if launcher.broken {
                 status.push(l.text("launcher_broken"));
             }
-            println!("{}  {}", launcher.name, status.join(" · "));
+            let folder = launcher
+                .profile_folder
+                .as_deref()
+                .map(|path| path.to_string_lossy().replace(char::is_control, " "))
+                .unwrap_or_else(|| "—".to_owned());
+            println!("{}  {}  {}", launcher.name, status.join(" · "), folder);
         }
     }
     Ok(())

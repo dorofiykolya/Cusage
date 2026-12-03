@@ -172,7 +172,7 @@
   "desktop_signin": "Sign in as {account} in Desktop, then run this command again.",
   "desktop": "Manage macOS account launchers that share one Claude Code setup",
   "desktop.add": "Create a launcher with its own sign-in",
-  "desktop.list": "List shared-setup launchers and their status",
+  "desktop.list": "List Desktop launchers, their status and profile folders",
   "desktop.open": "Open the selected Desktop launcher",
   "desktop.icon": "Change a launcher’s icon or badge color",
   "desktop.rename": "Rename a launcher and keep its profile",

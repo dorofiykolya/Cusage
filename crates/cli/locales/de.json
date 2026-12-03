@@ -172,7 +172,7 @@
   "desktop_signin": "Melde dich in Desktop als {account} an und führe diesen Befehl erneut aus.",
   "desktop": "macOS-Starter für Konten mit gemeinsamer Claude-Code-Konfiguration verwalten",
   "desktop.add": "Starter mit eigener Anmeldung erstellen",
-  "desktop.list": "Starter mit gemeinsamer Konfiguration und ihren Status anzeigen",
+  "desktop.list": "Desktop-Starter mit Status und Profilordner anzeigen",
   "desktop.open": "Gewählten Desktop-Starter öffnen",
   "desktop.icon": "Symbol oder Abzeichenfarbe eines Starters ändern",
   "desktop.rename": "Starter umbenennen und Profil behalten",

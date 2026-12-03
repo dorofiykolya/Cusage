@@ -172,7 +172,7 @@
   "desktop_signin": "Entre como {account} no Desktop e execute este comando novamente.",
   "desktop": "Gerencie os lançadores de contas do macOS que compartilham a configuração do Claude Code",
   "desktop.add": "Crie um lançador com login próprio",
-  "desktop.list": "Liste os lançadores com configuração compartilhada e seus estados",
+  "desktop.list": "Listar os inicializadores do Desktop, o estado e as pastas de perfil",
   "desktop.open": "Abra o lançador selecionado do Desktop",
   "desktop.icon": "Altere o ícone ou a cor do emblema de um lançador",
   "desktop.rename": "Renomeie um lançador e mantenha seu perfil",

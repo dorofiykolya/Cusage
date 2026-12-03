@@ -47,6 +47,23 @@ pub fn status() -> Result<Status> {
     store::read(&transaction)
 }
 
+/// Called under the chat operation lock after staging a single, explicitly opened
+/// managed chat. Opening an unrelated chat must not enroll it or its Desktop profile.
+pub(super) fn track_opened_desktop(account: &str, session: &str) -> Result<()> {
+    let db = store::open()?;
+    let eligible = db
+        .prepare_cached(
+            "SELECT 1 FROM code_sync_results r WHERE r.target=?1 AND r.id=?2
+         AND (r.state IN ('copied','updated','current') OR (r.state='pending' AND
+             EXISTS (SELECT 1 FROM code_sync_ready WHERE target=r.target AND id=r.id)))",
+        )?
+        .exists([account, session])?;
+    if eligible {
+        desktop_sessions::library::remember(&db, account, session)?;
+    }
+    Ok(())
+}
+
 pub fn configure(accounts: &[String], automatic: bool, include_device: bool) -> Result<Status> {
     let mut db = store::open()?;
     let _lock = operation_lock()?;
