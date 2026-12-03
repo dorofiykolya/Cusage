@@ -544,6 +544,7 @@ fn finder_round_trip_keeps_its_original_card_and_syncs_new_managed_desktop_chats
     let shutdown = [
         json!({"type":"last-prompt","sessionId":from_finder,"lastPrompt":"Original in Finder","leafUuid":turn_uuid("Original in Finder").to_string()}),
         json!({"type":"data-flow-records","v":1,"sessionId":from_finder,"records":[]}),
+        json!({"type":"mode","mode":"normal","sessionId":from_finder}),
         json!({"type":"cost-state","sessionId":from_finder,"totalCostUSD":0.5,"providerFields":{"opaque":true}}),
     ].map(|row| format!("{row}\n")).concat();
     let closed = turn(&from_finder, "Original in Finder") + &shutdown;

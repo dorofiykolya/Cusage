@@ -11,17 +11,29 @@ use uuid::Uuid;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Header {
+struct Header<'a> {
     #[serde(rename = "type")]
     kind: String,
     session_id: Option<String>,
     uuid: Option<String>,
     is_sidechain: Option<bool>,
+    #[serde(default, borrow, deserialize_with = "declared_permission")]
+    permission_mode: Option<&'a serde_json::value::RawValue>,
+}
+
+fn declared_permission<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<&'de serde_json::value::RawValue>, D::Error> {
+    // An explicitly null or unknown permission value cannot prove default mode.
+    Deserialize::deserialize(deserializer).map(Some)
 }
 
 struct Line {
     bytes: Vec<u8>,
     shutdown: bool,
+    cost: bool,
+    mode: Option<bool>, // true only for the exact, session-bound "normal" record
+    default_permission: Option<bool>,
     foreign: bool,
     bound: bool,
     graph_node: Option<Uuid>,
@@ -45,6 +57,24 @@ fn read(reader: &mut impl BufRead, session: &str) -> Result<Option<Line>> {
         .as_deref()
         .is_some_and(|s| s.eq_ignore_ascii_case(session));
     let foreign = header.session_id.is_some() && !bound;
+    let mode = (header.kind == "mode").then(|| {
+        // Reject duplicate keys and extensions. An unknown field could carry a
+        // permission or a new user-visible action with different semantics.
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Mode<'a> {
+            #[serde(rename = "type")]
+            _kind: &'a str,
+            #[serde(rename = "sessionId")]
+            _session: &'a str,
+            mode: &'a str,
+        }
+        bound && serde_json::from_slice::<Mode<'_>>(&bytes).is_ok_and(|r| r.mode == "normal")
+    });
+    let default_permission = header
+        .permission_mode
+        .map(|raw| serde_json::from_str::<String>(raw.get()).is_ok_and(|mode| mode == "default"));
+    let cost = header.kind == "cost-state";
     let shutdown = matches!(
         header.kind.as_str(),
         "last-prompt" | "data-flow-records" | "cost-state"
@@ -108,15 +138,73 @@ fn read(reader: &mut impl BufRead, session: &str) -> Result<Option<Line>> {
             CONFLICT
         );
     }
+    let turn = turn && header.is_sidechain != Some(true);
     Ok(Some(Line {
         bytes,
         shutdown,
+        cost,
+        mode,
+        default_permission,
         foreign,
         bound,
         graph_node,
-        turn: turn && header.is_sidechain != Some(true),
+        turn,
         leaf,
     }))
+}
+
+// Desktop sometimes emits a normal-mode marker immediately before its final
+// accounting snapshot. Require that exact pair before considering a mode record
+// for interleaving. Standalone mode records retain their ordinary semantics.
+struct Records<R> {
+    input: R,
+    pending: Option<Line>,
+}
+
+impl<R: BufRead> Records<R> {
+    fn new(input: R) -> Self {
+        Self {
+            input,
+            pending: None,
+        }
+    }
+    fn next(&mut self, id: &str) -> Result<Option<Line>> {
+        let Some(mut line) = (match self.pending.take() {
+            Some(line) => Some(line),
+            None => read(&mut self.input, id)?,
+        }) else {
+            return Ok(None);
+        };
+        if line.mode == Some(true) {
+            self.pending = read(&mut self.input, id)?;
+            line.shutdown = self.pending.as_ref().is_some_and(|next| {
+                next.bound && next.cost && next.default_permission != Some(false)
+            });
+        }
+        Ok(Some(line))
+    }
+}
+
+#[derive(Default)]
+struct ModeContext {
+    alternate_mode: bool,
+    alternate_permission: bool,
+}
+
+impl ModeContext {
+    fn observe(&mut self, line: &Line) {
+        if line.bound {
+            if let Some(normal) = line.mode {
+                self.alternate_mode = !normal;
+            }
+            if let Some(default) = line.default_permission {
+                self.alternate_permission = !default;
+            }
+        }
+    }
+    fn normal(&self) -> bool {
+        !self.alternate_mode && !self.alternate_permission
+    }
 }
 
 /// A literal JSONL append can be checked without rereading a long history.
@@ -132,24 +220,38 @@ pub(super) fn shutdown_extension(file: &mut File, id: &str, offset: u64) -> Resu
         if end[0] != b'\n' {
             return Ok(false);
         }
-        let mut tail = BufReader::new(&mut *file);
+        let mut tail = Records::new(BufReader::new(&mut *file));
+        let mut needs_normal_context = false;
+        let mut alternate_permission = false;
         let mut leaves = HashSet::new();
-        while let Some(line) = read(&mut tail, id)? {
+        while let Some(line) = tail.next(id)? {
             if !line.bound || !line.shutdown {
                 return Ok(false);
             }
+            needs_normal_context |= line.mode.is_some();
+            alternate_permission |= line.default_permission == Some(false);
             leaves.extend(line.leaf);
         }
-        if !leaves.is_empty() {
+        if needs_normal_context && alternate_permission {
+            return Ok(false);
+        }
+        if needs_normal_context || !leaves.is_empty() {
+            let mut context = ModeContext::default();
+            let mut shared_turn = false;
             file.rewind()?;
             let mut prefix = BufReader::new(file.take(offset));
             while let Some(line) = read(&mut prefix, id)? {
+                context.observe(&line);
                 if let Some(node) = line.graph_node {
+                    shared_turn |= line.turn;
                     leaves.remove(&node);
-                    if leaves.is_empty() {
+                    if !needs_normal_context && leaves.is_empty() {
                         break;
                     }
                 }
+            }
+            if needs_normal_context && (!shared_turn || !context.normal()) {
+                return Ok(false);
             }
         }
         Ok(leaves.is_empty())
@@ -169,7 +271,7 @@ pub(super) struct Matches {
 }
 
 /// Common records (including unknown types) must be byte-identical. Only the
-/// three recognized shutdown records may interrupt that sequence. Two different
+/// recognized shutdown records may interrupt that sequence. Two different
 /// records of the same run on opposite branches have no proven order: refuse them.
 pub(super) fn join(
     id: &str,
@@ -179,10 +281,10 @@ pub(super) fn join(
 ) -> Result<Matches> {
     left.rewind()?;
     right.rewind()?;
-    let mut a = BufReader::new(left);
-    let mut b = BufReader::new(right);
-    let mut x = read(&mut a, id)?;
-    let mut y = read(&mut b, id)?;
+    let mut a = Records::new(BufReader::new(left));
+    let mut b = Records::new(BufReader::new(right));
+    let mut x = a.next(id)?;
+    let mut y = b.next(id)?;
     let mut matches = Matches {
         left: true,
         right: true,
@@ -191,12 +293,16 @@ pub(super) fn join(
     };
     let mut nodes = HashSet::new();
     let mut shared_turn = false;
+    let mut context = ModeContext::default();
+    let mut inserted_normal = false;
+    let mut unilateral_override = false;
     let mut current_session_started = false;
     while x.is_some() || y.is_some() {
         let (take_x, take_y) = match (&x, &y) {
             (Some(l), Some(r)) if l.bytes == r.bytes => (true, true),
             (Some(l), Some(r)) => {
                 ensure!(shared_turn && l.shutdown != r.shutdown, CONFLICT);
+                ensure!(l.mode.is_none() || r.mode.is_none(), CONFLICT);
                 (l.shutdown, r.shutdown)
             }
             _ => (x.is_some(), y.is_some()),
@@ -209,6 +315,15 @@ pub(super) fn join(
             CONFLICT
         );
         current_session_started |= line.bound;
+        if take_x && take_y {
+            context.observe(line);
+        } else if line.mode == Some(true) && line.shutdown {
+            ensure!(context.normal(), CONFLICT);
+            inserted_normal = true;
+        } else if line.mode.is_some() || line.default_permission == Some(false) {
+            unilateral_override = true;
+        }
+        ensure!(!inserted_normal || !unilateral_override, CONFLICT);
         ensure!(line.leaf.is_none_or(|id| nodes.contains(&id)), CONFLICT);
         ensure!(
             !line.turn || (take_x && take_y) || line.graph_node.is_some(),
@@ -225,10 +340,10 @@ pub(super) fn join(
         matches.left &= take_x;
         matches.right &= take_y;
         if take_x {
-            x = read(&mut a, id)?;
+            x = a.next(id)?;
         }
         if take_y {
-            y = read(&mut b, id)?;
+            y = b.next(id)?;
         }
     }
     ensure!(shared_turn, CONFLICT);
@@ -274,18 +389,114 @@ mod tests {
         Ok((String::from_utf8(out)?, matches))
     }
 
+    fn silent(prefix: &str, tail: &str) -> Result<bool> {
+        let mut file = tempfile::tempfile()?;
+        file.write_all(prefix.as_bytes())?;
+        file.write_all(tail.as_bytes())?;
+        shutdown_extension(&mut file, SESSION, prefix.len() as u64)
+    }
+
+    fn permission_turn(id: &str, permission: &str) -> String {
+        row(
+            json!({"type":"user","uuid":id,"sessionId":SESSION,"permissionMode":permission,
+            "message":{"role":"user","content":"test"}}),
+        )
+    }
+
+    #[test]
+    fn merges_normal_before_cost_in_default_history_exactly_once() -> Result<()> {
+        let prefix = permission_turn(FIRST, "auto") + &permission_turn(TIP, "default");
+        let normal = format!(r#"{{"type":"mode","mode":"normal","sessionId":"{SESSION}"}}"#) + "\n";
+        let cost = row(json!({"type":"cost-state","sessionId":SESSION,"totalCostUSD":0.024}));
+        let shutdown = normal + &cost;
+        let turns = permission_turn(NEXT, "default")
+            + &row(json!({
+            "type":"assistant","sessionId":SESSION,"uuid":PARENT,
+            "message":{"role":"assistant","content":[{"type":"text","text":"reply"}]}}));
+        let closed = prefix.clone() + &shutdown;
+        let continued = prefix.clone() + &turns;
+        let complete = closed.clone() + &turns;
+        assert!(silent(&prefix, &shutdown)?);
+        for (a, b) in [(&closed, &continued), (&continued, &closed)] {
+            assert_eq!(merge(a, b)?.0, complete);
+        }
+        for original in [&closed, &continued, &complete] {
+            let (result, matches) = merge(original, &complete)?;
+            assert!(matches.right);
+            assert_eq!(result, complete);
+            let (result, matches) = merge(&complete, original)?;
+            assert!(matches.left);
+            assert_eq!(result, complete);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_ambiguous_modes_permissions_and_real_forks() -> Result<()> {
+        let prefix = permission_turn(FIRST, "default");
+        let normal = row(json!({"type":"mode","mode":"normal","sessionId":SESSION}));
+        let cost = row(json!({"type":"cost-state","sessionId":SESSION,"totalCostUSD":0.024}));
+        let shutdown = normal.clone() + &cost;
+        let continued = permission_turn(NEXT, "default");
+        assert!(!silent(&turn(PARENT, FIRST, "inherited only"), &shutdown)?);
+        let conflict = |prefix: &str, left: &str, right: &str| {
+            let a = prefix.to_owned() + left;
+            let b = prefix.to_owned() + right;
+            assert!(
+                merge(&a, &b).is_err() && merge(&b, &a).is_err(),
+                "{left} | {right}"
+            );
+        };
+        for other in [
+            normal.replace("normal", "plan") + &cost,
+            normal.replace("normal", "default") + &cost,
+            row(json!({"type":"mode","mode":"normal","sessionId":SESSION,"extra":true})) + &cost,
+            format!(r#"{{"type":"mode","mode":"normal","mode":"normal","sessionId":"{SESSION}"}}"#)
+                + "\n"
+                + &cost,
+            normal.replace(SESSION, PARENT) + &cost,
+            normal.clone(),
+            cost.clone() + &normal,
+            normal.clone() + &cost.replace("0.024", "null"),
+            normal.clone() + &cost.replace(SESSION, PARENT),
+            normal.clone()
+                + &row(
+                    json!({"type":"cost-state","sessionId":SESSION,"totalCostUSD":0.024,"permissionMode":null}),
+                ),
+            normal.clone()
+                + &row(
+                    json!({"type":"cost-state","sessionId":SESSION,"totalCostUSD":0.024,"permissionMode":"plan"}),
+                ),
+        ] {
+            assert!(!silent(&prefix, &other)?);
+            conflict(&prefix, &other, &continued);
+        }
+        for declaration in [
+            normal.replace("normal", "plan"),
+            permission_turn(TIP, "auto"),
+            permission_turn(TIP, "plan"),
+            permission_turn(TIP, "default").replace("\"default\"", "null"),
+        ] {
+            let changed = prefix.clone() + &declaration;
+            assert!(!silent(&changed, &shutdown)?);
+            conflict(&changed, &shutdown, &continued);
+            conflict(&prefix, &shutdown, &(continued.clone() + &declaration));
+        }
+        for fork in [
+            turn(SESSION, NEXT, "other payload"),
+            turn(SESSION, TIP, "other branch"),
+        ] {
+            conflict(&prefix, &(shutdown.clone() + &fork), &continued);
+        }
+        Ok(())
+    }
+
     #[test]
     fn only_proven_bookkeeping_is_silent_after_a_literal_prefix() -> Result<()> {
         let prefix = turn(SESSION, FIRST, "shared")
             + &row(json!({"type":"system","uuid":TIP,"sessionId":SESSION}));
-        let check = |tail: &str| -> Result<bool> {
-            let mut file = tempfile::tempfile()?;
-            file.write_all(prefix.as_bytes())?;
-            file.write_all(tail.as_bytes())?;
-            shutdown_extension(&mut file, SESSION, prefix.len() as u64)
-        };
         let known = shutdown();
-        assert!(check(&known)?);
+        assert!(silent(&prefix, &known)?);
         for changed in [
             known.replace(TIP, NEXT),
             known.replace(SESSION, PARENT),
@@ -294,7 +505,7 @@ mod tests {
             row(json!({"type":"cost-state","sessionId":SESSION,"totalCostUSD":"malformed"})),
             known + &turn(SESSION, NEXT, "next"),
         ] {
-            assert!(!check(&changed)?);
+            assert!(!silent(&prefix, &changed)?);
         }
         Ok(())
     }
