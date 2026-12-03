@@ -71,7 +71,7 @@ Finally, a normal launch of `/Applications/Claude.app` with a legacy managed win
 
 The live check used an isolated Cusage database and restricted transfers to test conversations. It did not enroll existing user accounts into a persistent sync group.
 
-### Linking an already signed-in window in Cusage 0.9.1
+### Linking an already signed-in window in Cusage 0.9.2
 
 On the same Mac, a user completed sign-in in a managed window assigned to a different Cusage account. After linking that window to the matching account, **Open Claude** brought the existing signed-in window to the front. The link took effect while both windows were running.
 
