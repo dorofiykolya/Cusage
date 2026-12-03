@@ -29,7 +29,7 @@ const CONFLICT: &str = "conflict";
 struct Card {
     path: PathBuf,
     row: Value,
-    hash: [u8; 32],
+    hash: super::DescriptorHash,
 }
 
 #[derive(Default)]

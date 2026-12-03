@@ -64,7 +64,7 @@ pub struct Session {
     #[serde(skip)]
     record_path: PathBuf,
     #[serde(skip)]
-    descriptor_hash: [u8; 32],
+    descriptor_hash: DescriptorHash,
     #[serde(skip)]
     cli_id: Option<String>,
     #[serde(skip)]
@@ -314,14 +314,58 @@ fn claimed_ids(row: &Value) -> impl Iterator<Item = &str> {
     )
 }
 
-// Desktop can mirror its native card in other sign-in namespaces. A different
-// person's copy is admissible only when every original JSON byte matches.
+// Desktop updates each mirror's focus time independently when its window is selected.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct DescriptorHash {
+    full: [u8; 32],
+    except_focus: Option<[u8; 32]>,
+}
+
+impl DescriptorHash {
+    fn new(bytes: &[u8], row: &Value) -> Self {
+        let except_focus = row["lastFocusedAt"]
+            .as_u64()
+            .filter(|t| *t <= 8_640_000_000_000_000)
+            .and_then(|_| Self::without_focus_timestamp(bytes));
+        Self {
+            full: Sha256::digest(bytes).into(),
+            except_focus,
+        }
+    }
+
+    fn without_focus_timestamp(bytes: &[u8]) -> Option<[u8; 32]> {
+        #[derive(serde::Deserialize)]
+        struct Focus<'a> {
+            #[serde(borrow, rename = "lastFocusedAt")]
+            timestamp: &'a serde_json::value::RawValue,
+        }
+        // RawValue borrows the single top-level field directly from the input.
+        // The derived reader refuses duplicate lastFocusedAt keys. Hash the exact
+        // surrounding bytes, including whitespace, nested data and field names.
+        let raw = serde_json::from_slice::<Focus<'_>>(bytes)
+            .ok()?
+            .timestamp
+            .get()
+            .as_bytes();
+        let start = raw.as_ptr().addr().checked_sub(bytes.as_ptr().addr())?;
+        let end = start.checked_add(raw.len())?;
+        if bytes.get(start..end)? != raw {
+            return None;
+        }
+        let mut hash = Sha256::new();
+        hash.update(&bytes[..start]);
+        hash.update([0xff]); // Cannot appear in well-formed UTF-8 JSON.
+        hash.update(&bytes[end..]);
+        Some(hash.finalize().into())
+    }
+}
+
 #[cfg(any(target_os = "macos", test))]
 fn repeated_native_record(
     selected: &Path,
-    selected_hash: &[u8; 32],
+    selected_hash: &DescriptorHash,
     other: &Path,
-    other_hash: &[u8; 32],
+    other_hash: &DescriptorHash,
     row: &Value,
     id: &str,
 ) -> bool {
@@ -330,7 +374,8 @@ fn repeated_native_record(
         return false;
     };
     selected.file_name() == other.file_name()
-        && (person(selected) == person(other) || selected_hash == other_hash)
+        && (person(selected) == person(other)
+            || mirrored_across_people(selected_hash, other_hash, row))
         && other
             .parent()
             .is_some_and(|org| !deleted(org, local, Some(id)))
@@ -343,6 +388,37 @@ fn repeated_native_record(
         && !has_other_history(row)
         && row["isRunning"] != true
         && row["lifecycleState"] != "running"
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn mirrored_across_people(a: &DescriptorHash, b: &DescriptorHash, row: &Value) -> bool {
+    // Cards with explicit identity or an alternative transcript root cannot
+    // describe one locally owned history across different people's namespaces.
+    if a.full != b.full && !a.except_focus.is_some_and(|h| b.except_focus == Some(h)) {
+        return false;
+    }
+    ![
+        "account",
+        "accountId",
+        "accountUuid",
+        "accountUUID",
+        "userId",
+        "userUuid",
+        "personId",
+        "organization",
+        "organizationId",
+        "organizationUuid",
+        "orgId",
+        "owner",
+        "ownerId",
+        "sourceSessionDir",
+        "transcriptPath",
+        "transcriptDir",
+        "cliSessionPath",
+        "claudeConfigDir",
+    ]
+    .iter()
+    .any(|field| has_value(&row[field]))
 }
 
 fn same_working_folder(row: &Value, project: &Path) -> bool {
@@ -526,7 +602,7 @@ fn descriptor(
     org: &Path,
     file: &Path,
     local: &str,
-) -> Result<(Value, [u8; 32], Metadata)> {
+) -> Result<(Value, DescriptorHash, Metadata)> {
     // Reuse the transcript reader's regular-file, same-inode and no-link checks.
     let record = Entry {
         root: account_dir.to_owned(),
@@ -544,11 +620,9 @@ fn descriptor(
         bytes.len() as u64 == meta.len() && unchanged(&meta, &record.metadata()?),
         STALE
     );
-    Ok((
-        serde_json::from_slice(&bytes)?,
-        Sha256::digest(&bytes).into(),
-        meta,
-    ))
+    let row = serde_json::from_slice(&bytes)?;
+    let hash = DescriptorHash::new(&bytes, &row);
+    Ok((row, hash, meta))
 }
 
 struct PreparedScope<'a> {
@@ -1139,6 +1213,58 @@ pub fn resolve_checked(source_account: &str, selected: &Session) -> Result<Resol
 pub(crate) mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn cross_account_mirrors_allow_only_the_numeric_top_level_focus_time() -> Result<()> {
+        let selected = json!({"lastFocusedAt":1720001000000_u64, "createdAt":1720000000000_u64,
+            "recordKind":"ccd","title":"Test","nested":{"lastFocusedAt":1}});
+        let with = |row: &Value, field: &str, value: Value| {
+            let mut other = row.clone();
+            other[field] = value;
+            other
+        };
+        let digest = |row: &Value| -> Result<DescriptorHash> {
+            Ok(DescriptorHash::new(&serde_json::to_vec(row)?, row))
+        };
+        let mirror = with(&selected, "lastFocusedAt", json!(1720000127000_u64));
+        let source = digest(&selected)?;
+        assert_ne!(source, digest(&mirror)?); // full stale-selection checks remain strict.
+        assert!(mirrored_across_people(&source, &digest(&mirror)?, &mirror));
+        for (key, value) in [
+            ("createdAt", json!(1720000127000_u64)),
+            ("title", json!("Elsewhere")),
+            ("lastFocusedAt", Value::Null),
+            ("lastFocusedAt", json!("1720000127000")),
+            ("lastFocusedAt", json!(1.5)),
+            ("lastFocusedAt", json!(-4)),
+            ("lastFocusedAt", json!(u64::MAX)),
+            ("nested", json!({"lastFocusedAt":2})),
+            ("foreignFlag", json!(true)),
+        ] {
+            let other = with(&mirror, key, value);
+            assert!(
+                !mirrored_across_people(&source, &digest(&other)?, &other),
+                "{key}"
+            );
+        }
+        for field in [
+            "accountId",
+            "organizationId",
+            "sourceSessionDir",
+            "transcriptPath",
+        ] {
+            let left = with(&selected, field, json!("explicit"));
+            let right = with(&mirror, field, json!("explicit"));
+            assert!(
+                !mirrored_across_people(&digest(&left)?, &digest(&right)?, &right),
+                "{field}"
+            );
+        }
+        let raw = br#"{"lastFocusedAt":1,"lastFocusedAt":2}"#;
+        let duplicate = serde_json::from_slice(raw)?;
+        assert!(DescriptorHash::new(raw, &duplicate).except_focus.is_none());
+        Ok(())
+    }
 
     const ACCOUNT: &str = "89d3dfe1-6ab5-415b-b3f8-dacb04532d17";
     const ORG: &str = "3ae04129-fad8-43e0-a7a1-3d3098b02934";

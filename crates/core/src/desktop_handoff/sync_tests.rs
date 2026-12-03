@@ -315,7 +315,7 @@ fn finder_round_trip_keeps_its_original_card_and_syncs_new_managed_desktop_chats
     };
     let card = |where_: &Path, config: &Path, local: &str, id: &str, title: &str| -> Result<_> {
         let bytes = serde_json::to_vec(
-            &json!({"recordKind":"ccd","sessionId":local,"cliSessionId":id,"cwd":root,"title":title}),
+            &json!({"recordKind":"ccd","sessionId":local,"cliSessionId":id,"cwd":root,"title":title,"createdAt":1720000000000_u64,"lastFocusedAt":1720001000000_u64}),
         )?;
         fs::write(where_.join(format!("{local}.json")), &bytes)?;
         fs::write(chat_path(config, id), turn(id, title))?;
@@ -360,6 +360,12 @@ fn finder_round_trip_keeps_its_original_card_and_syncs_new_managed_desktop_chats
         fs::write(&path, &native)?;
         cross_person.push(path);
     }
+    // Selecting the genuine chat from Finder touched its focus timestamp while
+    // one older replica still had the previous window-focus time.
+    let mut older: serde_json::Value = serde_json::from_slice(&native)?;
+    older["lastFocusedAt"] = 1_720_000_127_000_u64.into();
+    let older = serde_json::to_vec(&older)?;
+    fs::write(&cross_person[0], &older)?;
     fs::write(finder.join("claude_desktop_config.json"),json!({"preferences":{"keptLaunchDiskLatched":"first","keptLaunchLatchedOrganization":org}}).to_string())?;
     chats::sync::configure_with_finder(std::slice::from_ref(&a), false, false, Some(true))?;
     let selected = crate::finder::enrolled()?.context("fixture Finder was not enrolled")?;
@@ -430,12 +436,13 @@ fn finder_round_trip_keeps_its_original_card_and_syncs_new_managed_desktop_chats
         native
     );
     assert_eq!(fs::read_dir(&index)?.count(), 2);
-    for mirror in &cross_person {
+    assert_eq!(fs::read(&cross_person[0])?, older);
+    for mirror in &cross_person[1..] {
         assert_eq!(fs::read(mirror)?, native);
     }
     // Even semantically identical JSON isn't proof that a different person's
     // native record was mirrored. Exercise both the writer and the source scan.
-    let altered = &cross_person[0];
+    let altered = &cross_person[1];
     let diverged = [&native[..], b"\n"].concat();
     fs::write(altered, &diverged)?;
     let refused = desktop_sessions::sidebar::reconcile_finder(&selected, true, || Ok(()))?;
