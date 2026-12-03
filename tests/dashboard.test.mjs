@@ -249,6 +249,115 @@ test("dark text, keyboard focus and primary actions remain legible", async t => 
   assert.ok(new Set(fill.match(/\d+/g)).size > 1,"primary action has a colored fill");
 });
 
+test("interface zoom changes the rendered size and survives reopening the dashboard", async t => {
+  const {send,evaluate,waitFor} = await openDashboard(t);
+  const zoom = 'document.querySelector("#zoom-choice")';
+  const settings = 'document.querySelector("#settings-zoom-choice")';
+  const height = 'document.querySelector(".brand-mark").getBoundingClientRect().height';
+  const original = await evaluate(height);
+  assert.equal(await evaluate(`${zoom}.value`),"100");
+  const select = (id,value) => evaluate(`(() => {
+    const choice = document.getElementById(${JSON.stringify(id)});
+    choice.value = ${JSON.stringify(value)};
+    choice.dispatchEvent(new Event("change",{bubbles:true}));
+  })()`);
+  await select("theme-choice","dark");
+  await select("zoom-choice","125");
+  await evaluate('document.querySelector(\'[data-page="settings"]\').click()');
+  await waitFor(`${settings}?.value === "125"`);
+  await evaluate('document.querySelector("#account-name").value = "Unsubmitted rename"');
+  await select("settings-zoom-choice","150");
+  await waitFor(`${zoom}.value === "150" && ${height} === ${original * 1.5}`);
+  await select("zoom-choice","110");
+  await waitFor(`${settings}.value === "110"`);
+  await select("settings-zoom-choice","150");
+  assert.equal(await evaluate('document.querySelector("#account-name").value'),"Unsubmitted rename");
+  await select("language-choice","uk");
+  await waitFor(`document.documentElement.lang === "uk" && !document.querySelector("#language-choice").disabled`);
+  assert.equal(await evaluate(`${zoom}.getAttribute("aria-label")`),await evaluate("CusageLocales.uk.interfaceZoom"));
+  assert.equal(await evaluate(`${zoom}.value`),"150");
+
+  // Destroy the original document. Only preferences written to storage can survive this.
+  await send("Page.navigate",{url:"about:blank"});
+  await waitFor("location.href === 'about:blank'");
+  await send("Page.navigate",{url:new URL("../ui/index.html",import.meta.url).href});
+  await waitFor(`${zoom}?.value === "150" && ${height} === ${original * 1.5}`);
+  assert.equal(await evaluate('document.querySelector("#theme-choice").value'),"dark");
+
+  const accelerator = await evaluate('/Mac/.test(navigator.platform)') ? 4 : 2;
+  async function shortcut(key,code,virtual,modifiers = accelerator) {
+    for (const type of ["rawKeyDown","keyUp"])
+      await send("Input.dispatchKeyEvent",{type,key,code,modifiers,windowsVirtualKeyCode:virtual});
+  }
+  await shortcut("-","Minus",189);
+  await waitFor(`${zoom}.value === "125" && ${height} === ${original * 1.25}`);
+  await shortcut("+","Equal",187,accelerator | 8);
+  await waitFor(`${zoom}.value === "150"`);
+  await shortcut("0","Digit0",48);
+  await waitFor(`${zoom}.value === "100" && ${height} === ${original}`);
+  await shortcut("-","Minus",189,2 | 4); // Ctrl and Command together.
+  assert.equal(await evaluate(`${zoom}.value`),"100");
+  const wheel = await evaluate(`(() => {
+    const choice = ${zoom};
+    const scroll = (deltaY,modifiers) => {
+      const event = new WheelEvent("wheel",{deltaY,cancelable:true,ctrlKey:true,...modifiers});
+      window.dispatchEvent(event);
+      return [event.defaultPrevented,choice.value];
+    };
+    const unrelated = scroll(-100,{shiftKey:true});
+    for (let i = 0; i < 9; i++) scroll(-10);
+    const partial = choice.value;
+    return {unrelated, partial, full:scroll(-10), reverse:scroll(3,{deltaMode:WheelEvent.DOM_DELTA_LINE})};
+  })()`);
+  assert.deepEqual(wheel,{unrelated:[false,"100"], partial:"100", full:[true,"110"], reverse:[true,"100"]});
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
+test("desktop zoom restores through the native webview and stays reachable at maximum size", async t => {
+  const {send,evaluate,waitFor} = await openDashboard(t,false,true);
+  const resize = (width,height) => send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+  await send("Page.addScriptToEvaluateOnNewDocument",{source:`
+    window.fixture.zoomRequests = [];
+    window.__TAURI__.webview = {getCurrentWebview: () => ({
+      setZoom: async factor => {
+        fixture.zoomRequests.push(factor);
+        if (fixture.holdZoom) await new Promise(resolve => {fixture.finishZoom = resolve;});
+      }
+    })};
+  `});
+  await evaluate("localStorage.setItem('cusage-zoom','200')");
+  // The minimum native window (590 by 500) has half as many CSS pixels at 200%.
+  await resize(295,250);
+  await send("Page.reload");
+  const zoom = 'document.querySelector("#zoom-choice")';
+  await waitFor(`${zoom}?.value === "200" && window.fixture?.zoomRequests?.at(-1) === 2`);
+  assert.equal(await evaluate('getComputedStyle(document.documentElement).zoom'),"1","CSS and native zoom must not multiply");
+  assert.ok(await evaluate(`(() => {
+    const choice = ${zoom};
+    choice.scrollIntoView({block:"center"});
+    const r = choice.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= innerWidth &&
+      document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === choice;
+  })()`),"the zoom menu can be reached and selected at the maximum scale");
+  await evaluate(`${zoom}.value = "100"; ${zoom}.dispatchEvent(new Event("change",{bubbles:true}))`);
+  await waitFor("fixture.zoomRequests.at(-1) === 1 && localStorage.getItem('cusage-zoom') === '100'");
+  await resize(1080,745);
+  await evaluate(`document.querySelector('[data-page="settings"]').click();
+    const choice = document.querySelector("#settings-zoom-choice");
+    choice.scrollIntoView({block:"nearest"}); choice.focus();
+    fixture.holdZoom = true; choice.value = "200";
+    choice.dispatchEvent(new Event("change",{bubbles:true}));`);
+  await waitFor("fixture.zoomRequests.at(-1) === 2 && !!fixture.finishZoom");
+  // A native zoom collapses the sidebar before setZoom resolves and changes the scrolling container.
+  await resize(540,373);
+  await evaluate("fixture.finishZoom()");
+  await waitFor(`(() => {
+    const selected = document.activeElement, r = selected.getBoundingClientRect();
+    return selected.id === "settings-zoom-choice" && r.top >= 0 && r.bottom <= innerHeight;
+  })()`);
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
 test("sidebar rings, narrow translated layouts, and keyboard state across polls", {timeout:45000}, async t => {
   const {send, evaluate, waitFor} = await openDashboard(t);
   const addInsets = await evaluate(`(() => {

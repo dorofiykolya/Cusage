@@ -272,6 +272,11 @@ function settings(a) {
       ${form('rename', a.name, t('accountName'), t('save'))}
       <p class="timestamp">${t('inCli')} <code class="path">cusage show ${html(a.id)}</code></p>
     </section>
+    <section class="section zoom-setting">
+      <h2><label for="settings-zoom-choice">${t('interfaceZoom')}</label></h2>
+      <select id="settings-zoom-choice" data-zoom-choice aria-describedby="zoom-scope"></select>
+      <p id="zoom-scope" class="muted">${t('interfaceZoomScope')}</p>
+    </section>
     ${CusageWorkspaces.settings(a)}
     <section class="section">
       <h2 class="section-title">${t('sources')}</h2>
@@ -368,6 +373,7 @@ function render(force = false) {
   content.innerHTML = needsSignIn ? signIn.markup(isAdd ? null : a) : accountHeader(a) +
     (page === 'chats' ? '<section id="chat-library" class="section"></section>' : page === 'settings' ? settings(a) : overview(a));
   if (page === 'chats' && !needsSignIn) CusageChats.mount(a, accounts);
+  if (page === 'settings' && !needsSignIn) CusageZoom.bindSelect($('#settings-zoom-choice'));
   for (const id of openDetails) {
     const detail = document.getElementById(id);
     if (detail) detail.open = true;

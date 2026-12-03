@@ -80,7 +80,7 @@
   --toast-shadow: rgba(0,0,0,.30);
 }
 *, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; min-width: 300px; }
+body { margin: 0; }
 button, input, select { font: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: wait; opacity: .57; }
@@ -129,7 +129,7 @@ h1, h2, h3, p { margin: 0; }
 .rail-note { font-size: var(--text-control); margin: 11px; color: var(--muted); line-height: 1.6; }
 .rail-foot { padding: 16px 9px 2px; color: var(--muted); font-size: var(--text-caption); gap: 8px; }
 .theme-control { display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--muted); font-size:var(--text-caption); margin:13px 4px 0; padding:13px 5px 0; border-top:1px solid var(--line); }
-.theme-control select { padding:5px 6px; border:1px solid var(--control-border); border-radius:6px; background:var(--surface); color:var(--ink); cursor:pointer; }
+.theme-control select, .zoom-setting select { padding:5px 6px; border:1px solid var(--control-border); border-radius:6px; background:var(--surface); color:var(--ink); cursor:pointer; }
 .disk { border: 1.4px solid currentColor; width: 14px; height: 11px; display: inline-block; border-radius: 3px; position: relative; }
 .disk::after { content: ''; position: absolute; top: 3px; left: 0; width: 100%; border-top: 1px solid currentColor; }
 #workspace { width: 100%; max-width: 1160px; padding: 36px clamp(24px, 4.4vw, 74px) 60px; min-width: 0; }
@@ -224,6 +224,10 @@ h3 { font-size: 15px; line-height: 1.4; font-weight: 650; }
 .auth-extension .muted, .auth-extension .path, .auth-extension .btn { margin-top: 10px; }
 .auth-extension .path { display: block; user-select: all; }
 .settings { max-width:790px; }
+.zoom-setting { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:5px 12px; }
+.zoom-setting h2 { overflow-wrap:anywhere; }
+.zoom-setting select { min-height:36px; min-width:6em; font-size:var(--text-control); font-variant-numeric:tabular-nums; }
+.zoom-setting .muted { grid-column:1 / -1; }
 .settings .box + .box { margin-top:11px; }
 .steps { margin:13px 0 0; padding-inline-start:22px; color:var(--muted); font-size:var(--text-control); line-height:1.6; }
 .steps li+li { margin-top:5px; }
@@ -309,7 +313,7 @@ body:is(.updates-open, :has(#remove-account-dialog[open], #chat-confirm[open], #
   .cli-head { padding-block:12px; }
 }
 .rail .language-control { margin-top:8px; }
-.rail .language-control + .theme-control { margin-top:0; border-top:0; }
+.rail .theme-control + .theme-control { margin-top:0; border-top:0; padding-top:6px; }
 @media (max-width:640px) {
   .rail .language-control { grid-row:auto; grid-column:1 / -1; justify-self:start; margin:0; gap:8px; }
 }
@@ -347,13 +351,14 @@ body:is(.updates-open, :has(#remove-account-dialog[open], #chat-confirm[open], #
 /* Keep the sidebar anchored while an account page gains or loses a scrollbar. */
 @media (min-width:641px) {
   .shell { height:100vh; height:100dvh; min-height:0; }
-  .rail { position:static; height:100%; min-height:0; }
-  #accounts { min-height:0; scrollbar-gutter:stable; }
+  .rail { position:static; height:100%; min-height:0; overflow-y:auto; }
+  .rail > :not(#accounts) { flex-shrink:0; }
+  #accounts { min-height:4rem; scrollbar-gutter:stable; }
   #workspace { height:100%; overflow-y:auto; scrollbar-gutter:stable; }
 }
 @media (max-width:640px) {
-  .rail { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:'brand add' 'search search' 'accounts accounts' 'guide guide' 'help updates' 'language theme'; align-content:start; gap:8px 12px; }
-  .rail:has(#open-launchers:not([hidden])) { grid-template-areas:'brand add' 'search search' 'accounts accounts' 'launchers guide' 'help updates' 'language theme'; }
+  .rail { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:'brand add' 'search search' 'accounts accounts' 'guide guide' 'help updates' 'language theme' 'zoom .'; align-content:start; gap:8px 12px; }
+  .rail:has(#open-launchers:not([hidden])) { grid-template-areas:'brand add' 'search search' 'accounts accounts' 'launchers guide' 'help updates' 'language theme' 'zoom .'; }
   .rail .brand { grid-area:brand; }
   .rail .rail-heading { grid-area:add; justify-self:end; }
   .rail .search { grid-area:search; }
@@ -363,9 +368,10 @@ body:is(.updates-open, :has(#remove-account-dialog[open], #chat-confirm[open], #
   .rail #open-cli-help { grid-area:help; }
   .rail #open-updates { grid-area:updates; }
   .rail-help { justify-self:stretch; margin:0; }
-  .rail .theme-control, .rail .language-control + .theme-control { display:grid; grid-template-columns:20px minmax(0,1fr); justify-self:stretch; text-align:left; gap:8px; margin:0; border:0; padding:0; }
+  .rail .theme-control, .rail .theme-control + .theme-control { display:grid; grid-template-columns:20px minmax(0,1fr); justify-self:stretch; text-align:left; gap:8px; margin:0; border:0; padding:0; }
   .rail .theme-control { grid-area:theme; }
   .rail .language-control { grid-area:language; }
+  .rail .zoom-control { grid-area:zoom; }
   .rail .theme-control select { width:100%; min-height:29px; }
 }
 
@@ -455,5 +461,6 @@ body:is(.updates-open, :has(#remove-account-dialog[open], #chat-confirm[open], #
 #launcher-file { min-width:0; overflow-wrap:anywhere; }
 #launcher-color { width:42px; height:31px; padding:2px; border:1px solid var(--control-border); border-radius:5px; background:var(--input); }
 @media (max-width:380px) {
-  .rail:has(#open-launchers:not([hidden])) { grid-template-areas:'brand add' 'search search' 'accounts accounts' 'launchers launchers' 'guide guide' 'help updates' 'language theme'; }
+  .rail:has(#open-launchers:not([hidden])) { grid-template-areas:'brand add' 'search search' 'accounts accounts' 'launchers launchers' 'guide guide' 'help updates' 'language theme' 'zoom .'; }
+  .tabbar { flex-wrap:wrap; column-gap:12px; }
 }

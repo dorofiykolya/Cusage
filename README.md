@@ -20,7 +20,7 @@ The GUI and CLI come together. Select **CLI guide** in the left menu. The guide 
 
 For a visual walkthrough, open **How to use Cusage** in the sidebar or **How to use this** beside a control. Pick a task to see its steps with screenshots in your language. Click a picture to enlarge it and press Escape to close it. **Back** returns to the screen you were on. The guide works offline, including before you connect your first account. On macOS it also shows how to open two Desktop accounts and continue a saved Code chat under another subscription.
 
-To make the whole interface easier to read, hold **⌘** on macOS or **Ctrl** on Windows and Linux. Press **+** to zoom in, **−** to zoom out or **0** to return to the original size.
+To enlarge the text and controls, open **Settings → Interface zoom** and choose a percentage. The same control is available below the theme in the sidebar. Cusage remembers the zoom for all accounts on this device when you reopen the app. Choose **100%** to return to the original size. You can also hold **⌘** on macOS or **Ctrl** on Windows and Linux and press **+**, **−** or **0** to zoom in, zoom out or reset.
 
 **Homebrew on macOS**
 
