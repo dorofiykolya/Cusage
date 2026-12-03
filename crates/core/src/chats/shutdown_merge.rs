@@ -153,12 +153,12 @@ fn read(reader: &mut impl BufRead, session: &str) -> Result<Option<Line>> {
     }))
 }
 
-// Desktop sometimes emits a normal-mode marker immediately before its final
-// accounting snapshot. Require that exact pair before considering a mode record
-// for interleaving. Standalone mode records retain their ordinary semantics.
+// Desktop emits a normal-mode marker before an accounting snapshot on close.
+// Opening the same chat may repeat that marker alone, after the next reply.
 struct Records<R> {
     input: R,
     pending: Option<Line>,
+    normal_snapshot: bool,
 }
 
 impl<R: BufRead> Records<R> {
@@ -166,6 +166,7 @@ impl<R: BufRead> Records<R> {
         Self {
             input,
             pending: None,
+            normal_snapshot: false,
         }
     }
     fn next(&mut self, id: &str) -> Result<Option<Line>> {
@@ -177,9 +178,14 @@ impl<R: BufRead> Records<R> {
         };
         if line.mode == Some(true) {
             self.pending = read(&mut self.input, id)?;
-            line.shutdown = self.pending.as_ref().is_some_and(|next| {
+            let snapshot = self.pending.as_ref().is_some_and(|next| {
                 next.bound && next.cost && next.default_permission != Some(false)
             });
+            self.normal_snapshot |= snapshot;
+            line.shutdown = self.normal_snapshot;
+        } else if line.bound && (line.mode == Some(false) || line.default_permission == Some(false))
+        {
+            self.normal_snapshot = false;
         }
         Ok(Some(line))
     }
@@ -222,12 +228,14 @@ pub(super) fn shutdown_extension(file: &mut File, id: &str, offset: u64) -> Resu
         }
         let mut tail = Records::new(BufReader::new(&mut *file));
         let mut needs_normal_context = false;
+        let mut needs_prior_snapshot = false;
         let mut alternate_permission = false;
         let mut leaves = HashSet::new();
         while let Some(line) = tail.next(id)? {
-            if !line.bound || !line.shutdown {
+            if !line.bound || !(line.shutdown || line.mode == Some(true)) {
                 return Ok(false);
             }
+            needs_prior_snapshot |= !line.shutdown;
             needs_normal_context |= line.mode.is_some();
             alternate_permission |= line.default_permission == Some(false);
             leaves.extend(line.leaf);
@@ -239,8 +247,8 @@ pub(super) fn shutdown_extension(file: &mut File, id: &str, offset: u64) -> Resu
             let mut context = ModeContext::default();
             let mut shared_turn = false;
             file.rewind()?;
-            let mut prefix = BufReader::new(file.take(offset));
-            while let Some(line) = read(&mut prefix, id)? {
+            let mut prefix = Records::new(BufReader::new(file.take(offset)));
+            while let Some(line) = prefix.next(id)? {
                 context.observe(&line);
                 if let Some(node) = line.graph_node {
                     shared_turn |= line.turn;
@@ -251,6 +259,9 @@ pub(super) fn shutdown_extension(file: &mut File, id: &str, offset: u64) -> Resu
                 }
             }
             if needs_normal_context && (!shared_turn || !context.normal()) {
+                return Ok(false);
+            }
+            if needs_prior_snapshot && !prefix.normal_snapshot {
                 return Ok(false);
             }
         }
@@ -488,6 +499,53 @@ mod tests {
         ] {
             conflict(&prefix, &(shutdown.clone() + &fork), &continued);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn opening_a_synced_chat_repeats_the_proven_mode_and_allows_later_turns() -> Result<()> {
+        let prefix = permission_turn(FIRST, "default");
+        let normal = row(json!({"type":"mode","mode":"normal","sessionId":SESSION}));
+        let cost = row(json!({"type":"cost-state","sessionId":SESSION,"totalCostUSD":0.024}));
+        let snapshot = normal.clone() + &cost;
+        let reply = turn(SESSION, TIP, "first reply from another profile");
+        let managed = prefix.clone() + &reply;
+        let published = prefix.clone() + &snapshot + &reply;
+        let viewed = published.clone() + &normal;
+        assert!(silent(&published, &normal)?);
+        assert!(!silent(&managed, &normal)?);
+        let (seen, preview) = merge(&viewed, &managed)?;
+        assert_eq!(seen, viewed);
+        assert!(!preview.left_adds_non_shutdown);
+        assert_eq!(merge(&managed, &viewed)?.0, viewed);
+        assert_eq!(merge(&prefix, &viewed)?.0, viewed);
+        let next = permission_turn(NEXT, "default");
+        let complete = viewed.clone() + &next;
+        for source in [&managed, &published, &viewed] {
+            let continued = source.clone() + &next;
+            for (a, b) in [(&viewed, &continued), (&continued, &viewed)] {
+                assert_eq!(merge(a, b)?.0, complete);
+            }
+            assert_eq!(merge(&complete, &continued)?.0, complete);
+            assert_eq!(merge(&continued, &complete)?.0, complete);
+        }
+        // An intervening change invalidates the evidence even if permission
+        // later returns to default. A fresh accounting snapshot is needed.
+        for alternate in [
+            normal.replace("normal", "plan"),
+            row(json!({"type":"mode","sessionId":SESSION,"mode":"normal","future":true})),
+            permission_turn(PARENT, "plan"),
+        ] {
+            let changed = published.clone() + &alternate + &permission_turn(NEXT, "default");
+            assert!(!silent(&changed, &normal)?);
+            let next = turn(
+                SESSION,
+                "c80aca27-795b-4ac1-9232-9ec72d316f5d",
+                "a real new turn",
+            );
+            assert!(merge(&(changed.clone() + &normal), &(changed + &next)).is_err());
+        }
+        assert!(merge(&viewed, &(managed + &permission_turn(NEXT, "plan"))).is_err());
         Ok(())
     }
 

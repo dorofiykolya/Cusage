@@ -575,6 +575,31 @@ fn finder_round_trip_keeps_its_original_card_and_syncs_new_managed_desktop_chats
         desktop_sessions::sidebar::reconcile_finder(&selected, false, || Ok(()))?.changed,
         0
     );
+    // Merely viewing the original card appends the previously recorded normal
+    // mode. The next tick must converge without prompting either window again.
+    let returned = returned
+        + &format!(
+            "{}\n",
+            json!({"type":"mode","mode":"normal","sessionId":from_finder})
+        );
+    fs::write(chat_path(&shared, &from_finder), &returned)?;
+    let reopened = chats::sync::run(false)?;
+    assert!(reopened.errors.is_empty());
+    assert!(reopened.items.iter().all(|r| r.state != "conflict"));
+    assert_eq!(
+        desktop_sessions::sidebar::reconcile(&a, &desktop, &managed_index, false, || Ok(()))?
+            .changed,
+        0
+    );
+    assert_eq!(
+        desktop_sessions::sidebar::reconcile_finder(&selected, false, || Ok(()))?.changed,
+        0
+    );
+    sync()?;
+    assert_eq!(
+        fs::read_to_string(chat_path(&isolated, &from_finder))?,
+        returned
+    );
     let returned = returned + &turn(&from_finder, "Later continuation in Finder");
     fs::write(chat_path(&shared, &from_finder), &returned)?;
     sync()?;
