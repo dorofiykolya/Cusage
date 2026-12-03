@@ -14,7 +14,19 @@ On an Apple Silicon Mac with Claude Desktop 18.19841.1, we used two disposable p
 
 The experiment used the account and organization directory selection, filename filter and record validator from the installed Mac application, run separately against the temporary data. We checked the copied transcript against the original. The offline restore and CLI adoption steps used the public macOS restore utility. Its 28 restore tests also passed. [Restore utility and restart instructions](https://github.com/medqhuang/claude-desktop-code-session-restore/tree/cd3a32267f15c9c6a346579e4f6b03414b705b2f)
 
-These results establish that compatible on-disk records can be created for both kinds of conversation. They do not establish that a running, signed-in window will refresh its sidebar or open every restored chat. The community tools describe quitting and reopening Desktop. One requires a pre-existing local session in the destination to identify the right account and organization and supply a template. Some histories are archived, deleted, busy, split or conflicting. Cusage keeps those states when deciding which transcripts can be copied. [Account switching report](https://github.com/anthropics/claude-code/issues/74662) · [macOS migration and restart behavior](https://github.com/jeremy9682/ccd-session-sync/tree/c4868abc96d869acd38f6f1f442b2e3d41b6826c)
+### What appeared in the signed-in window
+
+We repeated the check in an initialized, signed-in Cusage Desktop profile on the same Mac. We used new local fixture conversations and observed the actual Code sidebar through macOS accessibility and screen capture.
+
+| Action | Visible in the Code sidebar |
+| --- | --- |
+| Place two fixture records and transcripts in the closed destination, then open its window from Cusage | Both chats appeared as links without a preparation button or `/resume`. |
+| Add a third fixture to the running destination and switch away and back through Cusage | The first two chats remained visible. The third was present on disk and absent from the list. |
+| Quit and reopen that destination profile | All three chats appeared. Opening the first link displayed the two expected transcript messages. |
+
+![Three synthetic local sessions in the native Claude Desktop Code sidebar](images/macos-code-sidebar-verification.png)
+
+The experiment confirms a way to populate an initialized profile **before its next launch**. Bringing an already running profile to the foreground did not refresh its list on 18.19841.1. Cusage 0.6.2 does not write these private index records during normal account switching. We removed all fixture records and transcripts after the check. Archived, deleted, active, split and conflicting conversations were outside this UI experiment. [Account switching report](https://github.com/anthropics/claude-code/issues/74662) · [macOS migration and restart behavior](https://github.com/jeremy9682/ccd-session-sync/tree/c4868abc96d869acd38f6f1f442b2e3d41b6826c)
 
 ## Using Cusage today
 
