@@ -76,3 +76,5 @@ The live check used an isolated Cusage database and restricted transfers to test
 On the same Mac, a user completed sign-in in a managed window assigned to a different Cusage account. After linking that window to the matching account, **Open Claude** brought the existing signed-in window to the front. The link took effect while both windows were running.
 
 We opened a conversation originally created in Finder from the linked window’s Code sidebar and sent a new message. The subscription had reached its weekly limit. After syncing and confirming a restart of the ordinary Desktop profile, we opened the original conversation from its sidebar. Its single entry contained the new message and the **Weekly limit reached** notice. Both profiles held the same IDs for the message and the service response. A generated reply from this subscription could not be tested while its limit was in effect.
+
+Opening the original chat caused Desktop to record its current mode again. The first subsequent group sync retained the record. The next showed the conversation as current, with one sidebar entry and no pending restart for either test window.
