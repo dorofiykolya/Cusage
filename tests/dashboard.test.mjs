@@ -243,6 +243,59 @@ test("sidebar rings, narrow translated layouts, and keyboard state across polls"
 
 });
 
+test("sidebar utility buttons align and their entire rows respond to hover", async t => {
+  const {send,evaluate,waitFor} = await openDashboard(t,true,true);
+  const resize = width => send("Emulation.setDeviceMetricsOverride",{width,height:760,deviceScaleFactor:1,mobile:false});
+  const bounds = () => evaluate(`Array.from(document.querySelectorAll(".rail-help"), button => {
+    const r = button.getBoundingClientRect(), icon = button.firstElementChild.getBoundingClientRect();
+    const label = button.children[1].getBoundingClientRect();
+    return {id:button.id,x:r.x,y:r.y,width:r.width,height:r.height,
+      iconCenter:icon.x + icon.width / 2 - r.x, labelInset:label.x - r.x};
+  })`);
+  await resize(1080);
+  await waitFor('document.querySelector("#open-launchers").checkVisibility()');
+  const rows = await bounds();
+  assert.deepEqual(rows.map(r => r.id),["open-launchers","open-user-guide","open-cli-help","open-updates"]);
+  for (const key of ["x","width","height","iconCenter","labelInset"])
+    assert.equal(new Set(rows.map(r => r[key])).size,1,key);
+  const gaps = rows.slice(1).map((row,index) => row.y - rows[index].y - rows[index].height);
+  assert.equal(new Set(gaps).size,1,"even vertical spacing");
+
+  for (const theme of ["light","dark"]) {
+    await send("Emulation.setEmulatedMedia",{features:[
+      {name:"prefers-color-scheme",value:theme},{name:"forced-colors",value:"none"}]});
+    await waitFor(`document.documentElement.dataset.theme === "${theme}"`);
+    await send("Input.dispatchMouseEvent",{type:"mouseMoved",x:900,y:20});
+    const idle = await evaluate('getComputedStyle(document.querySelector("#open-updates")).backgroundColor');
+    const colors = [];
+    for (const row of rows) {
+      await send("Input.dispatchMouseEvent",{type:"mouseMoved",x:row.x+row.width-6,y:row.y+row.height/2});
+      const button = `document.getElementById("${row.id}")`;
+      await waitFor(`${button}.matches(":hover")`);
+      colors.push(await evaluate(`getComputedStyle(${button}).backgroundColor`));
+    }
+    assert.equal(new Set(colors).size,1,theme + " hover backgrounds");
+    assert.notEqual(colors[0],idle,theme + " hover must be visible");
+  }
+
+  await evaluate('document.querySelector("#open-cli-help").focus()');
+  for (const type of ["rawKeyDown","keyUp"])
+    await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
+  await waitFor('document.querySelector("#open-updates").matches(":focus-visible")');
+  assert.notEqual(await evaluate("getComputedStyle(document.activeElement).outlineStyle"),"none");
+  const updates = rows.at(-1);
+  for (const type of ["mousePressed","mouseReleased"])
+    await send("Input.dispatchMouseEvent",{type,x:updates.x+updates.width-6,y:updates.y+updates.height/2,button:"left",clickCount:1});
+  await waitFor('document.querySelector("#updates-panel").matches(":modal")');
+  await evaluate('document.querySelector("#updates-close").click()');
+
+  await resize(590);
+  const narrow = await bounds();
+  const cellWidth = await evaluate('document.querySelector(".language-control").getBoundingClientRect().width');
+  for (const row of narrow) assert.ok(Math.abs(row.width-cellWidth) <= 1,row.id + " fills its grid cell");
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
 const guideActive = `document.querySelector("#workspace #cli-guide").checkVisibility()
   && document.querySelector('#open-cli-help').getAttribute("aria-current") === "page"`;
 const commands = `Array.from(document.querySelectorAll("#cli-guide .cli-command code"), e => e.textContent)`;

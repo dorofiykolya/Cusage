@@ -1,10 +1,3 @@
-#open-user-guide {
-  align-self:stretch; text-align:start; border:1px solid transparent;
-}
-#open-user-guide[aria-current=page] {
-  color:var(--accent-ink); background:var(--selected); border-color:var(--selected-border);
-}
-#open-user-guide .preference-icon { width:21px; flex:none; }
 #user-guide { max-width:760px; min-width:0; }
 .guide-head {
   display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
@@ -77,16 +70,11 @@
   @keyframes guide-enlarge { from { opacity:.6; transform:scale(.985); } to { opacity:1; transform:none; } }
 }
 @media (max-width:640px) {
-  .rail { grid-template-areas:'brand add' 'search search' 'accounts accounts' 'guide guide' 'help updates' 'language theme'; }
-  .rail:has(#open-launchers:not([hidden])) { grid-template-areas:'brand add' 'search search' 'accounts accounts' 'launchers guide' 'help updates' 'language theme'; }
-  .rail #open-user-guide { grid-area:guide; justify-self:stretch; padding:4px 7px; }
   .guide-head { margin-bottom:18px; }
   .guide-steps { padding-inline-start:1.3em; }
 }
 @media (max-width:380px) {
   #guide-back { padding:5px 8px; }
-  .rail .rail-help { min-width:0; overflow-wrap:anywhere; }
-  .rail:has(#open-launchers:not([hidden])) { grid-template-areas:'brand add' 'search search' 'accounts accounts' 'launchers launchers' 'guide guide' 'help updates' 'language theme'; }
   #guide-image-dialog .cli-head { align-items:flex-start; }
   #guide-image-close { width:36px; height:36px; padding:0; }
   #guide-image-close > span { display:none; }
