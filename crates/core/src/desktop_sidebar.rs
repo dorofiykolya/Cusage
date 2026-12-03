@@ -565,24 +565,34 @@ fn needs_transcript(
     );
     let (mut file, meta) = target.open()?;
     let source_len = source.transcript.as_file().metadata()?.len();
-    if meta.len() > source_len {
+    if meta.len() > source_len
+        || !chats::sync_publish::is_prefix(&mut file, meta.len(), source.transcript.as_file_mut())?
+    {
         ensure!(owned, CONFLICT);
         let mut continued = snapshot_transcript(dest, target, &meta)?;
-        ensure!(
-            continued.project == source.project
-                && chats::sync_publish::is_prefix(
-                    source.transcript.as_file_mut(),
-                    source_len,
-                    continued.transcript.as_file_mut()
-                )?,
-            CONFLICT
-        );
-        return Ok(false);
+        ensure!(continued.project == source.project, CONFLICT);
+        if meta.len() > source_len
+            && chats::sync_publish::is_prefix(
+                source.transcript.as_file_mut(),
+                source_len,
+                continued.transcript.as_file_mut(),
+            )?
+        {
+            return Ok(false);
+        }
+        let mut merged = NamedTempFile::new()?;
+        let matches = chats::shutdown_merge::join(
+            &source.transcript_id,
+            source.transcript.as_file_mut(),
+            continued.transcript.as_file_mut(),
+            merged.as_file_mut(),
+        )?;
+        ensure!(chats::unchanged(&meta, &target.metadata()?), chats::CHANGED);
+        if !matches.left && !matches.right {
+            source.transcript = merged;
+        }
+        return Ok(!matches.right);
     }
-    ensure!(
-        chats::sync_publish::is_prefix(&mut file, meta.len(), source.transcript.as_file_mut())?,
-        CONFLICT
-    );
     if meta.len() > 0 && meta.len() < source_len {
         let mut boundary = [0u8; 2];
         source

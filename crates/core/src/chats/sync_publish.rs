@@ -1,6 +1,6 @@
 use super::*;
 
-/// Replace only an observed, inactive prefix of a validated transcript. Keep the displaced
+/// Replace only an observed, inactive ancestor of a validated transcript. Keep the displaced
 /// file until its identity and bytes are checked, including a writer racing the final rename.
 /// The caller holds the cross-process chat operation lock and checks native session activity.
 pub(super) fn publish_sync_snapshot(
@@ -46,16 +46,20 @@ pub(super) fn publish_observed(
     let (mut former, before) = entry.open()?;
     ensure!(unchanged(expected, &before), CHANGED);
     let total = stage.as_file().metadata()?.len();
-    ensure!(
-        before.len() <= total && is_prefix(&mut former, before.len(), stage.as_file_mut())?,
-        CONFLICT
-    );
+    ensure!(before.len() <= total, CONFLICT);
+    let literal_prefix = is_prefix(&mut former, before.len(), stage.as_file_mut())?;
+    if !literal_prefix {
+        ensure!(
+            shutdown_merge::join(&entry.id, &mut former, stage.as_file_mut(), io::sink())?.right,
+            CONFLICT
+        );
+    }
     ensure!(unchanged(&before, &entry.metadata()?), CHANGED);
     if before.len() == total {
         return Ok(());
     }
     // Refuse a truncated JSONL record masquerading as an append-only ancestor.
-    if before.len() > 0 {
+    if literal_prefix && before.len() > 0 {
         let mut boundary = [0u8; 2];
         stage
             .as_file_mut()
@@ -64,10 +68,15 @@ pub(super) fn publish_observed(
         ensure!(boundary.contains(&b'\n'), CONFLICT);
     }
     drop(former);
-    publish_replacement(entry, stage, expected)
+    publish_replacement(entry, stage, expected, literal_prefix)
 }
 
-fn publish_replacement(entry: &Entry, stage: NamedTempFile, expected: &Metadata) -> Result<()> {
+fn publish_replacement(
+    entry: &Entry,
+    stage: NamedTempFile,
+    expected: &Metadata,
+    literal_prefix: bool,
+) -> Result<()> {
     stage.as_file().sync_all()?;
     // ReplaceFileW opens its replacement without sharing. Close all staging handles and
     // clear the Windows temporary-file attribute before using the native replace operation.
@@ -84,7 +93,12 @@ fn publish_replacement(entry: &Entry, stage: NamedTempFile, expected: &Metadata)
         let (mut newer, published_meta) = entry.open()?;
         Ok(same_moved_file(&new_meta, &published_meta)
             && same_moved_file(expected, &displaced_meta)
-            && is_prefix(&mut f, expected.len(), &mut newer)?
+            && if literal_prefix {
+                is_prefix(&mut f, expected.len(), &mut newer)?
+            } else {
+                shutdown_merge::join(&entry.id, &mut f, &mut newer, io::sink())?.right
+            }
+            && unchanged(&published_meta, &entry.metadata()?)
             && unchanged(&displaced_meta, &displaced.metadata()?))
     });
     if matches!(intact, Ok(true)) {
@@ -280,6 +294,45 @@ mod tests {
     }
 
     #[test]
+    fn logical_publication_requires_the_entire_displaced_history_and_can_retry() -> Result<()> {
+        let fixture = Fixture::new()?;
+        let live = fixture.entry.path();
+        let turn = |uuid: &str, text: &str| {
+            format!(
+                "{}\n",
+                serde_json::json!({"type":"user","uuid":uuid,"sessionId":ID,"message":{"role":"user","content":text}})
+            )
+        };
+        let first = turn(ID, "original");
+        let next = turn("ba416345-64e4-4d1c-96cb-2fb2b9243ccc", "next turn");
+        let accounting = format!(
+            "{}\n",
+            serde_json::json!({"type":"cost-state","totalCostUSD":1,"sessionId":ID})
+        );
+        let old = first.clone() + &next;
+        let merged = first + &accounting + &next;
+        fs::write(&live, &old)?;
+        let observed = fixture.entry.metadata()?;
+        let extra = turn(
+            "9b98d3fd-03d5-4889-befe-270024d51ad4",
+            "arrived during publish",
+        );
+        let late = old + &extra;
+        fs::write(&live, &late)?;
+        assert!(fixture.publish(merged.as_bytes(), Some(&observed)).is_err());
+        assert!(fixture
+            .publish(merged.as_bytes(), Some(&fixture.entry.metadata()?))
+            .is_err());
+        assert_eq!(fs::read_to_string(&live)?, late);
+        let complete = merged + &extra;
+        fixture.publish(complete.as_bytes(), Some(&fixture.entry.metadata()?))?;
+        fixture.publish(complete.as_bytes(), Some(&fixture.entry.metadata()?))?;
+        assert_eq!(fs::read_to_string(&live)?, complete);
+        assert_eq!(fs::read_dir(&fixture.bucket)?.count(), 1);
+        Ok(())
+    }
+
+    #[test]
     fn a_last_instant_replacement_is_recovered_without_losing_either_version() -> Result<()> {
         let fixture = Fixture::new()?;
         let live = fixture.entry.path();
@@ -290,7 +343,7 @@ mod tests {
         let rival = fixture.dir.path().join("external");
         fs::write(&rival, b"new branch\n")?;
         fs::rename(rival, &live)?;
-        assert!(publish_replacement(&fixture.entry, staged, &expected).is_err());
+        assert!(publish_replacement(&fixture.entry, staged, &expected, true).is_err());
         assert_eq!(fs::read(&live)?, b"new branch\n");
         assert!(fs::read_dir(&fixture.bucket)?
             .filter_map(|e| e.ok())

@@ -307,10 +307,14 @@ fn finder_round_trip_keeps_its_original_card_and_syncs_new_managed_desktop_chats
         json!({"person":managed_person,"organization":managed_org}).to_string(),
     )?;
     let chat_path = |p: &Path, id: &str| p.join("projects/project").join(format!("{id}.jsonl"));
+    let turn_uuid = |text: &str| {
+        use sha2::{Digest, Sha256};
+        Uuid::from_bytes(Sha256::digest(text.as_bytes())[..16].try_into().unwrap())
+    };
     let turn = |id: &str, text: &str| {
         format!(
             "{}\n",
-            json!({"type":"user","sessionId":id,"cwd":root,"message":{"role":"user","content":text}})
+            json!({"type":"user","uuid":turn_uuid(text).to_string(),"sessionId":id,"cwd":root,"message":{"role":"user","content":text}})
         )
     };
     let card = |where_: &Path, config: &Path, local: &str, id: &str, title: &str| -> Result<_> {
@@ -424,11 +428,46 @@ fn finder_round_trip_keeps_its_original_card_and_syncs_new_managed_desktop_chats
         fs::read_to_string(chat_path(&shared, &from_finder))?,
         turn(&from_finder, "Original in Finder")
     );
+    // Finder writes these lines as its idle window closes, after the preview
+    // promised a restart but before the confirmed switch opens the profile.
+    let shutdown = [
+        json!({"type":"last-prompt","sessionId":from_finder,"lastPrompt":"Original in Finder","leafUuid":turn_uuid("Original in Finder").to_string()}),
+        json!({"type":"data-flow-records","v":1,"sessionId":from_finder,"records":[]}),
+        json!({"type":"cost-state","sessionId":from_finder,"totalCostUSD":0.5,"providerFields":{"opaque":true}}),
+    ].map(|row| format!("{row}\n")).concat();
+    let closed = turn(&from_finder, "Original in Finder") + &shutdown;
+    fs::write(chat_path(&shared, &from_finder), &closed)?;
     fs::write(shared.join("fixture-agents"), "[]")?;
     fs::write(isolated.join("fixture-agents"), "[]")?;
-    sync()?;
+    let applied = desktop_sessions::sidebar::reconcile_finder(&selected, true, || Ok(()))?;
+    assert_eq!(applied.changed, 1);
+    assert!(applied.skipped.is_empty());
+    let returned = closed + &turn(&from_finder, "Continued in managed Desktop");
     assert_eq!(
         fs::read_to_string(chat_path(&shared, &from_finder))?,
+        returned
+    );
+    sync()?;
+    for config in [&shared, &managed, &isolated] {
+        assert_eq!(
+            fs::read_to_string(chat_path(config, &from_finder))?,
+            returned
+        );
+    }
+    let again = chats::sync::run(false)?;
+    assert!(again
+        .items
+        .iter()
+        .any(|r| r.id == from_finder && r.target == a && r.state == "current"));
+    assert_eq!(
+        desktop_sessions::sidebar::reconcile_finder(&selected, false, || Ok(()))?.changed,
+        0
+    );
+    let returned = returned + &turn(&from_finder, "Later continuation in Finder");
+    fs::write(chat_path(&shared, &from_finder), &returned)?;
+    sync()?;
+    assert_eq!(
+        fs::read_to_string(chat_path(&isolated, &from_finder))?,
         returned
     );
     assert_eq!(

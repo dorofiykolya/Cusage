@@ -2,6 +2,7 @@
 //! Claude itself owns the session format, authentication and resumption.
 #[path = "desktop_sessions.rs"]
 pub mod desktop_sessions;
+mod shutdown_merge;
 mod sync_publish;
 use sync_publish::publish_sync_snapshot;
 #[path = "chat_sync.rs"]

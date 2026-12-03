@@ -552,7 +552,37 @@ impl<'a> Version<'a> {
     }
 }
 
-fn chain<'a>(db: &Connection, group: &'a SessionFiles) -> Result<Option<Vec<Version<'a>>>> {
+struct Plan<'a> {
+    versions: Vec<Version<'a>>,
+    merged: Option<(NamedTempFile, Vec<u8>)>,
+}
+
+fn merge_shutdown(versions: &[Version]) -> Result<(NamedTempFile, Vec<u8>, usize)> {
+    let bucket = std::env::temp_dir();
+    let mut history = stage_version(&versions[0], &bucket)?;
+    let mut author = 0;
+    for (index, version) in versions.iter().enumerate().skip(1) {
+        let mut other = stage_version(version, &bucket)?;
+        let mut joined = NamedTempFile::new()?;
+        let matches = shutdown_merge::join(
+            &version.copy.entry.id,
+            history.as_file_mut(),
+            other.as_file_mut(),
+            joined.as_file_mut(),
+        )?;
+        if !matches.left {
+            history = joined;
+        }
+        if matches.right_adds_turn {
+            author = index;
+        }
+    }
+    let size = history.as_file().metadata()?.len();
+    let hash = hash_bytes(history.as_file_mut(), size)?;
+    Ok((history, hash, author))
+}
+
+fn chain<'a>(db: &Connection, group: &'a SessionFiles) -> Result<Option<Plan<'a>>> {
     let mut versions = group
         .copies
         .iter()
@@ -565,12 +595,15 @@ fn chain<'a>(db: &Connection, group: &'a SessionFiles) -> Result<Option<Vec<Vers
             .then(a.copy.source.cmp(&b.copy.source))
     });
     let best = versions.first().context(MISSING)?;
+    if versions
+        .iter()
+        .any(|v| v.copy.entry.bucket != best.copy.entry.bucket)
+    {
+        return Ok(None);
+    }
     let mut prefixes = BTreeMap::from([(best.meta.len(), best.hash.clone())]);
     let mut file = None;
     for other in &versions[1..] {
-        if best.copy.entry.bucket != other.copy.entry.bucket {
-            return Ok(None);
-        }
         let size = other.meta.len();
         if let std::collections::btree_map::Entry::Vacant(prefix) = prefixes.entry(size) {
             let handle = match file.as_mut() {
@@ -580,11 +613,24 @@ fn chain<'a>(db: &Connection, group: &'a SessionFiles) -> Result<Option<Vec<Vers
             prefix.insert(hash_bytes(handle, size)?);
         }
         if prefixes[&size] != other.hash {
-            return Ok(None);
+            return match merge_shutdown(&versions) {
+                Ok((history, hash, author)) => {
+                    versions.swap(0, author);
+                    Ok(Some(Plan {
+                        versions,
+                        merged: Some((history, hash)),
+                    }))
+                }
+                Err(e) if e.to_string() == CONFLICT => Ok(None),
+                Err(e) => Err(e),
+            };
         }
     }
     ensure!(unchanged(&best.meta, &best.copy.entry.metadata()?), CHANGED);
-    Ok(Some(versions))
+    Ok(Some(Plan {
+        versions,
+        merged: None,
+    }))
 }
 
 fn stage_version(best: &Version, bucket: &Path) -> Result<NamedTempFile> {
@@ -706,6 +752,10 @@ impl Run<'_> {
                     blocked = Some("conflict");
                     None
                 }
+                Err(err) if err.is::<code::SessionBusy>() => {
+                    blocked = Some("pending");
+                    None
+                }
                 Err(err) => {
                     blocked = Some("error");
                     issue(
@@ -727,7 +777,7 @@ impl Run<'_> {
         let title = group
             .title
             .as_deref()
-            .or_else(|| versions.as_ref().map(|v| v[0].title.as_str()))
+            .or_else(|| versions.as_ref().map(|v| v.versions[0].title.as_str()))
             .map(str::to_owned)
             .or_else(|| {
                 self.accounts.iter().find_map(|t| {
@@ -746,9 +796,14 @@ impl Run<'_> {
         let source = group
             .blocked_source
             .as_deref()
-            .or_else(|| versions.as_ref().map(|v| v[0].copy.source.as_str()))
+            .or_else(|| {
+                versions
+                    .as_ref()
+                    .map(|v| v.versions[0].copy.source.as_str())
+            })
             .or_else(|| group.copies.first().map(|c| c.source.as_str()))
             .unwrap_or(DEVICE);
+        let mut published = BTreeMap::new();
         for target in targets {
             let visible = group.copies.iter().any(|copy| copy.source == target);
             let absence = if visible {
@@ -764,8 +819,8 @@ impl Run<'_> {
                 state
             } else {
                 let versions = versions.as_ref().context(MISSING)?;
-                let existing = versions.iter().find(|v| v.copy.source == target);
-                match self.apply_to(&versions[0], existing, &target) {
+                let existing = versions.versions.iter().find(|v| v.copy.source == target);
+                match self.apply_to(versions, existing, &target, &mut published) {
                     Ok(state) => state,
                     Err(err) if err.is::<code::SessionBusy>() => "pending",
                     Err(err) => {
@@ -798,12 +853,15 @@ impl Run<'_> {
     }
     fn apply_to(
         &mut self,
-        best: &Version,
+        plan: &Plan,
         existing: Option<&Version>,
         target: &str,
+        published: &mut BTreeMap<PathBuf, Metadata>,
     ) -> Result<&'static str> {
+        let best = &plan.versions[0];
         let id = &best.copy.entry.id;
-        if existing.is_some_and(|e| e.hash == best.hash) {
+        let hash = plan.merged.as_ref().map_or(&best.hash, |(_, hash)| hash);
+        if existing.is_some_and(|e| &e.hash == hash) {
             return Ok("current");
         }
         let root = self.profiles[target].path.join(PROJECTS);
@@ -817,21 +875,37 @@ impl Run<'_> {
             id: id.clone(),
         };
         let bucket = dest.bucket_in(&root)?;
-        let stage = stage_version(best, &bucket)?;
-        // Refuse to apply a snapshot after either account changed or a session opened.
-        if let Some(src) = self.profiles.get_mut(&best.copy.source) {
-            if !src.ready(id)? {
-                return Ok("pending");
+        let (stage, contributors) = if let Some((merged, _)) = &plan.merged {
+            let mut stage = NamedTempFile::new_in(&bucket)?;
+            io::copy(&mut merged.reopen()?, stage.as_file_mut())?;
+            (stage, plan.versions.as_slice())
+        } else {
+            (stage_version(best, &bucket)?, std::slice::from_ref(best))
+        };
+        // Every contributing snapshot must still be safe to use. A previous
+        // destination in this same batch may already hold the merged version.
+        for v in contributors {
+            if let Some(src) = self.profiles.get_mut(&v.copy.source) {
+                if !src.ready(id)? {
+                    return Ok("pending");
+                }
+            } else if let Some((account, source)) = &v.copy.desktop {
+                if plan.merged.is_some() {
+                    // Recheck the selected native row and its login before each recipient:
+                    // either may have changed independently of the JSONL timestamps.
+                    desktop_sessions::sync_snapshot(account, source)?;
+                }
+            } else {
+                let profile = v.copy.entry.root.parent().context(UNSAFE)?;
+                directory(profile)?;
+                code::require_inactive_session(profile, id)?;
             }
-        } else if best.copy.desktop.is_none() {
-            let profile = best.copy.entry.root.parent().context(UNSAFE)?;
-            directory(profile)?;
-            code::require_inactive_session(profile, id)?;
+            let observed = published.get(&v.copy.entry.path()).unwrap_or(&v.meta);
+            ensure!(unchanged(observed, &v.copy.entry.metadata()?), CHANGED);
         }
         if !self.profiles.get_mut(target).context(MISSING)?.ready(id)? {
             return Ok("pending");
         }
-        ensure!(unchanged(&best.meta, &best.copy.entry.metadata()?), CHANGED);
         publish_sync_snapshot(
             &dest,
             &root,
@@ -839,6 +913,14 @@ impl Run<'_> {
             stage,
             existing.map(|other| &other.meta),
         )?;
+        if plan.merged.is_some() && existing.is_some() {
+            let (mut file, meta) = dest.open()?;
+            ensure!(
+                hash_bytes(&mut file, meta.len())? == *hash && unchanged(&meta, &dest.metadata()?),
+                CHANGED
+            );
+            published.insert(dest.path(), meta);
+        }
         store::remember(self.db, target, id)?;
         // Reopen next scan before trusting a cached hash: Claude may already have continued it.
         Ok(if existing.is_some() {
