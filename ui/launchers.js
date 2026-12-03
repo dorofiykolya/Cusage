@@ -49,7 +49,7 @@
   function setBusy(value) {
     working = value;
     panel.setAttribute('aria-busy',String(value));
-    for (const b of panel.querySelectorAll('button')) b.disabled = value || b.hasAttribute('data-unavailable');
+    for (const b of panel.querySelectorAll('[data-launcher-action]')) b.disabled = value || b.hasAttribute('data-unavailable');
     for (const control of form.elements) control.disabled = value;
     $('#launcher-feedback').textContent = value ? t('chatWorking') : feedbackKey ? t(feedbackKey) : '';
   }
@@ -136,8 +136,10 @@
     $('#launcher-dialog-error').hidden = true;
     let fields = '';
     if (operation === 'add' || operation === 'rename') fields += nameField(operation === 'rename' ? name : '');
-    if (operation === 'add') fields += `<label class="launcher-check"><input type="checkbox" id="launcher-default"> ${html(t('launcherDefault'))}</label>`;
-    if (operation === 'add' || operation === 'icon') fields += iconFields();
+    if (operation === 'add') fields += `<label class="launcher-check"><input type="checkbox" id="launcher-default" aria-describedby="launcher-profile-hint"> ${html(t('launcherDefault'))}</label>
+      <small id="launcher-profile-hint" class="muted" role="status">${html(t('guideLauncherNew'))}</small>
+      <details class="launcher-icon-options"><summary>${html(t('guideIconOptions'))}</summary><div>${iconFields()}</div></details>`;
+    if (operation === 'icon') fields += iconFields();
     $('#launcher-fields').innerHTML = fields;
     $('#launcher-submit').textContent = t(operation === 'rename' || operation === 'icon' ? 'save' : labels[operation]);
     $('#launcher-submit').classList.toggle('remove-confirm',operation === 'remove');
@@ -146,6 +148,10 @@
   }
 
   form.addEventListener('change', event => {
+    if (event.target.id === 'launcher-default') {
+      $('#launcher-profile-hint').textContent = t(event.target.checked ? 'guideLauncherUsual' : 'guideLauncherNew');
+      return;
+    }
     if (event.target.id === 'launcher-custom-color') {
       $('#launcher-color').hidden = !event.target.checked;
       return;
@@ -221,14 +227,19 @@
     $('#launcher-title').focus({preventScroll:true});
     void run('list');
   });
-  window.addEventListener('cusage-languagechange', () => {
+  function refreshView() {
     if (!panel.hidden) {
       title();
       list();
       renderPeers();
       setBusy(working);
     }
-  });
-  window.CusageLaunchers = {get busy() { return working; }};
-  dispatch('desktop_launchers_available').then(available => { nav.hidden = available !== true; }).catch(() => {});
+  }
+  window.addEventListener('cusage-languagechange', refreshView);
+  window.CusageLaunchers = {refreshView, get busy() { return working; }};
+  dispatch('desktop_launchers_available').then(available => {
+    nav.hidden = available !== true;
+    document.documentElement.toggleAttribute('data-desktop-launchers', !nav.hidden);
+    window.dispatchEvent(new Event('cusage-desktop-support'));
+  }).catch(() => {});
 })();

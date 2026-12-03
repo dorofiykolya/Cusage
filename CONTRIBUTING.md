@@ -39,6 +39,8 @@ python3 scripts/smoke.py
 
 On Windows use `py` for Python. The browser tests require Node 20+ and Chrome, Chromium or Edge. Set `CUSAGE_TEST_BROWSER` if the executable lives outside the usual locations. The smoke test runs against the compiled CLI, uses a temporary data directory and checks account separation and browser messages.
 
+The in-app walkthrough uses translated text in `ui/guide-locales.js` and screenshots of the same interface in `ui/guide-images`. After changing a pictured control, run `node scripts/guide-images.mjs` with the same test browser. It uses synthetic accounts for all seven languages and prints the image dimensions used by `ui/guide.js`.
+
 For a change to native Desktop session routing, run `python3 tests/macos/desktop_session_routing.py` in a logged-in macOS desktop session with Xcode Command Line Tools. It builds two temporary AppKit receiver processes with the same bundle ID, checks that a mismatched executable is rejected and verifies that the selected process alone receives the synthetic session link. The test uses its own data and runs independently of Claude Desktop.
 
 For a collector change, add a minimal synthetic fixture reproducing the layout. Verify that missing fields display as unknown and that a changed identity cannot update a previously bound account. Keep tokens, cookies, session transcripts, real email addresses and unredacted invoices out of fixtures and issues.

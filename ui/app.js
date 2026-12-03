@@ -119,6 +119,11 @@ function button(action, label, primary = false) {
   return `<button class="btn${primary ? ' primary' : ''}" type="button" data-action="${action}">${label}</button>`;
 }
 
+function guideLink(topic) {
+  const title = t('guide' + topic[0].toUpperCase() + topic.slice(1) + 'Title');
+  return `<button type="button" class="guide-link" data-open-guide="${topic}" aria-controls="user-guide" aria-label="${html(t('guideOpen') + ' · ' + title)}">${html(t('guideOpen'))}</button>`;
+}
+
 function removeAccountButton(a) {
   return `<button class="btn remove-account" type="button" data-action="request-remove" data-account-id="${html(a.id)}" aria-haspopup="dialog" aria-controls="remove-account-dialog">${t('removeAccount')}</button>`;
 }
@@ -241,6 +246,7 @@ function overview(a) {
     <div class="profile-heading"><h2 class="section-title">${t('limits')}</h2>${windows.length && a.code_paired ? usageButton(check) : ''}</div>
     ${windows.length ? `<div class="windows">${windows.map(meter).join('')}</div>
       ${check?.error ? `<p class="muted usage-error" role="status">${t('usageFailed')}. ${html(check.error)}</p>` : ''}` : firstUsage(a, check)}
+    ${guideLink('quota')}
   </section>
   ${profileInfo(a)}
   ${windows.length || hasSource || a.code_paired || a.browser_paired ? CusageWorkspaces.overview(a) : ''}
@@ -307,6 +313,7 @@ function codeResultHtml(result) {
 
 function render(force = false) {
   renderAccounts();
+  if (!$('#user-guide').hidden) { window.CusageGuide?.updateAction(); return; }
   if (!$('#launchers').hidden) {
     CusageChats.leave();
     return;
@@ -525,28 +532,31 @@ function pageStart(scroller) {
 }
 
 const utilityScroll = new Map();
+function utilityButton(panelId) {
+  return document.querySelector(`.rail [aria-controls="${panelId}"]`);
+}
 function openUtility(panelId) {
   const panel = $(`#${panelId}`);
   if (!panel.hidden) return false;
   const scroller = workspaceScroller();
   if ($('#content').hidden) closeUtility();
   else accountScroll = scroller.scrollTop;
-  CusageChats.leave();
+  if (panelId !== 'user-guide') CusageChats.leave();
   $('#content').hidden = true;
   $('#workspace').classList.add('showing-help');
   panel.hidden = false;
-  $(panelId === 'cli-help' ? '#open-cli-help' : '#open-launchers').setAttribute('aria-current', 'page');
+  utilityButton(panelId).setAttribute('aria-current', 'page');
   renderAccounts();
   scroller.scrollTop = utilityScroll.get(panelId) ?? pageStart(scroller);
   return true;
 }
 
 function closeUtility() {
-  const panel = ['cli-help', 'launchers'].map(id => document.getElementById(id)).find(p => !p.hidden);
+  const panel = document.querySelector('#workspace > section:not([hidden])');
   if (!panel) return false;
   utilityScroll.set(panel.id, workspaceScroller().scrollTop);
   panel.hidden = true;
-  $(panel.id === 'cli-help' ? '#open-cli-help' : '#open-launchers').removeAttribute('aria-current');
+  utilityButton(panel.id).removeAttribute('aria-current');
   $('#content').hidden = false;
   $('#workspace').classList.remove('showing-help');
   return true;

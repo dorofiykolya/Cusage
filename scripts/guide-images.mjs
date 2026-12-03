@@ -1,0 +1,155 @@
+// Regenerate the offline guide screenshots with: node scripts/guide-images.mjs
+// The Chromium fixture starts with an empty browser profile and all account data is synthetic.
+import {mkdir, writeFile} from 'node:fs/promises';
+import {openPage} from '../tests/chromium.mjs';
+
+const titles = {
+  en: 'Release notes', uk: 'Нотатки до випуску', de: 'Versionshinweise',
+  es: 'Notas de la versión', pt: 'Notas da versão', it: 'Note di rilascio', fr: 'Notes de version'
+};
+
+function installFixture(titles) {
+  const lang = new URL(location.href).searchParams.get('lang');
+  const time = Math.floor(Date.UTC(2026, 0, 8, 11) / 1000);
+  Date.now = () => time * 1000;
+  localStorage.setItem('cusage-theme', 'dark');
+  localStorage.setItem('cusage-language', lang);
+  const directory = '/Projects/Atlas';
+  const windowInfo = (key, used_percent, seconds) => ({
+    key, used_percent, reset_at:time + seconds, observed_at:time, source:'code'
+  });
+  const profiles = ['Work', 'Personal'].map(name => ({
+    id:name.toLowerCase(), name, verified_email:name.toLowerCase() + '@example.test',
+    code_paired:true, authenticated:true, sources:{code:time}, workspace_dir:directory,
+    windows:[windowInfo('five_hour', 24, 5400), windowInfo('seven_day', 68, 172800)]
+  }));
+  const launchers = [{name:'Personal', running:false, is_default:true, broken:false}];
+  window.__TAURI__ = {core:{invoke:async (cmd, {action, params} = {}) => {
+    if (cmd !== 'dispatch') return {mode:'portable', stage:'idle'};
+    switch (action) {
+      case 'get_language': return lang;
+      case 'auth_status': return {state:'idle'};
+      case 'list': return profiles;
+      case 'desktop_launchers_available': return true;
+      case 'desktop_launchers_list': return launchers;
+      case 'desktop_launchers_action': {
+        if (params.operation === 'add') {
+          launchers.unshift({name:params.name, running:false, is_default:params.default, broken:false});
+        }
+        if (params.operation === 'open') launchers.find(row => row.name === params.name).running = true;
+        return {ok:true, output:''};
+      }
+      case 'code_chat_list': return [];
+      case 'code_chat_desktop_discover': return {
+        launchers:['Work'], can_continue:true,
+        items:[{id:'atlas-notes', title:titles[lang], project:directory, source:'launcher', launcher:'Work'}]
+      };
+      case 'code_chat_desktop_continue': return {
+        opened:true, mode:'verify', email:profiles.find(row => row.id === params.target).verified_email, receipt:'example'
+      };
+      case 'usage_refresh': return profiles.find(row => row.id === params.id);
+    }
+  }}};
+}
+
+const cleanup = [];
+const browser = await openPage({after:callback => cleanup.push(callback), diagnostic:console.log});
+const {evaluate, send} = browser;
+const $ = selector => 'document.querySelector(' + JSON.stringify(selector) + ')';
+const click = selector => evaluate($(selector) + '.click()');
+async function until(expression) {
+  for (let i = 0; i < 120; i++) {
+    if (await evaluate(expression)) return;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  throw new Error('Screenshot fixture did not reach ' + expression);
+}
+const select = (selector, value) => evaluate(`{
+  const control = ${$(selector)}; control.value = ${JSON.stringify(value)};
+  control.dispatchEvent(new Event('change', {bubbles:true}));
+}`);
+
+const shots = [];
+async function capture(lang, name, column, first, last, padding = 0) {
+  const clip = await evaluate(`(() => {
+    document.activeElement?.blur();
+    const column = ${$(column)}.getBoundingClientRect();
+    const top = Math.floor(${$(first)}.getBoundingClientRect().top) - ${padding};
+    const bottom = Math.ceil(${$(last)}.getBoundingClientRect().bottom) + ${padding};
+    const left = Math.floor(column.left) - ${padding};
+    const right = Math.ceil(column.right) + ${padding};
+    if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) throw Error('Crop outside viewport');
+    return {x:left, y:top, width:right-left, height:bottom-top, scale:1};
+  })()`);
+  const {data} = await send('Page.captureScreenshot', {format:'png', clip});
+  shots.push({lang,name,clip,data});
+}
+
+try {
+  await send('Page.enable');
+  await send('Emulation.setTimezoneOverride', {timezoneId:'UTC'});
+  await send('Emulation.setDeviceMetricsOverride', {width:768, height:1750, deviceScaleFactor:2, mobile:false});
+  await send('Page.addScriptToEvaluateOnNewDocument', {source:`(${installFixture})(${JSON.stringify(titles)})`});
+  for (const lang of Object.keys(titles)) {
+    const url = new URL('../ui/index.html', import.meta.url);
+    url.searchParams.set('lang', lang);
+    await send('Page.navigate', {url:url.href});
+    await until(`document.documentElement?.lang === '${lang}' && ${$('[data-select="work"]')}`);
+    await click('[data-select="work"]');
+    await until(`${$('.windows .meter progress')}?.value === 76`);
+    await capture(lang, 'quota', '.windows', '.windows', '.windows', 0);
+    await click('#add');
+    await until($('[data-auth="start"]'));
+    await capture(lang, 'signin', '.auth-view', '#auth-title', '.auth-view .actions', 0);
+    await click('#open-launchers');
+    await until(`document.querySelectorAll('.launcher-row').length === 1 && !CusageLaunchers.busy`);
+    await click('[data-launcher-action="add"]');
+    await until(`${$('#launcher-dialog')}.open && !${$('#launcher-default')}.checked &&
+      !${$('.launcher-icon-options')}.open && !${$('#launcher-profile-hint')}.textContent.includes('guideLauncherNew')`);
+    await evaluate(`${$('#launcher-name')}.value = 'Work'`);
+    await capture(lang, 'launcher-setup', '#launcher-form', '#launcher-dialog-title', '#launcher-form .actions', 0);
+    await click('#launcher-submit');
+    await until(`document.querySelectorAll('.launcher-row').length === 2 && !CusageLaunchers.busy`);
+    await click('[data-launcher-action="open"][data-name="Work"]');
+    await until(`!!document.querySelector('.launcher-dot[data-state="on"]') && !CusageLaunchers.busy`);
+    await capture(lang, 'launchers', '#launcher-list', '#launchers .launcher-tools', '#launcher-list');
+    await click('[data-select="work"]');
+    await click('[data-page="settings"]');
+    await capture(lang, 'workspace', '.ws-directory', 'label[for="workspace-directory"]', '.ws-directory .actions', 8);
+    await click('[data-page="chats"]');
+    await until(`${$('#chat-desktop')} && !${$('#chat-desktop')}.disabled`);
+    await click('#chat-desktop');
+    await until(`${$('#chat-launcher-source')} && !${$('#chat-launcher-source')}.disabled`);
+    await select('#chat-launcher-source', 'Work');
+    await until(`${$('#chat-launcher-source')}.value === 'Work' && !${$('#chat-launcher-source')}.disabled`);
+    await click('[data-chat-id="atlas-notes"]');
+    await capture(lang, 'chats', '#chat-library', 'label[for="chat-launcher-source"]', '#chat-rows', 0);
+    await select('#chat-target', 'personal');
+    await click('#chat-continue');
+    await until(`${$('#chat-continue')}?.hasAttribute('aria-describedby')`);
+    await capture(lang, 'verify', '#chat-library', 'label[for="chat-target"]', '#chat-status', 0);
+  }
+  // Give every translation the same frame for a given figure. Preserve the original pixels
+  // and add a margin around the crop so buttons and labels are readable even on a narrow page.
+  for (const shot of shots) {
+    const translated = shots.filter(other => other.name === shot.name);
+    const width = (Math.max(...translated.map(other => other.clip.width)) + 32) * 2;
+    const height = (Math.max(...translated.map(other => other.clip.height)) + 32) * 2;
+    const data = await evaluate(`(async () => {
+      const image = new Image(); image.src = 'data:image/png;base64,' + ${JSON.stringify(shot.data)};
+      await image.decode();
+      const canvas = document.createElement('canvas'); canvas.width=${width}; canvas.height=${height};
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(${JSON.stringify(['workspace', 'launcher-setup'].includes(shot.name) ? '--surface' : '--canvas')});
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, (canvas.width-image.width)/2, (canvas.height-image.height)/2);
+      return canvas.toDataURL('image/webp', .95).split(',')[1];
+    })()`);
+    const dir = new URL('../ui/guide-images/' + shot.lang + '/', import.meta.url);
+    await mkdir(dir, {recursive:true});
+    await writeFile(new URL(shot.name + '.webp', dir), Buffer.from(data,'base64'));
+    if (shot.lang === 'en') console.log(shot.name, width, height);
+  }
+} finally {
+  for (const callback of cleanup) await callback();
+}

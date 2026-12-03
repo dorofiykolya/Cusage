@@ -572,8 +572,8 @@ test("an unconnected or last account can be removed and pending sign-in follows 
   assert.deepEqual(await evaluate("window.fixtureErrors"),[]);
 });
 
-async function openChats(t) {
-  const browser = await openDashboard(t);
+async function openChats(t, launcherSupport = false) {
+  const browser = await openDashboard(t, false, launcherSupport);
   const {evaluate} = browser;
   const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const destination = id => evaluate(`(() => {
@@ -1086,4 +1086,138 @@ test("changing the Desktop launcher source clears previous chat selections and s
   await click('#chat-refresh');
   await waitFor('!document.querySelector("#chat-refresh").disabled');
   assert.deepEqual(await last("code_chat_desktop_discover"), {id:"medium",launcher:"Studio"});
+});
+
+test("the offline illustrated guide displays every topic in seven languages and supports keyboard zoom", {timeout:45000}, async t => {
+  const {send,evaluate,waitFor} = await openDashboard(t,true,true);
+  const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  async function select(selector,value) {
+    await evaluate(`(() => {
+      const control = document.querySelector(${JSON.stringify(selector)});
+      control.value = ${JSON.stringify(value)};
+      control.dispatchEvent(new Event('change', {bubbles:true}));
+    })()`);
+  }
+  async function press(key,code) {
+    await send('Input.dispatchKeyEvent',{type:'keyDown',key,code:key,windowsVirtualKeyCode:code,
+      text:key === 'Enter' ? '\r' : ''});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',key,code:key,windowsVirtualKeyCode:code});
+  }
+  const images = `[...document.querySelectorAll('#user-guide img')].filter(img => img.checkVisibility())`;
+  const modal = `document.querySelector('#guide-image-dialog')`;
+  const illustrations = {
+    account:['signin.webp'], desktopChats:['chats.webp','verify.webp'],
+    launchers:['launcher-setup.webp','launchers.webp'], quota:['quota.webp'], workspace:['workspace.webp']
+  };
+  const topics = Object.keys(illustrations);
+
+  await waitFor('!document.querySelector("#open-launchers").hidden');
+  await click('#open-user-guide');
+  await waitFor('document.querySelector("#user-guide").checkVisibility()');
+  assert.deepEqual(await evaluate('[...document.querySelector("#guide-topic").options].map(o=>o.value).sort()'),topics);
+  assert.equal(await evaluate('document.querySelector("#open-user-guide").getAttribute("aria-current")'),'page');
+  await send('Emulation.setDeviceMetricsOverride',{width:320,height:820,deviceScaleFactor:1,mobile:false});
+  const translations = new Map(topics.map(topic => [topic,new Set()]));
+  for (const [index,language] of ['en','es','pt','it','de','uk','fr'].entries()) {
+    const theme = index % 2 ? 'dark' : 'light';
+    await select('#theme-choice',theme);
+    await select('#language-choice',language);
+    await waitFor(`document.documentElement.lang === ${JSON.stringify(language)}
+      && document.documentElement.dataset.theme === ${JSON.stringify(theme)} && !document.querySelector('#language-choice').disabled`);
+    for (const topic of topics) {
+      await select('#guide-topic',topic);
+      await waitFor(`${images}.length > 0 && ${images}.every(img => img.complete && img.naturalWidth > 0)`);
+      const article = await evaluate(`(() => {
+        const panel = document.querySelector('#user-guide');
+        const images = ${images};
+        return {alts:images.map(i=>i.alt.trim()), files:images.map(i=>new URL(i.currentSrc).pathname.split('/').pop()),
+          bundled:images.every(i=>i.currentSrc.startsWith(new URL('./guide-images/'+document.documentElement.lang+'/',document.baseURI).href)),
+          dimensions:images.every(i=>Number(i.getAttribute('width'))>0
+            && Number(i.getAttribute('width'))*i.naturalHeight === Number(i.getAttribute('height'))*i.naturalWidth),
+          fits:document.documentElement.scrollWidth <= innerWidth + 1
+            && images.every(i=>i.getBoundingClientRect().width <= panel.clientWidth+1)};
+      })()`);
+      assert.ok(article.bundled && article.fits,language+' '+topic+' should display a bundled image within the panel');
+      assert.ok(article.dimensions,language+' '+topic+' should reserve the image dimensions before decoding');
+      assert.ok(article.alts.every(Boolean),language+' '+topic+' should have descriptive image alternatives');
+      assert.deepEqual(article.files.sort(),illustrations[topic]);
+      translations.get(topic).add(article.alts.join(' '));
+    }
+  }
+  for (const [topic,values] of translations)
+    assert.equal(values.size,7,topic+' provides translated image descriptions');
+
+  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  await waitFor('!document.querySelector("#guide-article").getAnimations().length');
+  await select('#guide-topic','desktopChats');
+  assert.equal(await evaluate('document.querySelector("#guide-article").getAnimations().length'),0);
+  await evaluate('[...document.querySelectorAll("#user-guide [data-guide-zoom]")].at(-1).focus()');
+  await press('Enter',13);
+  await waitFor(`${modal}.matches(':modal') && ${modal}.contains(document.activeElement)
+    && ${modal}.querySelector('img').currentSrc.endsWith('/fr/verify.webp')`);
+  assert.ok(await evaluate(`${modal}.getAnimations().length === 0
+    && document.querySelector('#guide-image-scroll').scrollWidth > document.querySelector('#guide-image-scroll').clientWidth
+    && ${modal}.getBoundingClientRect().width <= innerWidth`),'enlarged image can be read by panning within the narrow dialog');
+  const oldAlt = await evaluate(`${modal}.querySelector('img').alt`);
+  await select('#language-choice','uk');
+  await waitFor(`${modal}.matches(':modal') && ${modal}.querySelector('img').alt !== ${JSON.stringify(oldAlt)}
+    && ${modal}.querySelector('img').currentSrc.endsWith('/uk/verify.webp')`);
+  await press('Escape',27);
+  await waitFor(`!${modal}.open && document.activeElement === [...document.querySelectorAll('#user-guide [data-guide-zoom]')].at(-1)`);
+  assert.deepEqual(await evaluate('fixtureErrors'),[]);
+});
+
+test("contextual guide returns to the selected Code conversation or the launcher list", async t => {
+  const {evaluate,waitFor,click,destination,last} = await openChats(t,true);
+  await click('#chat-desktop');
+  await waitFor('!!document.querySelector("[data-chat-id=desktop-one]")');
+  await click('[data-chat-id=desktop-one]');
+  await destination('low');
+  const link = '#chat-library [data-open-guide="desktopChats"]';
+  await click(link);
+  await waitFor('document.querySelector("#user-guide").checkVisibility() && document.querySelector("#guide-topic").value === "desktopChats"');
+  await evaluate('fixture.lastPoll=fixture.polls;fixture.poll()');
+  await waitFor('fixture.polls > fixture.lastPoll');
+  await click('#guide-back');
+  await waitFor('document.activeElement.matches(\'#chat-library [data-open-guide="desktopChats"]\')');
+  assert.deepEqual(await evaluate('[document.querySelector("[data-chat-id]:checked")?.dataset.chatId,document.querySelector("#chat-target")?.value]'),['desktop-one','low']);
+  await click(link);
+  await evaluate('fixture.records.splice(fixture.records.findIndex(r=>r.id==="low"),1);fixture.poll()');
+  await waitFor('!document.querySelector("[data-select=low]")');
+  await click('#guide-back');
+  await waitFor('document.querySelector("#chat-target")?.value === "" && document.querySelector("#chat-continue").disabled');
+  assert.equal(await last('code_chat_desktop_continue'),undefined);
+  await click('#open-launchers');
+  await click('#launchers [data-open-guide=launchers]');
+  await waitFor('document.querySelector("#user-guide").checkVisibility() && document.querySelector("#guide-topic").value === "launchers"');
+  await click('#guide-back');
+  await waitFor('document.activeElement.matches("#launchers [data-open-guide=launchers]")');
+  assert.equal(await evaluate('document.querySelector("#open-launchers").getAttribute("aria-current")'),'page');
+  assert.deepEqual(await evaluate('fixtureErrors'),[]);
+});
+
+test("the guide is available without an account on platforms without Desktop launchers", async t => {
+  const {evaluate,waitFor} = await openDashboard(t,true);
+  await evaluate('document.querySelector("#open-user-guide").click()');
+  await waitFor('document.querySelector("#user-guide").checkVisibility()');
+  assert.deepEqual(await evaluate('[...document.querySelector("#guide-topic").options].map(o=>o.value).sort()'),['account','quota','workspace']);
+  await evaluate('const topic = document.querySelector("#guide-topic");topic.value="workspace";topic.dispatchEvent(new Event("change"))');
+  await evaluate('document.querySelector("#guide-go").click()');
+  await waitFor('document.activeElement.matches(\'[data-auth="start"]\')');
+  assert.equal(await evaluate('fixture.calls.some(c=>c.action==="auth_start")'),false);
+  assert.deepEqual(await evaluate('fixtureErrors'),[]);
+});
+
+test("the guide takes a connected account to quota, workspace or local chats without opening Claude", async t => {
+  const {evaluate,waitFor,click,last} = await openChats(t,true);
+  for (const [topic,target] of [['quota','#content h1'],['workspace','#workspace-directory'],['desktopChats','#chat-desktop']]) {
+    await click('#open-user-guide');
+    await evaluate(`{ const select = document.querySelector("#guide-topic");select.value=${JSON.stringify(topic)};select.dispatchEvent(new Event("change")); }`);
+    await click('#guide-go');
+    await waitFor(`document.activeElement.matches(${JSON.stringify(target)}) && document.activeElement.checkVisibility()`);
+  }
+  assert.equal(await evaluate('document.querySelector("#accounts [aria-current=page]").dataset.select'),'medium');
+  assert.equal(await last('code_chat_desktop_continue'),undefined);
+  assert.equal(await last('workspace_open_default'),undefined);
+  assert.deepEqual(await evaluate('fixtureErrors'),[]);
 });

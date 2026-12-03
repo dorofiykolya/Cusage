@@ -173,6 +173,7 @@ const CusageChats = (() => {
       <div class="chat-modes">${btn('code','Claude Code',`aria-pressed="${code}" ${disabled}`)}${btn('chat','Claude Chat',`aria-pressed="${!code}" ${disabled}`)}</div>
       ${(connected && !s.preview || desktop) ? btn('refresh',t('chatRefresh'),disabled) : ''}</div>
       <h2 id="chat-heading" class="section-title chat-heading">${html(heading)}</h2>
+      ${code && (!s.preview || desktop) ? guideLink('desktopChats') : ''}
       ${!showList ? `<p class="chat-intro muted">${t('chatNoCode')}</p><div class="actions" data-ws-section="${html(s.id)}">${discoveryButtons(disabled)}${CusageWorkspaces.loginButton()}</div>` : `
       ${code && s.preview ? `<p class="chat-intro muted">${html(desktop ? t(s.preview.canContinue ? 'chatDesktopInfo' : 'chatDesktopMacOnly') : t('chatDeviceInfo',{account:source}))}</p>` : ''}
       ${desktop && s.preview.launchers.length ? `<div><label for="chat-launcher-source">${t('chatLauncherSource')}</label>
@@ -227,15 +228,39 @@ const CusageChats = (() => {
     for (const id of s.selected) if (!ids.has(id)) s.selected.delete(id);
   }
 
-  async function run(s, work) {
+  function run(s, work) {
     if (s !== view || s.busy) return;
     s.busy = true;
     jobs++;
     s.error = s.note = '';
     paint(s);
-    try { await work(); }
-    catch (err) { s.error = t('failed',{error:err?.message || String(err)}); }
-    finally { jobs--; s.busy = false; paint(s); }
+    s.pending = (async () => {
+      try { await work(); }
+      catch (err) { s.error = t('failed',{error:err?.message || String(err)}); }
+      finally { jobs--; s.busy = false; paint(s); }
+    })();
+    return s.pending;
+  }
+
+  async function focusDesktopSearch() {
+    const s = view;
+    const focus = document.activeElement;
+    const stillHere = () => s === view && !document.querySelector('#content').hidden && document.activeElement === focus;
+    if (!s) return;
+    await s.pending;
+    if (!stillHere()) return;
+    if (s.mode !== 'code' || s.archived || (s.preview && !desktopPreview(s))) {
+      await run(s, async () => {
+        resetList(s);
+        s.mode = 'code';
+        s.archived = false;
+        s.items = [];
+        await load(s);
+      });
+      if (!stillHere()) return;
+    }
+    const control = document.querySelector('#chat-desktop, #chat-launcher-source, #chat-filter');
+    if (control) pointToGuideControl(control);
   }
 
   function resetList(s) {
@@ -425,5 +450,5 @@ const CusageChats = (() => {
     });
   });
 
-  return {mount,leave,signature,get busy() { return jobs > 0; }};
+  return {mount,leave,signature,focusDesktopSearch,get busy() { return jobs > 0; }};
 })();

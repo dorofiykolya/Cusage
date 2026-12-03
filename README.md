@@ -18,6 +18,8 @@ A local dashboard and CLI for people who use several Claude subscriptions. See w
 
 The GUI and CLI come together. Select **CLI guide** in the left menu. The guide opens in the right pane, where you can copy commands that work from any directory. Select an account to return to its details. **Enable cusage command** makes the short name available in a new terminal. The guide previews the user-level PATH or shell configuration change.
 
+For a visual walkthrough, open **How to use Cusage** in the sidebar or **How to use this** beside a control. Pick a task to see its steps with screenshots in your language. Click a picture to enlarge it and press Escape to close it. **Back** returns to the screen you were on. The guide works offline, including before you connect your first account. On macOS it also shows how to open two Desktop accounts and continue a saved Code chat under another subscription.
+
 **Homebrew on macOS**
 
 ```sh

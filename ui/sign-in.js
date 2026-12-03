@@ -77,7 +77,7 @@ const signIn = (() => {
         ${secondary('extension','authExtension')}
         ${account ? `<div class="auth-remove">${removeAccountButton(account)}</div>` : ''}`;
     }
-    return `<section class="first auth-view" aria-labelledby="auth-title">${heading}${body}</section>`;
+    return `<section class="first auth-view" aria-labelledby="auth-title">${heading}${body}${guideLink('account')}</section>`;
   }
 
   async function extension(attempt) {

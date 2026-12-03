@@ -43,7 +43,7 @@
     overview(account) {
       const preview = account.workspace_dir ? `<code class="path">${html(account.workspace_dir)}</code>` : label('unset');
       return `<section class="section" data-ws-section="${html(account.id)}"><h2 class="section-title">${label('workspace')}</h2>
-        <div class="box ws-panel">${chatActions(account)}<div class="ws-launch ws-project"><p class="ws-path">${preview}</p>${projectActions(account)}</div></div></section>`;
+        <div class="box ws-panel">${chatActions(account)}<div class="ws-launch ws-project"><p class="ws-path">${preview}</p>${projectActions(account)}</div></div>${guideLink('workspace')}</section>`;
     },
     settings(account) {
       return `<section class="section" data-ws-section="${html(account.id)}"><h2 class="section-title">${label('workspace')}</h2>
@@ -52,7 +52,7 @@
           ${button('choose', 'choose')}</div><div class="actions">${button('save', 'save')}<button type="button" class="btn" data-ws-action="clear"${account.workspace_dir ? '' : ' disabled'}>${label('clear')}</button></div>
           <p class="muted">${label('shared')}</p></div>
           <div class="ws-launch">${projectActions(account)}${button('login', 'login')}</div>${chatActions(account)}
-        </div></section>`;
+        </div>${guideLink('workspace')}</section>`;
     },
   };
 
