@@ -51,7 +51,7 @@ pub(crate) fn projection<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> 
     }
     let mut bytes = Vec::with_capacity(meta.len() as usize);
     file.take(MAX + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 != meta.len() {
+    if bytes.len() as u64 != meta.len() || bytes.trim_ascii_start().first() != Some(&b'{') {
         return Ok(None);
     }
     Ok(serde_json::from_slice(&bytes).ok())
@@ -113,6 +113,7 @@ fn stamp(path: &Path) -> Result<Option<Stamp>> {
 #[derive(PartialEq, Eq)]
 struct Inputs {
     profile: PathBuf,
+    desktop: PathBuf,
     email: String,
     files: [Option<Stamp>; 3],
 }
@@ -131,74 +132,87 @@ impl Binding {
     }
 
     pub(super) fn index(&mut self, id: &str, desktop: &Path) -> Result<Option<PathBuf>> {
-        let row = self
-            .db
-            .prepare_cached(
-                "SELECT COALESCE(p.profile_id,a.id),i.email
+        lookup(&self.db, &mut self.cached, id, desktop)
+    }
+}
+
+pub(crate) fn index_in(db: &Connection, id: &str, desktop: &Path) -> Result<Option<PathBuf>> {
+    lookup(db, &mut None, id, desktop)
+}
+
+fn lookup(
+    db: &Connection,
+    cached: &mut Option<(Inputs, Option<PathBuf>)>,
+    id: &str,
+    desktop: &Path,
+) -> Result<Option<PathBuf>> {
+    let row = db
+        .prepare_cached(
+            "SELECT COALESCE(p.profile_id,a.id),i.email
             FROM accounts a JOIN identities i ON i.account_id=a.id
             LEFT JOIN account_code_profiles p ON p.account_id=a.id WHERE a.id=?1",
-            )?
-            .query_row([id], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-            })
-            .optional()?;
-        let Some((profile, email)) = row else {
-            return Ok(None);
-        };
-        let managed = crate::code::profile_path(&profile)?;
-        let code = desktop.join("code");
-        if !real_dir(desktop)?
-            || !real_dir(&code)?
-            || !real_dir(
-                managed
-                    .parent()
-                    .context("Missing managed profile directory")?,
-            )?
-            || !real_dir(&managed)?
-        {
-            return Ok(None);
-        }
-        let pair_file = managed.join("cusage-account.json");
-        let desktop_file = desktop.join("config.json");
-        let code_file = code.join(".claude.json");
-        let stamps = || -> Result<_> {
-            Ok([
-                stamp(&pair_file)?,
-                stamp(&desktop_file)?,
-                stamp(&code_file)?,
-            ])
-        };
-        let inputs = Inputs {
-            profile: managed,
-            email,
-            files: stamps()?,
-        };
-        if let Some((key, result)) = &self.cached {
-            if key == &inputs {
-                return Ok(result.clone());
-            }
-        }
-        let result = match (
-            projection(&pair_file)?,
-            projection(&desktop_file)?,
-            projection::<CodeConfig>(&code_file)?.and_then(|c| c.oauth_account),
-        ) {
-            (Some(pair), Some(config), Some(account)) => {
-                namespace(config, account, pair, &inputs.email).map(|(person, org)| {
-                    desktop
-                        .join("claude-code-sessions")
-                        .join(person.to_string())
-                        .join(org.to_string())
-                })
-            }
-            _ => None,
-        };
-        if inputs.files != stamps()? {
-            return Ok(None);
-        }
-        self.cached = Some((inputs, result.clone()));
-        Ok(result)
+        )?
+        .query_row([id], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })
+        .optional()?;
+    let Some((profile, email)) = row else {
+        return Ok(None);
+    };
+    let managed = crate::code::profile_path(&profile)?;
+    let code = desktop.join("code");
+    if !real_dir(desktop)?
+        || !real_dir(&code)?
+        || !real_dir(
+            managed
+                .parent()
+                .context("Missing managed profile directory")?,
+        )?
+        || !real_dir(&managed)?
+    {
+        return Ok(None);
     }
+    let pair_file = managed.join("cusage-account.json");
+    let desktop_file = desktop.join("config.json");
+    let code_file = code.join(".claude.json");
+    let stamps = || -> Result<_> {
+        Ok([
+            stamp(&pair_file)?,
+            stamp(&desktop_file)?,
+            stamp(&code_file)?,
+        ])
+    };
+    let inputs = Inputs {
+        profile: managed,
+        desktop: desktop.to_owned(),
+        email,
+        files: stamps()?,
+    };
+    if let Some((key, result)) = &*cached {
+        if key == &inputs {
+            return Ok(result.clone());
+        }
+    }
+    let result = match (
+        projection(&pair_file)?,
+        projection(&desktop_file)?,
+        projection::<CodeConfig>(&code_file)?.and_then(|c| c.oauth_account),
+    ) {
+        (Some(pair), Some(config), Some(account)) => {
+            namespace(config, account, pair, &inputs.email).map(|(person, org)| {
+                desktop
+                    .join("claude-code-sessions")
+                    .join(person.to_string())
+                    .join(org.to_string())
+            })
+        }
+        _ => None,
+    };
+    if inputs.files != stamps()? {
+        return Ok(None);
+    }
+    *cached = Some((inputs, result.clone()));
+    Ok(result)
 }
 
 #[cfg(test)]

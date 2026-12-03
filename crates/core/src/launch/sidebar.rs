@@ -29,7 +29,7 @@ pub(crate) fn with_synced_profile(
                 Ok(passive())
             };
         };
-        let profile = lock_profile(&account_root(id, "desktop")?, "desktop")?;
+        let profile = lock_account_profile(id, "desktop")?;
         return switch_profile(
             Target::Managed(&profile),
             &program,

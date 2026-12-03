@@ -14,6 +14,7 @@ pub mod finder;
 pub mod integration;
 pub mod language;
 pub mod launch;
+pub use launch::desktop_binding;
 #[cfg(target_os = "macos")]
 mod mac_process;
 pub mod multi_desktop;
@@ -104,6 +105,10 @@ fn database() -> Result<Connection> {
             account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, sequence INTEGER UNIQUE NOT NULL
         );
         CREATE TABLE IF NOT EXISTS account_code_profiles (account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, profile_id TEXT NOT NULL UNIQUE);
+        CREATE TABLE IF NOT EXISTS account_desktop_routes (
+            account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+            slot_key TEXT NOT NULL UNIQUE, receipt TEXT
+        );
         CREATE TABLE IF NOT EXISTS retired_accounts (
             sequence INTEGER PRIMARY KEY, id_hash BLOB NOT NULL UNIQUE,
             profile_hash BLOB NOT NULL, pairing_sequence INTEGER NOT NULL, pending_profile TEXT

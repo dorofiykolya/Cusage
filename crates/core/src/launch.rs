@@ -1,4 +1,5 @@
 //! Launch the selected dashboard record in its own persistent application profile.
+pub mod desktop_binding;
 mod editor;
 #[cfg(target_os = "macos")]
 mod finder;
@@ -64,7 +65,9 @@ fn launch_for(
     target: &'static str,
     launch: impl FnOnce(&Path, bool) -> Result<()>,
 ) -> Result<Opened> {
-    launch_at(&account_root(id, target)?, target, launch)
+    let profile = lock_account_profile(id, target)?;
+    launch(&profile.path, profile.first_launch)?;
+    profile.opened(target)
 }
 
 fn account_root(id: &str, target: &str) -> Result<PathBuf> {
@@ -75,7 +78,24 @@ fn account_root(id: &str, target: &str) -> Result<PathBuf> {
     if cfg!(windows) && !data.try_exists()? {
         private_dir(&data).context(PRIVATE_DIR)?;
     }
+    #[cfg(target_os = "macos")]
+    if target == "desktop" {
+        return ensure_profile_root(&data, &desktop_root(&data, id)?);
+    }
     profile_root(&data, id)
+}
+
+fn lock_account_profile(id: &str, target: &str) -> Result<LockedProfile> {
+    let root = account_root(id, target)?;
+    let profile = lock_profile(&root, target)?;
+    #[cfg(target_os = "macos")]
+    if target == "desktop" {
+        ensure!(
+            desktop_profile_path(id)? == profile.path,
+            desktop_binding::CHANGED
+        );
+    }
+    Ok(profile)
 }
 
 fn launch_data(target: &str) -> Result<PathBuf> {
@@ -94,24 +114,43 @@ fn launch_data(target: &str) -> Result<PathBuf> {
 fn profile_path(data: &Path, id: &str) -> PathBuf {
     // IDs remain reserved after removal. Renaming keeps a profile and a newly
     // added account with the same display name gets a different directory.
-    let key: String = crate::digest(id)
+    data.join("launch-profiles").join(default_slot(id))
+}
+
+fn default_slot(id: &str) -> String {
+    crate::digest(id)
         .iter()
         .map(|b| format!("{b:02x}"))
-        .collect();
-    data.join("launch-profiles").join(key)
+        .collect()
 }
 
 pub(crate) fn desktop_profile_path(id: &str) -> Result<PathBuf> {
-    Ok(profile_path(&launch_data("desktop")?, id).join("desktop"))
+    let data = launch_data("desktop")?;
+    #[cfg(target_os = "macos")]
+    let root = desktop_root(&data, id)?;
+    #[cfg(not(target_os = "macos"))]
+    let root = profile_path(&data, id);
+    Ok(root.join("desktop"))
+}
+
+#[cfg(target_os = "macos")]
+fn desktop_root(data: &Path, id: &str) -> Result<PathBuf> {
+    Ok(data
+        .join("launch-profiles")
+        .join(desktop_binding::slot(&crate::database()?, id)?))
 }
 
 fn profile_root(data: &Path, id: &str) -> Result<PathBuf> {
-    let root = profile_path(data, id);
-    private_dir(&data.join("launch-profiles")).context(PRIVATE_DIR)?;
-    private_dir(&root).context(PRIVATE_DIR)?;
-    Ok(root)
+    ensure_profile_root(data, &profile_path(data, id))
 }
 
+fn ensure_profile_root(data: &Path, root: &Path) -> Result<PathBuf> {
+    private_dir(&data.join("launch-profiles")).context(PRIVATE_DIR)?;
+    private_dir(root).context(PRIVATE_DIR)?;
+    Ok(root.to_owned())
+}
+
+#[cfg(test)]
 fn launch_at(
     root: &Path,
     target: &'static str,

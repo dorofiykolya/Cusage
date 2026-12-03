@@ -369,25 +369,38 @@ fn external_inventory(
             }
         };
         #[cfg(target_os = "macos")]
-        let scan = if with_finder && !default {
-            (|| {
-                let desktop = crate::launch::desktop_profile_path(account)?;
-                let Some(index) = crate::desktop_switch::index(account, &desktop)? else {
-                    return Ok(desktop_sessions::SyncInventory::default());
+        let scan = (|| {
+            if default {
+                return if with_finder {
+                    // Finder's authenticated namespace was scanned above.
+                    desktop_sessions::sync_launchers_inventory(account)
+                } else {
+                    legacy()
                 };
-                let location = crate::finder::Location {
-                    config: desktop.join("code"),
-                    desktop,
-                    index,
-                };
-                desktop_sessions::bound_inventory(&location, "enrolled", false)
-            })()
-        } else if with_finder {
-            // Ordinary Desktop has already been scanned in its authenticated namespace.
-            desktop_sessions::sync_launchers_inventory(account)
-        } else {
-            legacy()
-        };
+            }
+            let rebound = db
+                .prepare_cached("SELECT 1 FROM account_desktop_routes WHERE account_id=?1")?
+                .exists([account])?;
+            if !with_finder && !rebound {
+                return legacy();
+            }
+            let desktop = crate::launch::desktop_profile_path(account)?;
+            let Some(index) = crate::desktop_switch::index(account, &desktop)? else {
+                return Ok(desktop_sessions::SyncInventory::default());
+            };
+            let location = crate::finder::Location {
+                config: desktop.join("code"),
+                desktop,
+                index,
+            };
+            let mut scan =
+                desktop_sessions::bound_inventory(&location, "enrolled", device.is_some())?;
+            if !with_finder && device.is_none() {
+                let ids = desktop_sessions::library::prepared_ids(db, account)?;
+                scan.rows.retain(|row| ids.contains(&row.id));
+            }
+            Ok(scan)
+        })();
         #[cfg(not(target_os = "macos"))]
         let scan = legacy();
         match scan {
@@ -423,7 +436,12 @@ fn device_inventory(
         return Ok(());
     }
     let canonical = device.canonicalize()?;
-    if canonical.starts_with(crate::data_dir()?.canonicalize()?.join("claude-code")) {
+    let data = crate::data_dir()?.canonicalize()?;
+    // Private Desktop slots are native sources with namespace checks, including
+    // when a shell inherited their CLAUDE_CONFIG_DIR.
+    if canonical.starts_with(data.join("claude-code"))
+        || (cfg!(target_os = "macos") && canonical.starts_with(data.join("launch-profiles")))
+    {
         return Ok(());
     }
     let rows = entries(&device.join(PROJECTS), None)?;
