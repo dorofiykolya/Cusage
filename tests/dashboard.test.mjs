@@ -195,6 +195,12 @@ test("chat, browser and editor launch for the selected account", {timeout:45000}
     verified_email:"second@example.test"}); fixture.poll()`);
   await evaluate(`document.querySelector('[data-select="medium"]').click()`);
   await waitFor(`document.querySelector('.ws-panel')?.textContent.includes('second@example.test')`);
+  assert.equal(await evaluate("document.querySelector('#ws-signin-help').open"),false);
+  await evaluate(`document.querySelector('#ws-signin-summary').click()`);
+  assert.ok(await evaluate(`document.querySelector('#ws-signin-help').open &&
+    ['phone','browser','SSO'].every(word=>document.querySelector('#ws-signin-help').innerText.includes(word))`));
+  await evaluate(`render(true)`);
+  assert.ok(await evaluate("document.querySelector('#ws-signin-help').open"));
   for (const [control, expected] of [['open','workspace_open_default'],['web','workspace_open_web'],['editor','workspace_open_editor']]) {
     await evaluate(`document.querySelector('[data-ws-action="${control}"]').click()`);
     await waitFor(`fixture.calls.some(c=>c.action==="${expected}" && c.params.id==="medium")`);

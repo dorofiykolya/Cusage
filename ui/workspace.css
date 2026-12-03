@@ -22,6 +22,18 @@
   gap: 12px;
   overflow-wrap: anywhere;
 }
+.ws-signin-help {
+  font-size: var(--text-control);
+  line-height: 1.5;
+}
+.ws-signin-help summary {
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 550;
+}
+.ws-signin-help p {
+  margin: 8px 0 0;
+}
 .ws-launch + .ws-launch,
 .ws-project {
   border-block-start: 1px solid var(--line);

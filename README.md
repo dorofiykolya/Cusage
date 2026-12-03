@@ -87,15 +87,19 @@ The collector recognizes English labels on personal subscription pages. Workspac
 
 Select the account in the sidebar and open **Overview → Workspace**.
 
-- **Open Claude** opens or activates a Claude Desktop profile dedicated to that Cusage account on supported installations. On first use, sign in with the email shown in Cusage and enter the email code in that same Desktop window. Your usual Claude Desktop window can stay open.
-- **Open in browser** opens Claude in a separate, saved Chrome, Edge or Chromium profile for the account. Use this option for Google or SSO sign-in. Cusage also uses this route when it cannot launch a supported isolated Desktop installation.
+- **Open Claude** opens or activates a Claude Desktop profile dedicated to that Cusage account on supported installations. On first use, sign in with the account shown in Cusage.
+- **Open in browser** opens Claude in a separate, saved Chrome, Edge or Chromium profile for the account. Cusage also uses this route when it cannot launch a supported isolated Desktop installation.
 - **Open in VS Code** opens the configured project in a separate editor window with the account’s verified Claude Code profile. Choose the project folder when prompted. The window can use your installed VS Code extensions. If needed, install the official Claude Code extension there.
+
+**First Desktop sign-in with other windows open.** Enter the address in the new Claude window and choose **Continue with email**. Open the link in Claude’s email on your phone. Enter the code shown on the phone on the computer screen where you requested the email. If Claude opened a browser for sign-in, complete the steps there, then check the email address in the intended Desktop window. Use your organization’s sign-in if it requires SSO. [Claude’s sign-in instructions](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account)
+
+On macOS, a browser may return to a different open Claude window. If the intended profile still asks for sign-in, you can keep working in the other windows. When convenient, finish any active sessions, quit the other Claude instances normally and retry with only the intended profile open. Reopen the other profiles after sign-in. [Multi-desktop sign-in notes](https://github.com/jackson-cmd/claude-multi-desktop#signing-in)
 
 Chat and Claude Code have separate sign-ins. Complete Chat sign-in once per account in each app you use. On later launches the same profile keeps its Chat session until Claude asks you to sign in again.
 
 ### Shared Desktop launchers on macOS
 
-Open **⋯ → Desktop launchers** and create a launcher named `Work`. Choose a coloured letter, a Claude icon with a badge, or your own picture. Choose the default Desktop account for a shortcut to your ordinary Claude sign-in. For a new profile, open the launcher and sign in there. Both windows can stay open. Finder and Spotlight show the launchers in `~/Applications`. Drag a launcher to the Dock for quick access. A running Claude window uses Claude’s own icon.
+Open **⋯ → Desktop launchers** and create a launcher named `Work`. Choose a coloured letter, a Claude icon with a badge, or your own picture. Choose the default Desktop account for a shortcut to your ordinary Claude sign-in. For a new profile, open the launcher and follow the first Desktop sign-in steps above. Finder and Spotlight show the launchers in `~/Applications`. Drag a launcher to the Dock for quick access. A running Claude window uses Claude’s own icon.
 
 Each launcher opens its own Desktop account folder. The **Code** tabs share the local `~/.claude` setup, including settings, skills, hooks, memory, local transcript storage and the running session list. Choose this mode for accounts between which you want to share that data. The existing **Open Claude** action on an individual Cusage account uses its isolated profile. A launcher’s name is a label you choose. Check the signed-in address in its window.
 
