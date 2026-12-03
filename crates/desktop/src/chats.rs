@@ -192,13 +192,19 @@ impl Picker {
                     json!({"items":items, "can_continue":cfg!(target_os = "macos"), "launchers":launchers}),
                 )
             }
-            "code_chat_desktop_continue" => {
+            "code_chat_desktop_continue" | "code_chat_open_desktop" => {
                 let chat = field("chat")?;
-                let target = field("target")?;
-                let entry = self
-                    .desktop
-                    .selected(id, chat)
-                    .context("Find Desktop Code sessions again before continuing")?;
+                let managed = action == "code_chat_open_desktop";
+                let target = if managed { id } else { field("target")? };
+                let indexed = if managed {
+                    None
+                } else {
+                    Some(
+                        self.desktop
+                            .selected(id, chat)
+                            .context("Find Desktop Code sessions again before continuing")?,
+                    )
+                };
                 let mut pending = self.handoff.lock().unwrap_or_else(|p| p.into_inner());
                 if let Some(receipt) = p.get("receipt") {
                     let receipt = receipt
@@ -217,7 +223,10 @@ impl Picker {
                     Ok(json!(ticket.finish()?))
                 } else {
                     *pending = None;
-                    let ticket = core::desktop_handoff::begin(id, target, &entry)?;
+                    let ticket = match indexed {
+                        Some(entry) => core::desktop_handoff::begin(id, target, &entry)?,
+                        None => core::desktop_handoff::begin_managed(id, chat)?,
+                    };
                     let response = json!({"mode":"verify","opened":true,"receipt":ticket.receipt,"email":ticket.email});
                     *pending = Some(ticket);
                     Ok(response)

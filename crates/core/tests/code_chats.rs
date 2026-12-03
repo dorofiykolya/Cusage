@@ -174,6 +174,7 @@ fn isolated_session_copy_fork_archive_and_restore() -> Result<()> {
         .is_file());
     fs::write(&source, &lines)?;
     check_import_from_local_history(root, &a, &pa)?;
+    check_bulk_sync(root, &program, &project)?;
     let mut changed: Value = serde_json::from_slice(&fs::read(pb.join("fixture-status"))?)?;
     changed["projectsDirectory"] = json!(pa.join("projects"));
     fs::write(pb.join("fixture-status"), changed.to_string())?;
@@ -294,5 +295,156 @@ fn check_import_from_local_history(root: &Path, account: &str, destination: &Pat
         .to_string()
         .contains("already in the selected"));
     env::set_var("CLAUDE_CONFIG_DIR", &local);
+    Ok(())
+}
+
+fn check_bulk_sync(root: &Path, program: &Path, project: &Path) -> Result<()> {
+    use chats::sync;
+    const OTHER: &str = "cdeebbbb-7777-4123-8aaa-8888aabbaabb";
+    let (a, pa) = account("Sync A", "sync-a@example.test", program, project)?;
+    let (b, pb) = account("Sync B", "sync-b@example.test", program, project)?;
+    let (c, pc) = account("Sync C", "sync-c@example.test", program, project)?;
+    let group = vec![c.clone(), b.clone(), a.clone()];
+    let mut sorted = group.clone();
+    sorted.sort();
+    let chat_path = |dir: &Path, id: &str| dir.join("projects/bucket").join(format!("{id}.jsonl"));
+    for dir in [&pa, &pb, &pc] {
+        fs::create_dir_all(dir.join("projects/bucket"))?;
+    }
+    let a_chat = chat_path(&pa, ID);
+    let b_chat = chat_path(&pb, ID);
+    let c_chat = chat_path(&pc, ID);
+    let message = |id: &str, content: &str| {
+        format!(
+            "{}\n",
+            json!({"type":"user","sessionId":id,"cwd":project,"message":{"content":content}})
+        )
+    };
+    let first = message(ID, "Initial discussion");
+    fs::write(&a_chat, &first)?;
+    fs::write(chat_path(&pc, OTHER), message(OTHER, "Separate chat"))?;
+    let initial = sync::status()?;
+    assert!(initial.accounts.is_empty());
+    assert!(!initial.automatic);
+    assert!(initial.last_run.is_none());
+    sync::tick()?;
+    assert!(!b_chat.exists());
+    assert!(sync::configure(std::slice::from_ref(&a), true, false).is_err());
+    let prefs = sync::configure(&group, true, false)?;
+    assert_eq!(prefs.accounts, sorted);
+    let state = |s: &sync::Status, id: &str, target: &str| {
+        s.items
+            .iter()
+            .find(|i| i.id == id && i.target == target)
+            .map(|i| i.state.clone())
+            .unwrap()
+    };
+    let report = sync::run(false)?;
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    assert!(report.last_run.is_some());
+    assert_eq!(report.items.len(), 6);
+    assert_eq!(state(&report, ID, &b), "copied");
+    assert_eq!(state(&report, OTHER, &a), "copied");
+    let received = report
+        .items
+        .iter()
+        .find(|i| i.id == ID && i.target == b)
+        .unwrap();
+    assert_eq!(received.source, a);
+    assert_eq!(received.title, "Initial discussion");
+    let unchanged_time = fs::metadata(&b_chat)?.modified()?;
+    let repeated = sync::run(false)?;
+    assert_eq!(fs::metadata(&b_chat)?.modified()?, unchanged_time);
+    let current = repeated
+        .items
+        .iter()
+        .find(|i| i.id == ID && i.target == b)
+        .unwrap();
+    assert_eq!(current.state, "current");
+    assert_eq!(current.at, received.at);
+    assert_eq!(current.source, a);
+    let next = format!("{first}{}", message(ID, "Continued on B"));
+    fs::write(&b_chat, &next)?;
+    sync::tick()?;
+    assert_eq!(
+        fs::read_to_string(&a_chat)?,
+        first,
+        "periodic scan respects its deadline"
+    );
+    fs::write(
+        pb.join("fixture-agents"),
+        json!([{"sessionId":ID}]).to_string(),
+    )?;
+    let pending = sync::run(false)?;
+    assert_eq!(state(&pending, ID, &a), "pending");
+    assert_eq!(fs::read_to_string(&a_chat)?, first);
+    fs::write(pb.join("fixture-agents"), "[]")?;
+    let db = rusqlite::Connection::open(root.join("data/usage.sqlite3"))?;
+    db.execute("UPDATE code_sync_settings SET last_run=0", [])?;
+    sync::tick()?;
+    let updated = sync::status()?;
+    assert_eq!(state(&updated, ID, &a), "updated");
+    assert_eq!(fs::read_to_string(&c_chat)?, next);
+    // Subsequent turns on a different subscription travel back through the same group.
+    let continued = format!("{next}{}", message(ID, "Continued on A"));
+    fs::write(&a_chat, &continued)?;
+    sync::run(false)?;
+    assert_eq!(fs::read_to_string(&b_chat)?, continued);
+    // A divergent history blocks the whole conversation but leaves unrelated chats usable.
+    let divergent = format!("{first}{}", message(ID, "Independent branch"));
+    fs::write(&b_chat, &divergent)?;
+    let conflict = sync::run(false)?;
+    assert_eq!(state(&conflict, ID, &b), "conflict");
+    assert_eq!(fs::read_to_string(&b_chat)?, divergent);
+    assert_eq!(fs::read_to_string(&a_chat)?, continued);
+    assert_eq!(state(&conflict, OTHER, &c), "current");
+    chats::archive(&b, OTHER)?;
+    assert_eq!(state(&sync::run(false)?, OTHER, &b), "archived");
+    assert!(!chat_path(&pb, OTHER).exists());
+    chats::delete_archived(&b, OTHER)?;
+    assert_eq!(state(&sync::run(false)?, OTHER, &b), "archived");
+    assert!(!chat_path(&pb, OTHER).exists());
+    // No source path changes when a scheduled task is launched in a different environment.
+    let local = root.join("enrolled-local");
+    env::set_var("CLAUDE_CONFIG_DIR", &local);
+    sync::configure(&group, false, true)?;
+    env::set_var("CLAUDE_CONFIG_DIR", root.join("other"));
+    sync::configure(&group, false, true)?;
+    let stored: String = db.query_row("SELECT device FROM code_sync_settings", [], |r| r.get(0))?;
+    assert_eq!(PathBuf::from(stored), local);
+    // Isolate ordinary Desktop via XDG before exercising the real device scanner.
+    #[cfg(target_os = "linux")]
+    {
+        const LOCAL: &str = "243b3280-6dc5-4579-a3fb-622a3cd64c98";
+        env::set_var("XDG_CONFIG_HOME", root.join("xdg-config"));
+        env::set_var("XDG_DATA_HOME", root.join("xdg-data"));
+        fs::create_dir_all(local.join("projects/bucket"))?;
+        let path = chat_path(&local, LOCAL);
+        let text = message(LOCAL, "Terminal conversation");
+        fs::write(&path, &text)?;
+        fs::write(local.join("fixture-agents"), "[]")?;
+        let report = sync::run(false)?;
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        let staged = report
+            .items
+            .iter()
+            .find(|i| i.target == c && i.id == LOCAL)
+            .unwrap();
+        assert_eq!((&*staged.source, &*staged.state), ("@device", "copied"));
+        fs::write(
+            chat_path(&pc, LOCAL),
+            format!("{text}{}", message(LOCAL, "Managed continuation")),
+        )?;
+        sync::run(false)?;
+        assert_eq!(
+            fs::read_to_string(path)?,
+            text,
+            "external profiles are read-only"
+        );
+        assert!(!chat_path(&local, OTHER).exists());
+    }
+    let off = sync::configure(&[], false, false)?;
+    assert!(off.accounts.is_empty() && !off.automatic && off.items.is_empty());
+    assert_eq!(fs::read_to_string(&b_chat)?, divergent);
     Ok(())
 }

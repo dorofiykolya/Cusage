@@ -464,3 +464,29 @@ body:is(.updates-open, :has(#remove-account-dialog[open], #chat-confirm[open], #
   .rail:has(#open-launchers:not([hidden])) { grid-template-areas:'brand add' 'search search' 'accounts accounts' 'launchers launchers' 'guide guide' 'help updates' 'language theme' 'zoom .'; }
   .tabbar { flex-wrap:wrap; column-gap:12px; }
 }
+
+.chat-toolbar-actions, .sync-filters { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.sync-intro { margin:10px 0 16px; max-width:68ch; }
+#sync-heading:focus { outline:none; }
+#sync-settings { border-block:1px solid var(--line); }
+#sync-settings summary { padding:12px 2px; cursor:pointer; font-size:var(--text-control); font-weight:650; }
+.sync-fields { padding:0 0 14px; margin:0; border:0; min-inline-size:0; }
+.sync-fields legend { padding:0; margin-bottom:6px; font-size:var(--text-control); font-weight:600; }
+.sync-accounts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:4px 12px; max-height:12rem; overflow:auto; }
+.sync-accounts label, .sync-option { display:flex; align-items:baseline; gap:8px; font-size:var(--text-control); line-height:1.5; cursor:pointer; overflow-wrap:anywhere; }
+.sync-accounts label { padding:4px 2px; }
+.sync-fields input { margin:0; flex:none; accent-color:var(--accent); }
+.sync-option { margin-top:12px; font-weight:600; }
+.sync-option small, .sync-results small { display:block; color:var(--muted); font-size:var(--text-caption); font-weight:400; }
+.sync-feedback:not(:empty), #chat-sync-panel .error { margin:10px 0; }
+.sync-report { margin-top:24px; }
+.sync-report > .muted { margin:4px 0 10px; }
+.sync-filters > * { border:1px solid var(--control-border); border-radius:7px; color:var(--ink); background:var(--input); font:inherit; font-size:var(--text-control); padding:6px 8px; min-height:34px; min-width:0; max-width:100%; }
+.sync-filters input { flex:1 1 12em; }
+.sync-results { margin:8px 0; padding:0; list-style:none; }
+.sync-results li { padding:10px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.sync-row-title { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:2px 12px; font-size:var(--text-control); }
+.sync-link { padding:0; border:0; text-align:start; background:transparent; color:var(--accent-ink); font-weight:650; text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere; }
+.sync-state { font-size:var(--text-caption); font-weight:600; color:var(--muted); }
+.sync-state[data-group="ready"] { color:var(--teal); }
+.sync-state[data-group="attention"] { color:var(--error-ink); }

@@ -55,6 +55,10 @@ pub enum ChatCommand {
 
 #[derive(Subcommand)]
 pub enum CodeCommand {
+    Sync {
+        #[command(subcommand)]
+        command: crate::chat_sync::Command,
+    },
     Desktop {
         #[command(subcommand)]
         command: DesktopCommand,
@@ -329,6 +333,7 @@ pub fn run(command: ChatCommand, l: &Catalog) -> Result<()> {
             println!("{}", library::delete(&id, &chats)?);
         }
         ChatCommand::Code { command } => match command {
+            CodeCommand::Sync { command } => crate::chat_sync::run(command, l)?,
             CodeCommand::Desktop { command } => desktop(command, l)?,
             CodeCommand::List { id, archived, json } => {
                 let items = sessions::list(&id, archived)?;

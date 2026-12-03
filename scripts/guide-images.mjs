@@ -24,6 +24,8 @@ function installFixture(titles) {
     windows:[windowInfo('five_hour', 24, 5400), windowInfo('seven_day', 68, 172800)]
   }));
   const launchers = [{name:'Personal', running:false, is_default:true, broken:false}];
+  const sync = {accounts:[],automatic:false,include_device:false,interval_seconds:300,
+    background:'off',last_run:null,items:[],errors:[]};
   window.__TAURI__ = {core:{invoke:async (cmd, {action, params} = {}) => {
     if (cmd !== 'dispatch') return {mode:'portable', stage:'idle'};
     switch (action) {
@@ -40,6 +42,13 @@ function installFixture(titles) {
         return {ok:true, output:''};
       }
       case 'code_chat_list': return [];
+      case 'code_chat_sync_status': return sync;
+      case 'code_chat_sync_configure': return Object.assign(sync,params,{background:params.automatic ? 'installed' : 'off'});
+      case 'code_chat_sync_run':
+        sync.last_run = time;
+        sync.items = ['personal','work'].map(target => ({id:'atlas-notes',title:titles[lang],
+          source:'work',target,state:target === 'work' ? 'current' : 'copied',at:time}));
+        return sync;
       case 'code_chat_desktop_discover': return {
         launchers:['Work'], can_continue:true,
         items:[{id:'atlas-notes', title:titles[lang], project:directory, source:'launcher', launcher:'Work'}]
@@ -75,7 +84,9 @@ async function capture(lang, name, column, first, last, padding = 0) {
     document.activeElement?.blur();
     const column = ${$(column)}.getBoundingClientRect();
     const top = Math.floor(${$(first)}.getBoundingClientRect().top) - ${padding};
-    const bottom = Math.ceil(${$(last)}.getBoundingClientRect().bottom) + ${padding};
+    // A padded crop already includes the last fractional pixel; keep it inside the margin.
+    const bottomEdge = ${$(last)}.getBoundingClientRect().bottom + ${padding};
+    const bottom = ${padding} ? Math.floor(bottomEdge) : Math.ceil(bottomEdge);
     const left = Math.floor(column.left) - ${padding};
     const right = Math.ceil(column.right) + ${padding};
     if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) throw Error('Crop outside viewport');
@@ -128,6 +139,15 @@ try {
     await click('#chat-continue');
     await until(`${$('#chat-continue')}?.hasAttribute('aria-describedby')`);
     await capture(lang, 'verify', '#chat-library', 'label[for="chat-target"]', '#chat-status', 0);
+    await click('#chat-cancel');
+    await until(`${$('#chat-sync')} && !${$('#chat-sync')}.disabled`);
+    await click('#chat-sync');
+    await until($('#sync-member-work'));
+    await click('#sync-member-work'); await click('#sync-member-personal'); await click('#sync-auto');
+    await capture(lang, 'sync-setup', '#chat-sync-panel', '#sync-settings', '.sync-actions');
+    await click('#sync-run');
+    await until('document.querySelectorAll(".sync-results li").length === 2');
+    await capture(lang, 'sync-results', '.sync-report', '#sync-results-heading', '.sync-results');
   }
   // Give every translation the same frame for a given figure. Preserve the original pixels
   // and add a margin around the crop so buttons and labels are readable even on a narrow page.

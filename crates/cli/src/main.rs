@@ -3,6 +3,7 @@ use chrono::{Local, TimeZone};
 use clap::error::ErrorKind;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 mod account_info;
+mod chat_sync;
 mod chats;
 mod locale;
 mod multi_desktop;

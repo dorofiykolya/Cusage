@@ -25,6 +25,7 @@ const CusageChats = (() => {
   }
 
   function leave() {
+    CusageChatSync.leave();
     if (view) document.querySelector('#chat-library')?.replaceChildren();
     view = null;
     confirmation = null;
@@ -44,6 +45,7 @@ const CusageChats = (() => {
     if (!targets(view).some(a => a.id === view.target)) view.target = '';
     if (view.preview?.verification && view.preview.verification.email !== records.find(a => a.id === view.target)?.verified_email)
       delete view.preview.verification;
+    if (view.verification && view.verification.email !== account.verified_email) delete view.verification;
     const s = view;
     if (initial) void run(s, () => load(s));
     else paint(s);
@@ -143,6 +145,14 @@ const CusageChats = (() => {
         else resume.removeAttribute('aria-describedby');
       } else resume.textContent = t(other ? 'chatCopyResume' : 'chatResume');
     }
+    const open = panel.querySelector('#chat-open-desktop');
+    if (open) {
+      open.hidden = other || !targetAvailable;
+      open.disabled = s.busy || count !== 1;
+      open.textContent = s.verification ? t('chatDesktopConfirm',{account:s.verification.email}) : t('chatDesktopContinue');
+      if (s.verification) open.setAttribute('aria-describedby','chat-status');
+      else open.removeAttribute('aria-describedby');
+    }
   }
 
   function targetPicker(s, disabled) {
@@ -157,6 +167,11 @@ const CusageChats = (() => {
   function paint(s) {
     const panel = document.querySelector('#chat-library');
     if (s !== view || !panel) return;
+    if (s.syncOpen) {
+      panel.innerHTML = `<header class="chat-toolbar"><h2 tabindex="-1" id="sync-heading">${html(t('syncTitle'))}</h2>${btn('sync-back',t('guideBack'))}</header><div id="chat-sync-panel"></div>`;
+      CusageChatSync.mount(s,accountLabel);
+      return;
+    }
     const active = panel.contains(document.activeElement) ? document.activeElement : null;
     if (active) s.focus = active.id ? '#' + CSS.escape(active.id) :
       active.dataset.chatId ? `[data-chat-id="${CSS.escape(active.dataset.chatId)}"]` : null;
@@ -171,7 +186,7 @@ const CusageChats = (() => {
     const filterLabel = t(desktop ? 'chatDesktopFilter' : 'chatFilter');
     panel.innerHTML = `<div class="chat-toolbar">
       <div class="chat-modes">${btn('code','Claude Code',`aria-pressed="${code}" ${disabled}`)}${btn('chat','Claude Chat',`aria-pressed="${!code}" ${disabled}`)}</div>
-      ${(connected && !s.preview || desktop) ? btn('refresh',t('chatRefresh'),disabled) : ''}</div>
+      <div class="chat-toolbar-actions">${code && !s.preview ? btn('sync',t('syncTitle'),disabled) : ''}${(connected && !s.preview || desktop) ? btn('refresh',t('chatRefresh'),disabled) : ''}</div></div>
       <h2 id="chat-heading" class="section-title chat-heading">${html(heading)}</h2>
       ${code && (!s.preview || desktop) ? guideLink('desktopChats') : ''}
       ${!showList ? `<p class="chat-intro muted">${t('chatNoCode')}</p><div class="actions" data-ws-section="${html(s.id)}">${discoveryButtons(disabled)}${CusageWorkspaces.loginButton()}</div>` : `
@@ -191,9 +206,9 @@ const CusageChats = (() => {
           ${!connected ? `<p class="chat-intro muted">${t('chatDeviceConnect')}</p><div class="actions" data-ws-section="${html(s.id)}">${CusageWorkspaces.loginButton()}</div>` : ''}` :
         s.archived && rows(s).length ? `<div class="actions">${btn('restore',t('chatRestore'))}${btn('delete',t('chatDeleteArchive'),'aria-haspopup="dialog"')}</div>` :
         rows(s).length ? `${targetPicker(s,disabled)}
-          <div class="actions">${btn('continue',t(code ? 'chatResume' : 'chatHandoff'))}${btn('copy',t(code ? 'chatCopy' : 'chatCopyLocal'))}${btn(code ? 'archive' : 'delete',t(code ? 'chatArchive' : 'chatDelete'),'aria-haspopup="dialog"')}</div>
+          <div class="actions">${btn('continue',t(code ? 'chatResume' : 'chatHandoff'))}${code && s.account.verified_email && !document.getElementById('open-launchers').hidden ? btn('open-desktop',t('chatDesktopContinue')) : ''}${btn('copy',t(code ? 'chatCopy' : 'chatCopyLocal'))}${btn(code ? 'archive' : 'delete',t(code ? 'chatArchive' : 'chatDelete'),'aria-haspopup="dialog"')}</div>
           <p class="muted">${t(code ? 'chatCodeTransferInfo' : 'chatHandoffInfo')}</p>` : ''}</div>`}
-      <p id="chat-status" class="chat-feedback muted" role="status">${html(s.busy ? t('chatWorking') : s.preview?.verification ? t('chatDesktopVerify',{account:s.preview.verification.email}) : s.note)}</p>
+      <p id="chat-status" class="chat-feedback muted" role="status">${html(s.busy ? t('chatWorking') : verificationMessage(s) || s.note)}</p>
       ${s.error ? `<p class="error chat-feedback" role="alert">${html(s.error)}</p>` : ''}`;
     if (showList) {
       fillList(s);
@@ -201,6 +216,31 @@ const CusageChats = (() => {
     }
     if (preserveFocus && s.focus) panel.querySelector(s.focus)?.focus({preventScroll:true});
     if (confirmation?.s === s) drawConfirmation();
+  }
+
+  function verificationMessage(s) {
+    const verification = s.preview?.verification || s.verification;
+    return verification && t('chatDesktopVerify',{account:verification.email});
+  }
+
+  async function showSyncedChat(target, id) {
+    if (!view?.records.some(a => a.id === target && a.code_paired && signIn.confirmed(a))) return;
+    leave();
+    remember(target);
+    showPage('chats');
+    const s = view;
+    if (!s || s.id !== target) return;
+    await s.pending;
+    if (s !== view || s.error) return;
+    const index = s.items.findIndex(row => row.id === id);
+    if (index < 0) { s.note = t('syncMissing'); paint(s); return; }
+    if (index >= pageSize) {
+      s.filter = s.items[index].title || id;
+      s.limit = Math.max(pageSize,matching(s).findIndex(row => row.id === id) + 1);
+    }
+    s.selected.add(id);
+    paint(s);
+    document.querySelector(`[data-chat-id="${CSS.escape(id)}"]`)?.focus();
   }
 
   async function discover(s, desktop, launcher = '') {
@@ -249,7 +289,8 @@ const CusageChats = (() => {
     if (!s) return;
     await s.pending;
     if (!stillHere()) return;
-    if (s.mode !== 'code' || s.archived || (s.preview && !desktopPreview(s))) {
+    if (s.syncOpen || s.mode !== 'code' || s.archived || (s.preview && !desktopPreview(s))) {
+      if (s.syncOpen) { CusageChatSync.leave(); s.syncOpen = false; }
       await run(s, async () => {
         resetList(s);
         s.mode = 'code';
@@ -263,7 +304,19 @@ const CusageChats = (() => {
     if (control) pointToGuideControl(control);
   }
 
+  async function openSync() {
+    const s = view;
+    if (!s) return;
+    await s.pending;
+    if (s !== view || document.querySelector('#content').hidden) return;
+    s.mode = 'code';
+    resetList(s);
+    s.syncOpen = true; paint(s);
+    pointToGuideControl(document.getElementById('sync-heading'));
+  }
+
   function resetList(s) {
+    delete s.verification;
     if (desktopPreview(s)) s.target = s.preview.previousTarget;
     s.filter = ''; s.scroll = 0; s.limit = pageSize; s.selected.clear(); s.preview = null;
     if (!targets(s).some(a => a.id === s.target)) s.target = '';
@@ -297,22 +350,25 @@ const CusageChats = (() => {
   async function continueInDesktop(s, chat) {
     const {id, target, preview} = s;
     const email = targets(s).find(a => a.id === target)?.verified_email;
-    if (!preview.canContinue || !email || !preview.items.some(row => row.id === chat && !row.unavailable))
+    const managed = !preview;
+    if (!email || (managed ? target !== id || !s.items.some(row => row.id === chat) :
+      !preview.canContinue || !preview.items.some(row => row.id === chat && !row.unavailable)))
       throw new Error(t('badResponse'));
-    const verification = preview.verification;
-    delete preview.verification;
-    const params = {id,target,chat};
-    if (verification?.email === email) params.receipt = verification.receipt;
-    const result = await dispatch('code_chat_desktop_continue',params);
+    const owner = preview || s;
+    const verification = owner.verification;
+    delete owner.verification;
+    const params = managed ? {id,chat} : {id,target,chat};
+    if (verification?.email === email && verification.chat === chat) params.receipt = verification.receipt;
+    const result = await dispatch(managed ? 'code_chat_open_desktop' : 'code_chat_desktop_continue',params);
     if (s !== view || s.preview !== preview || target !== s.target || email !== targets(s).find(a => a.id === target)?.verified_email) return;
     if (!result || typeof result.opened !== 'boolean') throw new Error(t('badResponse'));
     if (!result.opened) throw new Error(result.error || t('chatDesktopOpenFailed',{account:email}));
     if (result.mode === 'verify' && result.email === email && typeof result.receipt === 'string' && result.receipt) {
-      preview.verification = {email,receipt:result.receipt};
+      owner.verification = {email,chat,receipt:result.receipt};
     } else if (result.mode === 'signin') {
       s.note = t('chatDesktopSignin',{account:email});
     } else if (result.mode === 'direct' && params.receipt) {
-      const row = preview.items.find(item => item.id === chat);
+      const row = rows(s).find(item => item.id === chat);
       s.note = t('chatDesktopRequested',{account:email,title:row.title || result.session_id});
     } else throw new Error(t('badResponse'));
   }
@@ -380,7 +436,7 @@ const CusageChats = (() => {
     if (event.target.id === 'chat-rows' && view) view.scroll = event.target.scrollTop;
   }, {capture:true,passive:true});
   function clearDesktopFeedback(s) {
-    delete s.preview.verification;
+    delete (s.preview || s).verification;
     s.note = s.error = '';
     const panel = document.querySelector('#chat-library');
     panel.querySelector('#chat-status').textContent = '';
@@ -396,7 +452,7 @@ const CusageChats = (() => {
       void run(s, () => discover(s,true,name));
       return;
     }
-    if (desktopPreview(s) && (el.id === 'chat-target' || el.dataset.chatId)) clearDesktopFeedback(s);
+    if ((desktopPreview(s) || s.verification) && (el.id === 'chat-target' || el.id === 'chat-select-shown' || el.dataset.chatId)) clearDesktopFeedback(s);
     if (el.id === 'chat-target') s.target = el.value;
     else if (el.id === 'chat-select-shown') {
       for (const box of document.querySelectorAll('#chat-library [data-chat-id]')) {
@@ -413,6 +469,16 @@ const CusageChats = (() => {
     const button = event.target.closest('[data-chat-action]');
     if (!button || button.disabled || !view || view.busy) return;
     const s = view, action = button.dataset.chatAction;
+    if (action === 'sync') {
+      delete s.verification; s.syncOpen = true; paint(s);
+      document.getElementById('sync-heading').focus(); return;
+    }
+    if (action === 'sync-back') {
+      CusageChatSync.leave(); s.syncOpen = false;
+      void run(s, () => load(s)).then(() => { if (s === view) document.getElementById('chat-sync')?.focus(); });
+      return;
+    }
+    if (action === 'open-desktop') { void run(s, () => continueInDesktop(s,[...s.selected][0])); return; }
     if (action === 'delete' || action === 'archive') { confirm(s,action,[...s.selected]); return; }
     if (action === 'more') { s.limit += pageSize; fillList(s); return; }
     void run(s, async () => {
@@ -426,6 +492,7 @@ const CusageChats = (() => {
       } else if (action === 'discover' || action === 'desktop') {
         await discover(s,action === 'desktop');
       } else if (action === 'refresh') {
+        delete s.verification;
         if (desktopPreview(s)) {
           delete s.preview.verification;
           await discover(s,true,s.preview.launcher);
@@ -450,5 +517,6 @@ const CusageChats = (() => {
     });
   });
 
-  return {mount,leave,signature,focusDesktopSearch,get busy() { return jobs > 0; }};
+  window.addEventListener('cusage-desktop-support', () => { if (view && !view.syncOpen) paint(view); });
+  return {mount,leave,signature,focusDesktopSearch,openSync,showSyncedChat,get busy() { return jobs > 0 || CusageChatSync.busy; }};
 })();

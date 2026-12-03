@@ -2,6 +2,10 @@
 //! Claude itself owns the session format, authentication and resumption.
 #[path = "desktop_sessions.rs"]
 pub mod desktop_sessions;
+mod sync_publish;
+use sync_publish::publish_sync_snapshot;
+#[path = "chat_sync.rs"]
+pub mod sync;
 
 use crate::code;
 use anyhow::{bail, ensure, Context, Result};
@@ -104,7 +108,7 @@ fn verified(account: &str) -> Result<PathBuf> {
     Ok(dir)
 }
 
-fn operation_lock() -> Result<File> {
+fn operation_lock_file() -> Result<File> {
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(true).truncate(false);
     #[cfg(unix)]
@@ -112,7 +116,11 @@ fn operation_lock() -> Result<File> {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    let file = options.open(crate::data_dir()?.join("chat-operations.lock"))?;
+    Ok(options.open(crate::data_dir()?.join("chat-operations.lock"))?)
+}
+
+pub(crate) fn operation_lock() -> Result<File> {
+    let file = operation_lock_file()?;
     file.lock()?;
     Ok(file)
 }
@@ -525,6 +533,31 @@ fn snapshot_with(
     entry: &Entry,
     output: &mut File,
     project: Option<&Path>,
+    inspect: impl FnMut(&Record, &[u8]) -> Result<()>,
+) -> Result<Metadata> {
+    snapshot_records(entry, output, project, project.is_some(), inspect)
+}
+
+fn snapshot_records(
+    entry: &Entry,
+    output: &mut File,
+    project: Option<&Path>,
+    allow_legacy_id: bool,
+    mut inspect: impl FnMut(&Record, &[u8]) -> Result<()>,
+) -> Result<Metadata> {
+    let before = visit_records(entry, project, allow_legacy_id, |row, bytes| {
+        inspect(row, bytes)?;
+        output.write_all(bytes)?;
+        Ok(())
+    })?;
+    output.sync_all()?;
+    Ok(before)
+}
+
+fn visit_records(
+    entry: &Entry,
+    project: Option<&Path>,
+    allow_legacy_id: bool,
     mut inspect: impl FnMut(&Record, &[u8]) -> Result<()>,
 ) -> Result<Metadata> {
     let (source, before) = entry.open()?;
@@ -554,19 +587,17 @@ fn snapshot_with(
                 }
             }
         }
-        output.write_all(&bytes)?;
     }
     // An externally sourced transcript must identify itself. Managed profiles
     // can contain early Claude Code records that omitted sessionId entirely.
     ensure!(
-        saw_origin && (matching_id || (project.is_some() && !has_session_id)),
+        saw_origin && (matching_id || (allow_legacy_id && !has_session_id)),
         UNSAFE
     );
     ensure!(
         unchanged(&before, &source.get_ref().metadata()?) && unchanged(&before, &entry.metadata()?),
         CHANGED
     );
-    output.sync_all()?;
     Ok(before)
 }
 
@@ -711,17 +742,19 @@ fn publish_snapshot(
 pub(crate) fn install_desktop_snapshot(
     to: &Path,
     selected: &mut desktop_sessions::Resolved,
+    allow_fast_forward: bool,
 ) -> Result<()> {
     let _lock = operation_lock()?;
     ensure!(directory(to)? && selected.project.is_dir(), UNSAFE);
     code::require_inactive_session(to, &selected.transcript_id)?;
     code::require_inactive_session(&selected.config_dir, &selected.transcript_id)?;
-    desktop_sessions::check_destination(to, selected)?;
+    desktop_sessions::check_destination(to, selected, allow_fast_forward)?;
     stage_desktop_file(
         to,
         &selected.transcript_id,
         &selected.bucket,
         selected.transcript.as_file_mut(),
+        allow_fast_forward,
     )
 }
 
@@ -733,6 +766,7 @@ pub(crate) fn stage_desktop_file(
     session: &str,
     bucket: &OsStr,
     source: &mut File,
+    allow_fast_forward: bool,
 ) -> Result<()> {
     ensure!(Path::new(bucket).file_name() == Some(bucket), UNSAFE);
     let id = valid_id(session)?;
@@ -750,11 +784,24 @@ pub(crate) fn stage_desktop_file(
         id,
     };
     let dir = entry.bucket_in(&root)?;
+    let expected = if allow_fast_forward {
+        find(&root, &entry.id)?
+            .map(|existing| existing.metadata())
+            .transpose()?
+    } else {
+        None
+    };
     let mut stage = NamedTempFile::new_in(&dir)?;
     source.rewind()?;
     io::copy(source, stage.as_file_mut())?;
     stage.as_file().sync_all()?;
-    publish_snapshot(&entry, &root, &dir, stage, DESKTOP_CONFLICT)
+    if allow_fast_forward {
+        // Recheck native activity after copying a potentially large transcript.
+        code::require_inactive_session(to, &entry.id)?;
+        publish_sync_snapshot(&entry, &root, &dir, stage, expected.as_ref())
+    } else {
+        publish_snapshot(&entry, &root, &dir, stage, DESKTOP_CONFLICT)
+    }
 }
 
 pub fn handoff(source: &str, target: &str, id: &str) -> Result<Handoff> {
@@ -854,8 +901,9 @@ mod desktop_copy_tests {
         let mut source = tempfile::tempfile().unwrap();
         let bytes = b"{\"type\":\"user\"}\n{\"type\":\"assistant\"}\n";
         source.write_all(bytes).unwrap();
-        let stage =
-            |source: &mut File| stage_desktop_file(target.path(), ID, "project".as_ref(), source);
+        let stage = |source: &mut File| {
+            stage_desktop_file(target.path(), ID, "project".as_ref(), source, false)
+        };
         stage(&mut source).unwrap();
         stage(&mut source).unwrap();
         let dest = target
@@ -871,7 +919,10 @@ mod desktop_copy_tests {
         fs::rename(&dest, other.join(format!("{ID}.jsonl"))).unwrap();
         assert!(stage(&mut source).is_err());
         assert!(!dest.exists());
-        assert!(stage_desktop_file(target.path(), ID, "../escape".as_ref(), &mut source).is_err());
+        assert!(
+            stage_desktop_file(target.path(), ID, "../escape".as_ref(), &mut source, false)
+                .is_err()
+        );
         source.rewind().unwrap();
         let mut original = Vec::new();
         source.read_to_end(&mut original).unwrap();
@@ -887,7 +938,9 @@ mod desktop_copy_tests {
         fs::create_dir(&projects).unwrap();
         std::os::unix::fs::symlink(unrelated.path(), projects.join("redirect")).unwrap();
         let mut source = tempfile::tempfile().unwrap();
-        assert!(stage_desktop_file(target.path(), ID, "project".as_ref(), &mut source).is_err());
+        assert!(
+            stage_desktop_file(target.path(), ID, "project".as_ref(), &mut source, false).is_err()
+        );
         assert!(!projects.join("project").exists());
         assert_eq!(fs::read_dir(unrelated.path()).unwrap().count(), 0);
     }

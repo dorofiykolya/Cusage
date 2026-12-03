@@ -120,6 +120,9 @@
     <div id="cli-access">${accessPanel(data)}</div>
     ${section(t.examples, accounts)}
     ${section(t.chatHelp, [
+      commandRow(window.CusageI18n.t('syncSettings'), cmd(`chats code sync configure ${id} DESTINATION_ID --automatic`)),
+      commandRow(window.CusageI18n.t('syncAll'), cmd('chats code sync run')),
+      commandRow(window.CusageI18n.t('syncResults'), cmd('chats code sync status')),
       commandRow(t.desktopList, cmd(`chats code desktop list ${id}`)),
       commandRow(t.desktopContinue, cmd(`chats code desktop continue ${id} DESTINATION_ID DESKTOP_SESSION_ID`)),
       `<p class="muted">${html(t.desktopSteps)}</p>`,

@@ -133,6 +133,23 @@ async fn dispatch(
                 key if key.starts_with("desktop_launchers_") => {
                     return app.state::<multi_desktop::Manager>().perform(key, &params)
                 }
+                "code_chat_sync_status" => return Ok(json!(core::chat_schedule::status()?)),
+                "code_chat_sync_run" => return Ok(json!(core::chat_schedule::run()?)),
+                "code_chat_sync_configure" => {
+                    #[derive(serde::Deserialize)]
+                    struct Preferences {
+                        accounts: Vec<String>,
+                        automatic: bool,
+                        include_device: bool,
+                    }
+                    let p: Preferences = serde_json::from_value(params)?;
+                    return Ok(json!(core::chat_schedule::configure(
+                        &companion()?,
+                        &p.accounts,
+                        p.automatic,
+                        p.include_device
+                    )?));
+                }
                 key if key.starts_with("chat_") || key.starts_with("code_chat_") => {
                     return app.state::<chats::Picker>().perform(key, &params)
                 }
@@ -178,6 +195,17 @@ fn set_theme(window: tauri::Window, mode: &str) -> std::result::Result<(), Strin
 }
 
 fn main() {
+    // The Windows task can use the GUI-subsystem executable to avoid flashing a console.
+    if std::env::args_os()
+        .skip(1)
+        .eq([std::ffi::OsStr::new("--chat-sync-tick")])
+    {
+        std::process::exit(if core::chats::sync::tick().is_ok() {
+            0
+        } else {
+            1
+        });
+    }
     tauri::Builder::default()
         .plugin(
             tauri_plugin_updater::Builder::new()
@@ -201,6 +229,21 @@ fn main() {
                     eprintln!("Cusage: {error:#}");
                 }
             }
+            std::thread::Builder::new()
+                .name("chat-sync".into())
+                .spawn(|| {
+                    if let Ok(cli) = companion() {
+                        if let Err(e) = core::chat_schedule::repair(&cli) {
+                            eprintln!("Cusage chat schedule: {e:#}");
+                        }
+                    }
+                    loop {
+                        if let Err(e) = core::chats::sync::tick() {
+                            eprintln!("Cusage chat sync: {e:#}");
+                        }
+                        std::thread::sleep(std::time::Duration::from_secs(60));
+                    }
+                })?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

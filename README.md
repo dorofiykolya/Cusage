@@ -169,6 +169,29 @@ cusage chats code list work
 cusage chats code continue work personal SESSION_ID
 ```
 
+### Sync all local Code chats between subscriptions
+
+Open **Chats → Claude Code → Chat sync** and choose at least two connected accounts under **Accounts and schedule**. You can also include the usual local Claude Code, VS Code and Desktop history on this computer. This optional source can contain conversations from several logins. Its main transcripts will be shared with every account you select.
+
+1. Finish and close the source session, then sync all chats. Cusage checks newly created sessions and appends made to existing ones across the selected accounts.
+2. Open **Sync results** to search for a conversation and see the destination, timestamp and status. Active conversations can wait for the next check. If two profiles contain different continuations, both versions are preserved and the report identifies the conflict.
+3. Open a ready result or go to the destination account’s **Chats → Claude Code** list. On Mac you can open a synced session in its Claude Desktop window after verifying the account there. Desktop maintains its own Recents list when it opens the session. Select the original project directory to work with the same files.
+
+![Account selection and automatic chat sync](ui/guide-images/en/sync-setup.webp)
+
+![Per-conversation sync results](ui/guide-images/en/sync-results.webp)
+
+Automatic sync checks every **five minutes**. Cusage registers a per-user launchd agent on macOS, a Windows scheduled task or a systemd user timer on Linux. When registered, checks continue with Cusage closed while you are signed in. If registration is unavailable, the panel reports that checks run while Cusage is open. Custom databases configured through `CUSAGE_DATA_DIR` also use that fallback. You can turn off the schedule or sync manually at any time. A headless process can run due checks with `cusage chats code sync watch`.
+
+The group shares main local Code transcripts. Project files, external attachments and subagent logs stay in their existing directories. Cloud Claude Chat exports use the separate workflow below. Replace `work` and `personal` with the IDs from `cusage list`.
+
+```sh
+cusage chats code sync configure work personal --automatic --include-device
+cusage chats code sync run
+cusage chats code sync status --json
+cusage chats code sync configure --clear
+```
+
 ### Local conversations from the Code tab in Claude Desktop
 
 1. Close the source Code session in Claude Desktop. In Cusage, select the source account and open **Chats → Find sessions in Claude Desktop…**. Filter by title or project. Each row identifies the default Desktop profile or the profile Cusage opens for the selected account. The default profile can contain conversations from several sign-ins.

@@ -3,7 +3,9 @@
 pub mod signin;
 mod usage;
 pub use usage::refresh_usage;
-pub(crate) use usage::{require_inactive_session, verified_chat_profile, verified_profile};
+pub(crate) use usage::{
+    active_sessions, require_inactive_session, verified_chat_profile, verified_profile,
+};
 
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};

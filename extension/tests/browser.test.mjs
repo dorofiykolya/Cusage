@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {openPage} from "../../tests/chromium.mjs";
 
-test("rendered settings extraction, privacy and account switches", {timeout:45000}, async t => {
+// The first headless Chrome launch on hosted Windows runners can take more than 45 seconds.
+test("rendered settings extraction, privacy and account switches", {timeout:process.platform === "win32" ? 120000 : 45000}, async t => {
   const files = {};
   for (const page of ["usage","billing"]) files[page] = await readFile(new URL(page + ".html",import.meta.url),"utf8");
   const parser = await readFile(new URL("../parser.js",import.meta.url),"utf8");

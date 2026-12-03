@@ -319,7 +319,7 @@ pub(crate) fn verified_chat_profile(id: &str) -> Result<std::path::PathBuf> {
 }
 
 /// Use Claude's public list instead of reading process state or guessing from file ages.
-pub(crate) fn require_inactive_session(dir: &Path, id: &str) -> Result<()> {
+pub(crate) fn active_sessions(dir: &Path) -> Result<std::collections::HashSet<String>> {
     const STATUS: &str =
         "Could not check active Claude Code sessions. Update Claude Code and try again";
     let program = signin::executable().context(STATUS)?;
@@ -332,6 +332,7 @@ pub(crate) fn require_inactive_session(dir: &Path, id: &str) -> Result<()> {
     let (ok, raw) = client.run(&["agents", "--json"]).context(STATUS)?;
     ensure!(ok, STATUS);
     let sessions: Vec<Value> = serde_json::from_slice(&raw).context(STATUS)?;
+    let mut active = std::collections::HashSet::new();
     for row in sessions {
         // Some CLI versions omit the ID until a new session is fully registered.
         let live = row
@@ -339,11 +340,16 @@ pub(crate) fn require_inactive_session(dir: &Path, id: &str) -> Result<()> {
             .and_then(Value::as_str)
             .filter(|id| uuid::Uuid::parse_str(id).is_ok())
             .context(STATUS)?;
-        ensure!(
-            !live.eq_ignore_ascii_case(id),
-            "This session is open in Claude Code. Close it and try again"
-        );
+        active.insert(live.to_ascii_lowercase());
     }
+    Ok(active)
+}
+
+pub(crate) fn require_inactive_session(dir: &Path, id: &str) -> Result<()> {
+    ensure!(
+        !active_sessions(dir)?.contains(&id.to_ascii_lowercase()),
+        "This session is open in Claude Code. Close it and try again"
+    );
     Ok(())
 }
 

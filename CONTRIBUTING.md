@@ -37,6 +37,8 @@ node --test extension/tests/worker.test.mjs extension/tests/browser.test.mjs ext
 python3 scripts/smoke.py
 ```
 
+Chat synchronization tests use three disposable Claude Code profiles and a fake local client. The GUI and scheduler share the same five-minute checks and SQLite journal. Set `CUSAGE_DATA_DIR` when exercising the CLI against a fixture. This keeps its account inventory separate and prevents it from registering a timer for your normal installation. You can test a due check in that environment with `cusage chats code sync tick`.
+
 On Windows use `py` for Python. The browser tests require Node 20+ and Chrome, Chromium or Edge. Set `CUSAGE_TEST_BROWSER` if the executable lives outside the usual locations. The smoke test runs against the compiled CLI, uses a temporary data directory and checks account separation and browser messages.
 
 The in-app walkthrough uses translated text in `ui/guide-locales.js` and screenshots of the same interface in `ui/guide-images`. After changing a pictured control, run `node scripts/guide-images.mjs` with the same test browser. It uses synthetic accounts for all seven languages and prints the image dimensions used by `ui/guide.js`.

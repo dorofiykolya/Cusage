@@ -1,0 +1,667 @@
+//! Reconcile complete local main transcripts across explicitly enrolled Code profiles.
+//! External stores are read-only. Each destination keeps its own native session file.
+use super::*;
+use rusqlite::Connection;
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
+#[path = "chat_sync/store.rs"]
+mod store;
+
+const INTERVAL: i64 = 300;
+const DEVICE: &str = "@device";
+const MIN_GROUP: &str = "Choose at least two distinct Claude Code accounts for synchronization";
+
+#[derive(Debug, Serialize)]
+pub struct Status {
+    pub accounts: Vec<String>,
+    pub automatic: bool,
+    pub include_device: bool,
+    pub interval_seconds: i64,
+    pub last_run: Option<i64>,
+    pub items: Vec<Item>,
+    pub errors: Vec<Issue>,
+}
+#[derive(Debug, Serialize)]
+pub struct Item {
+    pub id: String,
+    pub title: String,
+    pub source: String,
+    pub target: String,
+    pub state: String,
+    pub at: i64,
+}
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Issue {
+    pub source: String,
+    pub detail: String,
+}
+
+pub fn status() -> Result<Status> {
+    let mut db = store::open()?;
+    let transaction = db.transaction()?;
+    store::read(&transaction)
+}
+
+pub fn configure(accounts: &[String], automatic: bool, include_device: bool) -> Result<Status> {
+    let mut db = store::open()?;
+    let _lock = operation_lock()?;
+    let mut ids = accounts.to_vec();
+    ids.sort();
+    ids.dedup();
+    ensure!(
+        ids.len() >= 2 || (ids.is_empty() && !automatic && !include_device),
+        MIN_GROUP
+    );
+    ensure!(ids.len() == accounts.len(), MIN_GROUP);
+    let old = store::selection(&db)?;
+    // Disabling the timer and removing an inaccessible profile must work offline.
+    if ids.iter().any(|id| !old.contains(id)) {
+        let mut paths = Vec::<PathBuf>::new();
+        for id in &ids {
+            let dir = verified(id)?;
+            for other in &paths {
+                ensure!(
+                    other != &dir && !code::same_paired_identity(&dir, other)?,
+                    MIN_GROUP
+                );
+            }
+            paths.push(dir);
+        }
+    }
+    let device = if include_device {
+        match store::device(&db)? {
+            some @ Some(_) => some,
+            None => Some(local_profile()?),
+        }
+    } else {
+        None
+    };
+    store::configure(&mut db, &ids, automatic, device.as_deref())?;
+    store::read(&db)
+}
+
+/// The background runner need not read a potentially large journal while idle.
+pub fn tick() -> Result<()> {
+    if !crate::data_dir()?.join("usage.sqlite3").is_file() {
+        return Ok(());
+    }
+    let mut db = store::open()?;
+    if store::due(&db)? {
+        let lock = operation_lock_file()?;
+        match lock.try_lock() {
+            Ok(()) => (),
+            Err(std::fs::TryLockError::WouldBlock) => return Ok(()),
+            Err(std::fs::TryLockError::Error(err)) => return Err(err.into()),
+        }
+        if store::due(&db)? {
+            reconcile(&mut db)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn run(automatic: bool) -> Result<Status> {
+    if automatic {
+        tick()?;
+        return status();
+    }
+    let mut db = store::open()?;
+    let _lock = operation_lock()?;
+    reconcile(&mut db)?;
+    store::read(&db)
+}
+
+struct Profile {
+    id: String,
+    path: PathBuf,
+    active: HashSet<String>,
+    archived: HashSet<String>,
+    // Renew both identity and activity before a batch of writes, even after a long scan.
+    checked_write: Option<Instant>,
+}
+impl Profile {
+    fn new(id: &str) -> Result<Self> {
+        let path = verified(id)?;
+        let active = code::active_sessions(&path)?;
+        let archived = entries(&path.join(ARCHIVE), None)?
+            .into_iter()
+            .map(|e| e.id)
+            .collect();
+        Ok(Self {
+            id: id.into(),
+            path,
+            active,
+            archived,
+            checked_write: None,
+        })
+    }
+    fn ready(&mut self, session: &str) -> Result<bool> {
+        if self
+            .checked_write
+            .is_none_or(|at| at.elapsed() >= Duration::from_secs(2))
+        {
+            ensure!(verified(&self.id)? == self.path, CHANGED);
+            self.active = code::active_sessions(&self.path)?;
+            self.checked_write = Some(Instant::now());
+        }
+        Ok(!self.active.contains(session))
+    }
+}
+
+struct Candidate {
+    source: String,
+    entry: Entry,
+    // For Desktop the index and complete session must still match at copy time.
+    desktop: Option<(String, desktop_sessions::SyncSource)>,
+}
+#[derive(Default)]
+struct SessionFiles {
+    copies: Vec<Candidate>,
+    blocked: Option<&'static str>,
+    blocked_source: Option<String>,
+    title: Option<String>,
+}
+type Inventory = BTreeMap<String, SessionFiles>;
+
+fn issue(errors: &mut Vec<Issue>, source: &str, error: impl std::fmt::Display) {
+    errors.push(Issue {
+        source: source.into(),
+        detail: error.to_string(),
+    });
+}
+fn managed_inventory(profile: &Profile, inventory: &mut Inventory) -> Result<()> {
+    let mut ids = HashSet::new();
+    for entry in entries(&profile.path.join(PROJECTS), None)? {
+        let group = inventory.entry(entry.id.clone()).or_default();
+        if !ids.insert(entry.id.clone()) {
+            group.blocked = Some("conflict");
+        }
+        group.copies.push(Candidate {
+            source: profile.id.clone(),
+            entry,
+            desktop: None,
+        });
+    }
+    Ok(())
+}
+
+fn external_inventory(
+    accounts: &[String],
+    device: &Path,
+    inventory: &mut Inventory,
+    errors: &mut Vec<Issue>,
+) {
+    let mut desktop_paths = HashSet::new();
+    let mut shared_index_readable = true;
+    // Ordinary Desktop is shared across accounts. Managed Desktop indexes are per account.
+    for (account, default) in accounts
+        .iter()
+        .map(|id| (id, false))
+        .chain(accounts.first().map(|id| (id, true)))
+    {
+        let source = if default {
+            DEVICE.into()
+        } else {
+            format!("@desktop:{account}")
+        };
+        match desktop_sessions::sync_inventory(account, default) {
+            Err(err) => {
+                if default {
+                    shared_index_readable = false;
+                }
+                issue(errors, &source, err);
+            }
+            Ok(scan) => {
+                desktop_paths.extend(scan.claimed);
+                for row in scan.rows {
+                    let group = inventory.entry(row.id.clone()).or_default();
+                    group.title.get_or_insert_with(|| row.title.clone());
+                    if let Some(entry) = &row.entry {
+                        desktop_paths.insert(entry.path());
+                    }
+                    if row.pending || row.unavailable.is_some() || row.entry.is_none() {
+                        // Never import a split or active Desktop transcript through a generic scan.
+                        group.blocked = Some(if row.pending { "pending" } else { "error" });
+                        group.blocked_source = Some(source.clone());
+                        if !row.pending {
+                            issue(
+                                errors,
+                                &source,
+                                format!("{}: {}", row.id, row.unavailable.unwrap_or("unavailable")),
+                            );
+                        }
+                    } else if let Some(entry) = row.entry.clone() {
+                        if !group.copies.iter().any(|c| c.entry.path() == entry.path()) {
+                            group.copies.push(Candidate {
+                                source: source.clone(),
+                                entry,
+                                desktop: Some((account.clone(), row)),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if shared_index_readable {
+        if let Err(err) = device_inventory(device, &desktop_paths, inventory) {
+            issue(errors, DEVICE, err);
+        }
+    }
+}
+
+fn device_inventory(
+    device: &Path,
+    claimed: &HashSet<PathBuf>,
+    inventory: &mut Inventory,
+) -> Result<()> {
+    if !directory(device)? {
+        return Ok(());
+    }
+    let canonical = device.canonicalize()?;
+    if canonical.starts_with(crate::data_dir()?.canonicalize()?.join("claude-code")) {
+        return Ok(());
+    }
+    let rows = entries(&device.join(PROJECTS), None)?;
+    let rows: Vec<_> = rows
+        .into_iter()
+        .filter(|entry| {
+            !claimed.contains(&entry.path()) && !entry.bucket.to_string_lossy().starts_with("ssh-")
+        })
+        .collect();
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let active = code::active_sessions(device)?;
+    let mut ids = HashSet::new();
+    for entry in rows {
+        let group = inventory.entry(entry.id.clone()).or_default();
+        if active.contains(&entry.id) {
+            group.blocked = Some("pending");
+        }
+        if !ids.insert(entry.id.clone()) {
+            group.blocked = Some("conflict");
+        }
+        group.copies.push(Candidate {
+            source: DEVICE.into(),
+            entry,
+            desktop: None,
+        });
+    }
+    Ok(())
+}
+
+fn stamp(entry: &Entry, meta: &Metadata, _file: &File) -> Result<String> {
+    // Include the bucket and file identity so a replaced or moved file never hits the cache.
+    let modified = meta
+        .modified()?
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    #[cfg(unix)]
+    let identity = {
+        use std::os::unix::fs::MetadataExt;
+        format!(
+            "{}:{}:{}:{}",
+            meta.dev(),
+            meta.ino(),
+            meta.ctime(),
+            meta.ctime_nsec()
+        )
+    };
+    #[cfg(windows)]
+    let identity = {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FileBasicInfo, GetFileInformationByHandleEx, FILE_BASIC_INFO,
+        };
+        let mut basic = FILE_BASIC_INFO::default();
+        // Query the owned file handle. ChangeTime also detects edits that restored LastWriteTime.
+        let ok = unsafe {
+            GetFileInformationByHandleEx(
+                _file.as_raw_handle(),
+                FileBasicInfo,
+                (&raw mut basic).cast(),
+                std::mem::size_of::<FILE_BASIC_INFO>() as u32,
+            )
+        };
+        if ok == 0 {
+            return Err(io::Error::last_os_error().into());
+        }
+        format!("{}:{}", basic.CreationTime, basic.ChangeTime)
+    };
+    Ok(format!(
+        "{:?}:{}:{modified}:{identity}",
+        entry.path(),
+        meta.len()
+    ))
+}
+fn hash_bytes(file: &mut File, len: u64) -> Result<Vec<u8>> {
+    let mut hash = Sha256::new();
+    file.rewind()?;
+    let mut remaining = len;
+    let mut buffer = [0; 32 * 1024];
+    while remaining > 0 {
+        let n = remaining.min(buffer.len() as u64) as usize;
+        file.read_exact(&mut buffer[..n])?;
+        hash.update(&buffer[..n]);
+        remaining -= n as u64;
+    }
+    Ok(hash.finalize().to_vec())
+}
+struct Version<'a> {
+    copy: &'a Candidate,
+    meta: Metadata,
+    hash: Vec<u8>,
+    title: String,
+}
+impl<'a> Version<'a> {
+    fn read(db: &Connection, copy: &'a Candidate) -> Result<Self> {
+        let (file, meta) = copy.entry.open()?;
+        let stamp = stamp(&copy.entry, &meta, &file)?;
+        let (hash, title) =
+            if let Some(cached) = store::cached(db, &copy.source, &copy.entry.id, &stamp)? {
+                cached
+            } else {
+                let title = describe(&copy.entry, file, meta.clone())?.title;
+                let mut digest = Sha256::new();
+                let checked = visit_records(
+                    &copy.entry,
+                    None,
+                    !copy.source.starts_with('@'),
+                    |_, bytes| {
+                        digest.update(bytes);
+                        Ok(())
+                    },
+                )?;
+                ensure!(unchanged(&meta, &checked), CHANGED);
+                let hash = digest.finalize().to_vec();
+                store::cache(db, &copy.source, &copy.entry.id, &stamp, &hash, &title)?;
+                (hash, title)
+            };
+        Ok(Self {
+            copy,
+            meta,
+            hash,
+            title,
+        })
+    }
+}
+
+fn chain<'a>(db: &Connection, group: &'a SessionFiles) -> Result<Option<Vec<Version<'a>>>> {
+    let mut versions = group
+        .copies
+        .iter()
+        .map(|c| Version::read(db, c))
+        .collect::<Result<Vec<_>>>()?;
+    versions.sort_by(|a, b| {
+        b.meta
+            .len()
+            .cmp(&a.meta.len())
+            .then(a.copy.source.cmp(&b.copy.source))
+    });
+    let best = versions.first().context(MISSING)?;
+    let mut prefixes = BTreeMap::from([(best.meta.len(), best.hash.clone())]);
+    let mut file = None;
+    for other in &versions[1..] {
+        if best.copy.entry.bucket != other.copy.entry.bucket {
+            return Ok(None);
+        }
+        let size = other.meta.len();
+        if let std::collections::btree_map::Entry::Vacant(prefix) = prefixes.entry(size) {
+            let handle = match file.as_mut() {
+                Some(f) => f,
+                None => file.insert(best.copy.entry.open()?.0),
+            };
+            prefix.insert(hash_bytes(handle, size)?);
+        }
+        if prefixes[&size] != other.hash {
+            return Ok(None);
+        }
+    }
+    ensure!(unchanged(&best.meta, &best.copy.entry.metadata()?), CHANGED);
+    Ok(Some(versions))
+}
+
+fn stage_version(best: &Version, bucket: &Path) -> Result<NamedTempFile> {
+    let mut stage = NamedTempFile::new_in(bucket)?;
+    if let Some((account, source)) = &best.copy.desktop {
+        let mut resolved = desktop_sessions::sync_snapshot(account, source)?;
+        ensure!(
+            resolved.bucket == best.copy.entry.bucket
+                && resolved.transcript_id == best.copy.entry.id,
+            CHANGED
+        );
+        resolved.transcript.as_file_mut().rewind()?;
+        io::copy(resolved.transcript.as_file_mut(), stage.as_file_mut())?;
+        stage.as_file().sync_all()?;
+    } else {
+        snapshot_records(
+            &best.copy.entry,
+            stage.as_file_mut(),
+            None,
+            best.copy.source != DEVICE,
+            |_, _| Ok(()),
+        )?;
+    }
+    ensure!(
+        stage.as_file().metadata()?.len() == best.meta.len()
+            && hash_bytes(stage.as_file_mut(), best.meta.len())? == best.hash,
+        CHANGED
+    );
+    Ok(stage)
+}
+
+struct Run<'a> {
+    db: &'a Connection,
+    accounts: Vec<String>,
+    profiles: BTreeMap<String, Profile>,
+    previous: BTreeMap<(String, String), Item>,
+    results: Vec<Item>,
+    errors: Vec<Issue>,
+}
+impl Run<'_> {
+    fn record(&mut self, id: &str, title: &str, source: &str, target: &str, state: &str) {
+        let old = self.previous.get(&(target.to_owned(), id.to_owned()));
+        let keep = old.filter(|o| {
+            (o.state == state && !matches!(state, "copied" | "updated"))
+                || (state == "current"
+                    && matches!(o.state.as_str(), "copied" | "updated" | "current"))
+        });
+        self.results.push(Item {
+            id: id.into(),
+            title: title.into(),
+            source: if state == "current" {
+                keep.map_or(source, |o| &o.source).into()
+            } else {
+                source.into()
+            },
+            target: target.into(),
+            state: state.into(),
+            at: keep.map_or_else(crate::now, |o| o.at),
+        });
+    }
+    fn process(&mut self, id: &str, group: &SessionFiles) -> Result<()> {
+        let mut blocked = group.blocked;
+        for p in self.profiles.values() {
+            if p.active.contains(id) {
+                blocked = Some("pending");
+            }
+        }
+        for candidate in &group.copies {
+            if self.profiles.contains_key(&candidate.source) {
+                store::remember(self.db, &candidate.source, id)?;
+            }
+        }
+        let versions = if blocked.is_none() {
+            match chain(self.db, group) {
+                Ok(Some(v)) => Some(v),
+                Ok(None) => {
+                    blocked = Some("conflict");
+                    None
+                }
+                Err(err) => {
+                    blocked = Some("error");
+                    issue(
+                        &mut self.errors,
+                        &group
+                            .copies
+                            .first()
+                            .map_or_else(|| DEVICE.into(), |c| c.source.clone()),
+                        format!("{id}: {err}"),
+                    );
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        // Use Desktop's displayed title when available. Reading unchanged raw transcripts
+        // uses only their file metadata and cached digest/title on the next scan.
+        let title = group
+            .title
+            .as_deref()
+            .or_else(|| versions.as_ref().map(|v| v[0].title.as_str()))
+            .map(str::to_owned)
+            .or_else(|| {
+                self.accounts.iter().find_map(|t| {
+                    self.previous
+                        .get(&(t.clone(), id.to_owned()))
+                        .map(|v| v.title.clone())
+                })
+            })
+            .or_else(|| {
+                let entry = &group.copies.first()?.entry;
+                let (f, m) = entry.open().ok()?;
+                Some(describe(entry, f, m).ok()?.title)
+            })
+            .unwrap_or_else(|| id.to_owned());
+        let targets = self.accounts.clone();
+        let source = group
+            .blocked_source
+            .as_deref()
+            .or_else(|| versions.as_ref().map(|v| v[0].copy.source.as_str()))
+            .or_else(|| group.copies.first().map(|c| c.source.as_str()))
+            .unwrap_or(DEVICE);
+        for target in targets {
+            let state = if !self.profiles.contains_key(&target) {
+                "error"
+            } else if let Some(state) = blocked {
+                state
+            } else {
+                let versions = versions.as_ref().context(MISSING)?;
+                let existing = versions.iter().find(|v| v.copy.source == target);
+                match self.apply_to(&versions[0], existing, &target) {
+                    Ok(state) => state,
+                    Err(err) => {
+                        issue(&mut self.errors, &target, format!("{id}: {err}"));
+                        "error"
+                    }
+                }
+            };
+            self.record(id, &title, source, &target, state);
+        }
+        Ok(())
+    }
+    fn apply_to(
+        &mut self,
+        best: &Version,
+        existing: Option<&Version>,
+        target: &str,
+    ) -> Result<&'static str> {
+        let id = &best.copy.entry.id;
+        if existing.is_some_and(|e| e.hash == best.hash) {
+            return Ok("current");
+        }
+        if existing.is_none()
+            && (self.profiles[target].archived.contains(id) || store::seen(self.db, target, id)?)
+        {
+            return Ok("archived");
+        }
+        let root = self.profiles[target].path.join(PROJECTS);
+        let dest = Entry {
+            root: root.clone(),
+            bucket: best.copy.entry.bucket.clone(),
+            name: existing
+                .map_or(&best.copy.entry, |v| &v.copy.entry)
+                .name
+                .clone(),
+            id: id.clone(),
+        };
+        let bucket = dest.bucket_in(&root)?;
+        let stage = stage_version(best, &bucket)?;
+        // Refuse to apply a snapshot after either account changed or a session opened.
+        if let Some(src) = self.profiles.get_mut(&best.copy.source) {
+            if !src.ready(id)? {
+                return Ok("pending");
+            }
+        } else if best.copy.desktop.is_none() {
+            let profile = best.copy.entry.root.parent().context(UNSAFE)?;
+            directory(profile)?;
+            code::require_inactive_session(profile, id)?;
+        }
+        if !self.profiles.get_mut(target).context(MISSING)?.ready(id)? {
+            return Ok("pending");
+        }
+        ensure!(unchanged(&best.meta, &best.copy.entry.metadata()?), CHANGED);
+        publish_sync_snapshot(
+            &dest,
+            &root,
+            &bucket,
+            stage,
+            existing.map(|other| &other.meta),
+        )?;
+        store::remember(self.db, target, id)?;
+        // Reopen next scan before trusting a cached hash: Claude may already have continued it.
+        Ok(if existing.is_some() {
+            "updated"
+        } else {
+            "copied"
+        })
+    }
+}
+
+fn reconcile(db: &mut Connection) -> Result<()> {
+    let started = crate::now();
+    let prior = store::read(db)?;
+    ensure!(prior.accounts.len() >= 2, MIN_GROUP);
+    let mut run = Run {
+        db,
+        accounts: prior.accounts,
+        profiles: BTreeMap::new(),
+        previous: prior
+            .items
+            .into_iter()
+            .map(|i| ((i.target.clone(), i.id.clone()), i))
+            .collect(),
+        results: vec![],
+        errors: vec![],
+    };
+    let mut inventory = Inventory::new();
+    for id in &run.accounts {
+        let result = Profile::new(id).and_then(|profile| {
+            managed_inventory(&profile, &mut inventory)?;
+            Ok(profile)
+        });
+        match result {
+            Ok(profile) => {
+                run.profiles.insert(id.clone(), profile);
+            }
+            Err(err) => issue(&mut run.errors, id, err),
+        }
+    }
+    if let Some(device) = store::device(db)? {
+        if !run.profiles.is_empty() {
+            let verified = run.profiles.keys().cloned().collect::<Vec<_>>();
+            external_inventory(&verified, &device, &mut inventory, &mut run.errors);
+        }
+    }
+    for (id, group) in inventory {
+        run.process(&id, &group)?;
+    }
+    let Run {
+        results, errors, ..
+    } = run;
+    store::finish(db, started, &results, &errors)
+}

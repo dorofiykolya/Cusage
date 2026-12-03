@@ -1,6 +1,7 @@
 //! Local account inventory shared by the GUI, CLI and collectors.
 pub mod browser;
 pub mod chat_exports;
+pub mod chat_schedule;
 pub mod chats;
 pub use chats::desktop_sessions;
 pub mod code;
@@ -292,6 +293,8 @@ pub struct Removal {
 
 pub fn remove_account(id: &str) -> Result<Removal> {
     let mut db = database()?;
+    // A background chat copy must finish before this profile loses its enrollment.
+    let _guard = chats::operation_lock()?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let id_hash = digest(id);
     let details: Option<(String, i64)> = tx

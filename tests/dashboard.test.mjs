@@ -871,6 +871,73 @@ async function openChats(t, launcherSupport = false) {
   return {...browser,click,destination,last};
 }
 
+test("syncs all Code chats only between chosen accounts and shows a verified destination", async t => {
+  const {evaluate,waitFor,click,last} = await openChats(t,true);
+  await evaluate(`
+    fixture.sync = {accounts:[],automatic:false,include_device:false,interval_seconds:300,background:"off",last_run:null,items:[],errors:[]};
+    const normalInterval = window.setInterval;
+    window.setInterval = (f,delay,...args) => {
+      if (delay === 10000) { fixture.readSync = f; return 0; }
+      return normalInterval(f,delay,...args);
+    };
+    const original = __TAURI__.core.invoke;
+    __TAURI__.core.invoke = async (command,args) => {
+      const {action,params} = args || {};
+      if (action !== "code_chat_open_desktop" && !action?.startsWith("code_chat_sync_")) return original(command,args);
+      fixture.calls.push({action,params});
+      if (action === "code_chat_open_desktop") return params.receipt
+        ? {opened:true,mode:"direct",session_id:params.chat}
+        : {opened:true,mode:"verify",receipt:"managed-ticket",email:"target@example.test"};
+      if (action === "code_chat_sync_configure") Object.assign(fixture.sync,params,{background:params.automatic ? "installed" : "off"});
+      if (action === "code_chat_sync_run") {
+        fixture.sync.last_run = 1700000000;
+        fixture.sync.items = [
+          {id:"s1",title:"<img> First",source:"@device",target:"low",state:"copied",at:1700000000},
+          {id:"s2",title:"Busy",source:"@desktop:medium",target:"low",state:"pending",at:1700000000},
+          {id:"different",title:"Two branches",source:"medium",target:"low",state:"conflict",at:1700000000}
+        ];
+      }
+      return structuredClone(fixture.sync);
+    };`);
+  await click('#chat-sync');
+  await waitFor('document.querySelector("#sync-settings")?.open');
+  assert.equal(await evaluate('document.querySelector("#sync-auto").checked'),false);
+  assert.equal(await evaluate('document.querySelector("#sync-device").checked'),false);
+  await click('[data-sync-account="medium"]');
+  assert.equal(await evaluate('document.getElementById("sync-run").disabled'),true);
+  await click('[data-sync-account="low"]');
+  await click('#sync-auto');
+  await click('#sync-device');
+  assert.equal(await last("code_chat_sync_configure"),undefined);
+  await click('#sync-run');
+  await waitFor('document.querySelectorAll(".sync-results li").length === 3');
+  assert.deepEqual(await last("code_chat_sync_configure"),{accounts:["low","medium"],automatic:true,include_device:true});
+  assert.deepEqual(await last("code_chat_sync_run"),{});
+  assert.equal(await evaluate('document.querySelectorAll(".sync-results img").length'),0);
+  assert.match(await evaluate('document.querySelector("#chat-sync-panel").textContent'),/even after you close Cusage/);
+  await evaluate(`{const group=document.getElementById("sync-state");group.value="attention";group.dispatchEvent(new Event("change",{bubbles:true}));}`);
+  assert.deepEqual(await evaluate('Array.from(document.querySelectorAll(".sync-results strong"),e=>e.textContent)'),["Two branches"]);
+  await click('#sync-device');
+  await evaluate('fixture.sync.background="app_only"; fixture.sync.background_error="Schedule <denied>"; fixture.readSync()');
+  await waitFor('document.querySelector("#chat-sync-panel").textContent.includes("minimize the window")');
+  assert.equal(await evaluate('document.getElementById("sync-device").checked'),false,"unsaved choice survives status refresh");
+  await click('#sync-schedule-details summary');
+  assert.equal(await evaluate('document.querySelector("#sync-schedule-details p").textContent'),"Schedule <denied>");
+  await click('#sync-save');
+  await waitFor('!document.querySelector("#sync-save")');
+  await evaluate(`{const group=document.getElementById("sync-state");group.value="ready";group.dispatchEvent(new Event("change",{bubbles:true}));}`);
+  await click('[data-sync-session="s1"][data-sync-target="low"]');
+  await waitFor('document.querySelector("[data-select=low]").getAttribute("aria-current")==="page" && document.querySelector("[data-chat-id=s1]")?.checked');
+  await click('#chat-open-desktop');
+  await waitFor('document.querySelector("#chat-open-desktop")?.getAttribute("aria-describedby") === "chat-status"');
+  assert.deepEqual(await last("code_chat_open_desktop"),{id:"low",chat:"s1"});
+  await click('#chat-open-desktop');
+  await waitFor('document.querySelector("#chat-status").textContent.includes("Asked Desktop")');
+  assert.deepEqual(await last("code_chat_open_desktop"),{id:"low",chat:"s1",receipt:"managed-ticket"});
+  assert.equal(await last("code_chat_desktop_continue"),undefined,"synced chats do not require a Desktop source index");
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
 test("chat library imports and transfers only the selected conversations", async t => {
   const {evaluate,waitFor,click,destination,last} = await openChats(t);
   const texts = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).textContent`);
@@ -1325,7 +1392,8 @@ test("the offline illustrated guide displays every topic in seven languages and 
   const modal = `document.querySelector('#guide-image-dialog')`;
   const illustrations = {
     account:['signin.webp'], desktopChats:['chats.webp','verify.webp'],
-    launchers:['launcher-setup.webp','launchers.webp'], quota:['quota.webp'], workspace:['workspace.webp']
+    launchers:['launcher-setup.webp','launchers.webp'], quota:['quota.webp'],
+    sync:['sync-results.webp','sync-setup.webp'], workspace:['workspace.webp']
   };
   const topics = Object.keys(illustrations);
 
@@ -1418,7 +1486,7 @@ test("the guide is available without an account on platforms without Desktop lau
   const {evaluate,waitFor} = await openDashboard(t,true);
   await evaluate('document.querySelector("#open-user-guide").click()');
   await waitFor('document.querySelector("#user-guide").checkVisibility()');
-  assert.deepEqual(await evaluate('[...document.querySelector("#guide-topic").options].map(o=>o.value).sort()'),['account','quota','workspace']);
+  assert.deepEqual(await evaluate('[...document.querySelector("#guide-topic").options].map(o=>o.value).sort()'),['account','quota','sync','workspace']);
   await evaluate('const topic = document.querySelector("#guide-topic");topic.value="workspace";topic.dispatchEvent(new Event("change"))');
   await evaluate('document.querySelector("#guide-go").click()');
   await waitFor('document.activeElement.matches(\'[data-auth="start"]\')');
@@ -1428,7 +1496,7 @@ test("the guide is available without an account on platforms without Desktop lau
 
 test("the guide takes a connected account to quota, workspace or local chats without opening Claude", async t => {
   const {evaluate,waitFor,click,last} = await openChats(t,true);
-  for (const [topic,target] of [['quota','#content h1'],['workspace','#workspace-directory'],['desktopChats','#chat-desktop']]) {
+  for (const [topic,target] of [['quota','#content h1'],['workspace','#workspace-directory'],['desktopChats','#chat-desktop'],['sync','#sync-heading']]) {
     await click('#open-user-guide');
     await evaluate(`{ const select = document.querySelector("#guide-topic");select.value=${JSON.stringify(topic)};select.dispatchEvent(new Event("change")); }`);
     await click('#guide-go');

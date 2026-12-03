@@ -6,7 +6,7 @@ use anyhow::{ensure, Context, Result};
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs::{self, Metadata};
 use std::io::{Read, Seek};
@@ -44,6 +44,17 @@ pub struct Session {
     transcript: Option<(Entry, Metadata)>,
     #[serde(skip)]
     project_candidates: Vec<PathBuf>,
+}
+
+/// A read-only input from an explicitly chosen Desktop source. Keep the native
+/// descriptor so sync can revalidate it before publishing a changed transcript.
+pub(super) struct SyncSource {
+    pub(super) id: String,
+    pub(super) title: String,
+    pub(super) entry: Option<Entry>,
+    pub(super) pending: bool,
+    pub(super) unavailable: Option<&'static str>,
+    pub(super) session: Session,
 }
 
 pub struct Resolved {
@@ -241,29 +252,28 @@ fn has_sidecars(entry: &Entry) -> Result<bool> {
     Ok(false)
 }
 
-fn claims_id(row: &Value, id: &str) -> bool {
-    let matches = |value: &Value| value.as_str().is_some_and(|s| s.eq_ignore_ascii_case(id));
+fn claimed_ids(row: &Value) -> impl Iterator<Item = &str> {
     [
         "cliSessionId",
         "unarchivedCliSessionId",
         "preClearCliSessionId",
         "historyOnlyCliSessionId",
     ]
-    .iter()
-    .any(|field| matches(&row[field]))
-        || [
+    .into_iter()
+    .filter_map(|field| row[field].as_str())
+    .chain(
+        [
             "priorCliSessionIds",
             "overflowCliSessionIds",
             "givenUpCliSessionIds",
             "priorRemoteCliSessionIds",
             "overflowRemoteCliSessionIds",
         ]
-        .iter()
-        .any(|field| {
-            row[field]
-                .as_array()
-                .is_some_and(|ids| ids.iter().any(matches))
-        })
+        .into_iter()
+        .filter_map(|field| row[field].as_array())
+        .flatten()
+        .filter_map(Value::as_str),
+    )
 }
 
 fn same_working_folder(row: &Value, project: &Path) -> bool {
@@ -320,7 +330,7 @@ fn destination_has_owner(config: &Path, selected: &Resolved) -> Result<bool> {
                 let declared = row["sessionId"].as_str();
                 if !local.eq_ignore_ascii_case(&wrapper)
                     && !declared.is_some_and(|s| s.eq_ignore_ascii_case(&wrapper))
-                    && !claims_id(&row, id)
+                    && !claimed_ids(&row).any(|other| other.eq_ignore_ascii_case(id))
                 {
                     continue;
                 }
@@ -345,21 +355,34 @@ fn destination_has_owner(config: &Path, selected: &Resolved) -> Result<bool> {
     Ok(found)
 }
 
-pub(crate) fn check_destination(config: &Path, selected: &mut Resolved) -> Result<()> {
+pub(crate) fn check_destination(
+    config: &Path,
+    selected: &mut Resolved,
+    allow_fast_forward: bool,
+) -> Result<()> {
     // An unreadable record could be the owner. Report one localized conflict
     // without exposing unrelated account paths or duplicate nested messages.
-    if destination_has_owner(config, selected).map_err(|_| anyhow::anyhow!(DESTINATION_LINK))? {
-        let target = super::find(&config.join("projects"), &selected.transcript_id)
+    let owner =
+        destination_has_owner(config, selected).map_err(|_| anyhow::anyhow!(DESTINATION_LINK))?;
+    if owner || allow_fast_forward {
+        let Some(target) = super::find(&config.join("projects"), &selected.transcript_id)
             .context(DESTINATION_LINK)?
-            .context(DESTINATION_LINK)?;
+        else {
+            ensure!(!owner, DESTINATION_LINK);
+            return Ok(());
+        };
         ensure!(
             target.bucket == selected.bucket && !has_sidecars(&target).context(DESTINATION_LINK)?,
             DESTINATION_LINK
         );
-        ensure!(
-            super::same_bytes(&target, selected.transcript.as_file_mut())?,
-            super::DESKTOP_CONFLICT
-        );
+        // On explicit open of a managed copy the publisher verifies the old target is an
+        // exact prefix immediately before replacement. Ordinary handoff remains an exact copy.
+        if !allow_fast_forward {
+            ensure!(
+                super::same_bytes(&target, selected.transcript.as_file_mut())?,
+                super::DESKTOP_CONFLICT
+            );
+        }
     }
     Ok(())
 }
@@ -406,11 +429,30 @@ fn read_row(
     org: &Path,
     file: &Path,
     files: &HashMap<String, Vec<Entry>>,
+    claimed: Option<&mut HashSet<PathBuf>>,
 ) -> Result<Option<Session>> {
+    let claim = |set: &mut HashSet<PathBuf>, id: &str| {
+        if let Some(entries) = files.get(&id.to_ascii_lowercase()) {
+            set.extend(entries.iter().map(Entry::path));
+        }
+    };
     let Some(local) = local_stem(file) else {
+        if let (Some(set), Some(id)) = (
+            claimed,
+            file.file_name()
+                .and_then(|n| n.to_str())
+                .and_then(|n| n.strip_prefix("deleted_")),
+        ) {
+            claim(set, id.strip_prefix("local_").unwrap_or(id));
+        }
         return Ok(None);
     };
     let (row, descriptor_hash, meta) = descriptor(account_dir, org, file, local)?;
+    if let Some(set) = claimed {
+        for id in claimed_ids(&row) {
+            claim(set, id);
+        }
+    }
     if row["sessionId"].as_str() != Some(local) || remote(&row) {
         return Ok(None);
     }
@@ -511,38 +553,65 @@ fn scan(origin: &Origin, only: Option<&Session>) -> Result<Vec<Session>> {
     if !directory_below(&origin.desktop_anchor, &index)? {
         return Ok(vec![]);
     }
+    let files = transcript_entries(origin, only.and_then(|s| s.cli_id.as_deref()))?;
+    scan_index(origin, &index, only, &files, None)
+}
+
+fn transcript_entries(
+    origin: &Origin,
+    requested: Option<&str>,
+) -> Result<HashMap<String, Vec<Entry>>> {
     let mut files = HashMap::<String, Vec<Entry>>::new();
     if directory_below(&origin.config_anchor, &origin.config)? {
-        for entry in entries(
-            &origin.config.join("projects"),
-            only.and_then(|s| s.cli_id.as_deref()),
-        )? {
+        for entry in entries(&origin.config.join("projects"), requested)? {
             if !entry.bucket.to_string_lossy().starts_with("ssh-") {
                 files.entry(entry.id.clone()).or_default().push(entry);
             }
         }
     }
+    Ok(files)
+}
+
+fn scan_index(
+    origin: &Origin,
+    index: &Path,
+    only: Option<&Session>,
+    files: &HashMap<String, Vec<Entry>>,
+    mut claimed: Option<&mut HashSet<PathBuf>>,
+) -> Result<Vec<Session>> {
     let mut sessions = Vec::new();
     if let Some(selected) = only {
         let wanted = &selected.record_path;
         let org = wanted.parent().context(STALE)?;
         let account = org.parent().context(STALE)?;
         ensure!(
-            account.parent() == Some(&index) && directory_below(&index, org)?,
+            account.parent() == Some(index) && directory_below(index, org)?,
             STALE
         );
-        if let Some(row) = read_row(origin, account, org, wanted, &files)? {
+        if let Some(row) = read_row(origin, account, org, wanted, files, None)? {
             sessions.push(row);
         }
         return Ok(sessions);
     }
-    for account_dir in nested_dirs(&index, false)? {
-        for org in nested_dirs(&account_dir, false)? {
+    for account_dir in nested_dirs(index, claimed.is_some())? {
+        for org in nested_dirs(&account_dir, claimed.is_some())? {
             for file in fs::read_dir(&org)? {
                 let file = file?.path();
                 // A damaged or obsolete row must not hide unrelated conversations.
-                if let Ok(Some(row)) = read_row(origin, &account_dir, &org, &file, &files) {
-                    sessions.push(row);
+                let row = read_row(
+                    origin,
+                    &account_dir,
+                    &org,
+                    &file,
+                    files,
+                    claimed.as_deref_mut(),
+                );
+                match row {
+                    Ok(Some(row)) => sessions.push(row),
+                    // Bulk scans must not fall back to guessing ownership from a raw
+                    // transcript when a native descriptor could not be inspected.
+                    Err(error) if claimed.is_some() => return Err(error),
+                    _ => {}
                 }
             }
         }
@@ -552,6 +621,73 @@ fn scan(origin: &Origin, only: Option<&Session>) -> Result<Vec<Session>> {
 
 pub fn discover(account: &str) -> Result<Vec<Session>> {
     discover_origins(origins(account)?)
+}
+
+pub(super) struct SyncInventory {
+    pub(super) rows: Vec<SyncSource>,
+    pub(super) claimed: HashSet<PathBuf>,
+}
+
+pub(super) fn sync_inventory(account: &str, default: bool) -> Result<SyncInventory> {
+    let scope = if default { "default" } else { "profile" };
+    let roots = origins(account)?
+        .into_iter()
+        .filter(|origin| origin.source == scope)
+        .map(|origin| (origin, None));
+    #[cfg(target_os = "macos")]
+    let roots = {
+        let mut roots = roots.collect::<Vec<_>>();
+        if default {
+            for name in crate::multi_desktop::registered_launchers()? {
+                roots.push((launcher_origin(account, &name)?, Some(name)));
+            }
+        }
+        roots
+    };
+    sync_origins(roots)
+}
+
+fn sync_origins(
+    roots: impl IntoIterator<Item = (Origin, Option<String>)>,
+) -> Result<SyncInventory> {
+    let mut scan = SyncInventory {
+        rows: Vec::new(),
+        claimed: HashSet::new(),
+    };
+    let mut seen = HashSet::new();
+    let mut configs = HashMap::new();
+    for (origin, launcher) in roots {
+        let index = origin.desktop.join(INDEX);
+        if !seen.insert(index.clone()) || !directory_below(&origin.desktop_anchor, &index)? {
+            continue;
+        }
+        let files = match configs.entry(origin.config.clone()) {
+            std::collections::hash_map::Entry::Vacant(v) => {
+                v.insert(transcript_entries(&origin, None)?)
+            }
+            std::collections::hash_map::Entry::Occupied(o) => o.into_mut(),
+        };
+        for mut row in scan_index(&origin, &index, None, files, Some(&mut scan.claimed))? {
+            row.launcher = launcher.clone();
+            scan.rows.push(sync_source(row));
+        }
+    }
+    Ok(scan)
+}
+
+fn sync_source(session: Session) -> SyncSource {
+    SyncSource {
+        id: session.cli_id.clone().unwrap_or_else(|| session.id.clone()),
+        title: session.title.clone(),
+        entry: session.transcript.as_ref().map(|(entry, _)| entry.clone()),
+        pending: matches!(session.unavailable, Some("active" | "missing")),
+        unavailable: session.unavailable,
+        session,
+    }
+}
+
+pub(super) fn sync_snapshot(account: &str, source: &SyncSource) -> Result<Resolved> {
+    resolve_checked(account, &source.session)
 }
 
 fn launcher_origin(account: &str, name: &str) -> Result<Origin> {
@@ -624,9 +760,45 @@ fn snapshot_selected(
     inactive: impl Fn(&Path, &str) -> Result<()>,
 ) -> Result<Resolved> {
     let row = verify_row(origin, old)?;
-    let id = row.cli_id.as_deref().context(UNSUPPORTED)?;
     let (entry, meta) = row.transcript.as_ref().context(UNSUPPORTED)?;
-    inactive(&origin.config, id)?;
+    inactive(&origin.config, &entry.id)?;
+    let resolved = snapshot_transcript(&origin.config, entry, meta)?;
+    ensure!(
+        row.project_candidates
+            .iter()
+            .filter_map(|p| p.canonicalize().ok())
+            .any(|p| p == resolved.project),
+        "The Desktop conversation points to a different project folder"
+    );
+    inactive(&origin.config, &entry.id)?;
+    verify_row(origin, old)?;
+    Ok(resolved)
+}
+
+/// A synced Code transcript may not yet have a Desktop Recents record. Its
+/// native ID and validated main transcript are sufficient for Desktop's resume link.
+pub(crate) fn select_managed(account: &str, session: &str) -> Result<super::Chat> {
+    let id = super::valid_id(session)?;
+    let profile = super::verified(account)?;
+    let entry = super::find(&profile.join(super::PROJECTS), &id)?.context(super::MISSING)?;
+    let (file, metadata) = entry.open()?;
+    super::describe(&entry, file, metadata)
+}
+
+pub(crate) fn resolve_managed(account: &str, selected: &super::Chat) -> Result<Resolved> {
+    let profile = super::verified(account)?;
+    let entry =
+        super::find(&profile.join(super::PROJECTS), &selected.id)?.context(super::MISSING)?;
+    ensure!(entry.path() == selected.path, STALE);
+    crate::code::require_inactive_session(&profile, &entry.id)?;
+    let resolved = snapshot_transcript(&profile, &entry, &selected.file)?;
+    ensure!(super::verified(account)? == profile, STALE);
+    Ok(resolved)
+}
+
+fn snapshot_transcript(config: &Path, entry: &Entry, meta: &Metadata) -> Result<Resolved> {
+    ensure!(!has_sidecars(entry)?, UNSUPPORTED);
+    let id = &entry.id;
     let mut copy = NamedTempFile::new()?;
     // Only the actual native JSONL is accepted. Without an expected project the
     // shared validator also requires a real matching session ID in its turns.
@@ -680,20 +852,12 @@ fn snapshot_selected(
         project.is_dir(),
         "The original Desktop project folder is unavailable"
     );
-    ensure!(
-        row.project_candidates
-            .iter()
-            .filter_map(|p| p.canonicalize().ok())
-            .any(|p| p == project),
-        "The Desktop conversation points to a different project folder"
-    );
+    ensure!(!has_sidecars(entry)?, UNSUPPORTED);
     copy.as_file_mut().rewind()?;
-    inactive(&origin.config, id)?;
-    verify_row(origin, old)?;
     Ok(Resolved {
         transcript_id: id.to_owned(),
         project,
-        config_dir: origin.config.clone(),
+        config_dir: config.to_owned(),
         bucket: entry.bucket.clone(),
         transcript: copy,
     })
@@ -816,6 +980,73 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn bulk_sync_scopes_desktop_profiles_and_claims_all_split_or_deleted_history() -> Result<()> {
+        let a = Fixture::new()?;
+        let b = Fixture::new()?;
+        let named = Origin {
+            source: "launcher",
+            ..b.origin.clone()
+        };
+        let part = b.source.with_file_name(format!("{EXTRA}.jsonl"));
+        fs::write(&part, &b.original)?;
+        b.row(DESKTOP, json!({"priorCliSessionIds":[EXTRA]}))?;
+        let group = || {
+            sync_origins([
+                (a.origin.clone(), None),
+                (named.clone(), Some("Work".into())),
+                (named.clone(), Some("Alias to Work".into())),
+            ])
+        };
+        let scan = group()?;
+        assert_eq!(scan.rows.len(), 2);
+        assert!(scan.rows.iter().any(
+            |r| r.session.launcher.as_deref() == Some("Work") && r.unavailable == Some("split")
+        ));
+        assert_eq!(
+            scan.claimed,
+            HashSet::from([a.source.clone(), b.source.clone(), part.clone()])
+        );
+        let managed = sync_origins([(a.origin.clone(), None)])?;
+        assert_eq!(managed.claimed, HashSet::from([a.source.clone()]));
+        // A native deletion marker or remote record can leave a raw transcript on disk. Its
+        // bytes must not become an apparently new, unrelated local chat via the device scanner.
+        fs::write(b.index.join(format!("deleted_{CLI}")), "")?;
+        let deleted = group()?;
+        assert_eq!(deleted.rows.len(), 1);
+        assert!(deleted.claimed.contains(&b.source) && deleted.claimed.contains(&part));
+        fs::remove_file(b.index.join(format!("deleted_{CLI}")))?;
+        b.row(DESKTOP, json!({"sshConfig":{"host":"test.invalid"}}))?;
+        assert_eq!(group()?.rows.len(), 1);
+        assert!(group()?.claimed.contains(&b.source));
+        Ok(())
+    }
+
+    #[test]
+    fn managed_transcript_can_open_before_desktop_records_the_session() -> Result<()> {
+        let f = Fixture::new()?;
+        let source = sync_source(f.selected()?);
+        assert_eq!(source.id, CLI);
+        assert!(!source.pending && source.unavailable.is_none());
+        let entry = source.entry.unwrap();
+        let metadata = entry.metadata()?;
+        fs::remove_dir_all(f.origin.desktop.join(INDEX))?;
+        assert!(scan(&f.origin, None)?.is_empty());
+        let mut snapshot = snapshot_transcript(&f.origin.config, &entry, &metadata)?;
+        assert_eq!(snapshot.transcript_id, CLI);
+        assert_eq!(snapshot.project, f.project.canonicalize()?);
+        let mut full = String::new();
+        snapshot.transcript.read_to_string(&mut full)?;
+        assert_eq!(full, f.original);
+        assert!(!f.origin.desktop.join(INDEX).exists());
+        fs::write(
+            &f.source,
+            format!("{}{}\n", f.original, json!({"type":"system"})),
+        )?;
+        assert!(snapshot_transcript(&f.origin.config, &entry, &metadata).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn resolves_only_the_selected_native_record_and_rejects_stale_choices() -> Result<()> {
         let f = Fixture::new()?;
         let fake = f
@@ -912,7 +1143,7 @@ pub(crate) mod tests {
                 .extend(extra.as_object().unwrap().clone());
             row.to_string()
         };
-        check_destination(&config, &mut selected)?;
+        check_destination(&config, &mut selected, false)?;
         for extra in [
             json!({"cliSessionId":EXTRA}),
             json!({"cliSessionId":null}),
@@ -927,7 +1158,7 @@ pub(crate) mod tests {
         ] {
             fs::write(&record, owner(&local, extra))?;
             assert_eq!(
-                check_destination(&config, &mut selected)
+                check_destination(&config, &mut selected, false)
                     .unwrap_err()
                     .to_string(),
                 DESTINATION_LINK
@@ -940,10 +1171,10 @@ pub(crate) mod tests {
         let target = bucket.join(format!("{CLI}.jsonl"));
         fs::write(&target, &src.original)?;
         // A single equivalent existing owner is a safe retry with the exact bytes.
-        check_destination(&config, &mut selected)?;
+        check_destination(&config, &mut selected, false)?;
         fs::write(&target, "different target history")?;
         assert_eq!(
-            check_destination(&config, &mut selected)
+            check_destination(&config, &mut selected, false)
                 .unwrap_err()
                 .to_string(),
             super::super::DESKTOP_CONFLICT
@@ -953,7 +1184,7 @@ pub(crate) mod tests {
         let wrong_bucket = config.join("projects/another-project");
         fs::rename(&bucket, &wrong_bucket)?;
         assert_eq!(
-            check_destination(&config, &mut selected)
+            check_destination(&config, &mut selected, false)
                 .unwrap_err()
                 .to_string(),
             DESTINATION_LINK
@@ -965,13 +1196,13 @@ pub(crate) mod tests {
         let other = another_org.join(format!("{DESKTOP}.json"));
         fs::write(&other, owner(DESKTOP, json!({"isArchived":true})))?;
         assert_eq!(
-            check_destination(&config, &mut selected)
+            check_destination(&config, &mut selected, false)
                 .unwrap_err()
                 .to_string(),
             DESTINATION_LINK
         );
         fs::remove_file(&record)?;
-        check_destination(&config, &mut selected)?;
+        check_destination(&config, &mut selected, false)?;
         fs::write(
             &other,
             owner(
@@ -980,13 +1211,13 @@ pub(crate) mod tests {
             ),
         )?;
         assert_eq!(
-            check_destination(&config, &mut selected)
+            check_destination(&config, &mut selected, false)
                 .unwrap_err()
                 .to_string(),
             DESTINATION_LINK
         );
         fs::write(&other, owner(DESKTOP, json!({"cliSessionId":EXTRA})))?;
-        check_destination(&config, &mut selected)?;
+        check_destination(&config, &mut selected, false)?;
         Ok(())
     }
 

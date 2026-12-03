@@ -18,7 +18,8 @@ function pointToGuideControl(control) {
     signin: ['Account', 1068, 378], quota: ['Quota', 1068, 630],
     'launcher-setup': ['LauncherSetup', 848, 752], launchers: ['Launchers', 1068, 480],
     chats: ['DesktopChats', 1068, 332], verify: ['Verify', 1068, 524],
-    workspace: ['Workspace', 1016, 322]
+    workspace: ['Workspace', 1016, 322],
+    'sync-setup': ['SyncSetup', 1068, 758], 'sync-results': ['SyncResults', 1068, 512]
   };
   // Each key places the illustration directly after the step that it demonstrates.
   const topics = {
@@ -26,6 +27,7 @@ function pointToGuideControl(control) {
     quota: {prefix:'Quota', pictures:{2:'quota'}},
     launchers: {prefix:'Launchers', mac:true, pictures:{2:'launcher-setup', 3:'launchers'}},
     desktopChats: {prefix:'DesktopChats', mac:true, pictures:{2:'chats', 3:'verify'}},
+    sync: {prefix:'Sync', pictures:{1:'sync-setup', 3:'sync-results'}},
     workspace: {prefix:'Workspace', pictures:{1:'workspace'}}
   };
   let topic = 'account';
@@ -124,9 +126,10 @@ function pointToGuideControl(control) {
       if (login) pointToGuideControl(login);
       return;
     }
-    const destination = {quota:'overview', desktopChats:'chats', workspace:'settings'};
+    const destination = {quota:'overview', desktopChats:'chats', sync:'chats', workspace:'settings'};
     showPage(destination[topic]);
     if (topic === 'desktopChats') { void CusageChats.focusDesktopSearch(); return; }
+    if (topic === 'sync') { void CusageChats.openSync(); return; }
     const target = topic === 'workspace' ? $('#workspace-directory') : $('#content h1');
     if (target) pointToGuideControl(target);
   });

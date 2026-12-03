@@ -16,9 +16,29 @@ pub struct Verification {
     pub email: String,
     source: String,
     target: String,
-    selected: desktop_sessions::Session,
+    selected: Selection,
     process: u32,
     created: Instant,
+}
+
+enum Selection {
+    Indexed(desktop_sessions::Session),
+    Managed(chats::Chat),
+}
+
+impl Selection {
+    fn id(&self) -> &str {
+        match self {
+            Self::Indexed(s) => &s.id,
+            Self::Managed(s) => &s.id,
+        }
+    }
+    fn resolve(&self, account: &str) -> Result<desktop_sessions::Resolved> {
+        match self {
+            Self::Indexed(s) => desktop_sessions::resolve_checked(account, s),
+            Self::Managed(s) => desktop_sessions::resolve_managed(account, s),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -41,10 +61,27 @@ pub fn begin(
     selected: &desktop_sessions::Session,
 ) -> Result<Verification> {
     get_account(source)?;
+    ensure!(
+        selected.unavailable.is_none(),
+        "The complete local Desktop conversation is unavailable"
+    );
     begin_with(
         source,
         target,
-        selected,
+        Selection::Indexed(selected.clone()),
+        target_email,
+        launch::show_desktop_handoff_target,
+    )
+}
+
+/// Let Desktop register a previously synced Code session after confirming the
+/// signed-in account in the exact process that will receive the resume link.
+pub fn begin_managed(account: &str, session: &str) -> Result<Verification> {
+    let chat = desktop_sessions::select_managed(account, session)?;
+    begin_with(
+        account,
+        account,
+        Selection::Managed(chat),
         target_email,
         launch::show_desktop_handoff_target,
     )
@@ -53,14 +90,10 @@ pub fn begin(
 fn begin_with(
     source: &str,
     target: &str,
-    selected: &desktop_sessions::Session,
+    selected: Selection,
     account_email: impl FnOnce(&str) -> Result<String>,
     show: impl FnOnce(&str) -> Result<u32>,
 ) -> Result<Verification> {
-    ensure!(
-        selected.unavailable.is_none(),
-        "The complete local Desktop conversation is unavailable"
-    );
     let email = account_email(target)?;
     let process = show(target)?;
     Ok(Verification {
@@ -68,7 +101,7 @@ fn begin_with(
         email,
         source: source.to_owned(),
         target: target.to_owned(),
-        selected: selected.clone(),
+        selected,
         process,
         created: Instant::now(),
     })
@@ -79,15 +112,16 @@ impl Verification {
         self.receipt == receipt
             && self.source == source
             && self.target == target
-            && self.selected.id == chat
+            && self.selected.id() == chat
             && self.created.elapsed() <= VALID_FOR
     }
 
     pub fn finish(self) -> Result<Outcome> {
+        let managed = matches!(self.selected, Selection::Managed(_));
         self.finish_with(
             target_email,
-            desktop_sessions::resolve_checked,
-            chats::install_desktop_snapshot,
+            |account, selected| selected.resolve(account),
+            |to, selected| chats::install_desktop_snapshot(to, selected, managed),
             |target, pid, id, prepare| launch::resume_desktop_session(target, pid, id, prepare),
         )
     }
@@ -95,7 +129,7 @@ impl Verification {
     fn finish_with(
         self,
         account_email: impl Fn(&str) -> Result<String>,
-        resolve: impl FnOnce(&str, &desktop_sessions::Session) -> Result<desktop_sessions::Resolved>,
+        resolve: impl FnOnce(&str, &Selection) -> Result<desktop_sessions::Resolved>,
         install: impl Fn(&Path, &mut desktop_sessions::Resolved) -> Result<()>,
         resume: impl FnOnce(
             &str,
@@ -146,7 +180,13 @@ mod tests {
     fn binds_the_receipt_to_its_accounts_selection_and_expiry() -> Result<()> {
         let fixture = Fixture::new()?;
         let selected = fixture.selected()?;
-        let mut ticket = begin_with(SOURCE, TARGET, &selected, |_| Ok(EMAIL.into()), |_| Ok(PID))?;
+        let mut ticket = begin_with(
+            SOURCE,
+            TARGET,
+            Selection::Indexed(selected.clone()),
+            |_| Ok(EMAIL.into()),
+            |_| Ok(PID),
+        )?;
         let matches = |source, target, chat, receipt| ticket.matches(source, target, chat, receipt);
         assert!(matches(SOURCE, TARGET, &selected.id, &ticket.receipt));
         assert!(!matches(TARGET, SOURCE, &selected.id, &ticket.receipt));
@@ -181,26 +221,38 @@ mod tests {
             ensure!(account == TARGET, "wrong destination");
             Ok(email.get().to_owned())
         };
-        let begin = || begin_with(SOURCE, TARGET, &selected, email_of, |_| Ok(PID));
+        let begin = || {
+            begin_with(
+                SOURCE,
+                TARGET,
+                Selection::Indexed(selected.clone()),
+                email_of,
+                |_| Ok(PID),
+            )
+        };
         let run = |ticket: Verification, after_focus: &dyn Fn()| {
             ticket.finish_with(
                 email_of,
                 |account, session| {
                     ensure!(
-                        account == SOURCE && session.id == selected.id,
+                        account == SOURCE && session.id() == selected.id,
                         "wrong source"
                     );
                     resolved.set(resolved.get() + 1);
-                    fixture.resolve(session)
+                    match session {
+                        Selection::Indexed(s) => fixture.resolve(s),
+                        Selection::Managed(_) => unreachable!(),
+                    }
                 },
                 |to, snapshot| {
                     ensure!(to == target, "wrong Desktop directory");
-                    desktop_sessions::check_destination(to, snapshot)?;
+                    desktop_sessions::check_destination(to, snapshot, false)?;
                     chats::stage_desktop_file(
                         to,
                         &snapshot.transcript_id,
                         &snapshot.bucket,
                         snapshot.transcript.as_file_mut(),
+                        false,
                     )
                 },
                 |account, confirmed, native_id, stage| {

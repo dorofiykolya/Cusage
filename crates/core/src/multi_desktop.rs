@@ -92,6 +92,13 @@ pub fn run(action: &Action) -> Result<Report> {
         anyhow::bail!(MAC_ONLY)
     }
 }
+/// Names from validated launcher bundles. Reading sync sources must never invoke
+/// launcher scripts, inspect running apps, or create a profile.
+#[cfg(target_os = "macos")]
+pub(crate) fn registered_launchers() -> Result<Vec<String>> {
+    Ok(mac::Store::local()?.inventory()?.0)
+}
+
 pub(crate) fn profile_for(name: &str) -> Result<PathBuf> {
     #[cfg(target_os = "macos")]
     {
@@ -287,7 +294,7 @@ mod mac {
             );
             Ok(Item { profile, bundle })
         }
-        fn inventory(&self) -> Result<(Vec<String>, Vec<String>)> {
+        pub(super) fn inventory(&self) -> Result<(Vec<String>, Vec<String>)> {
             if !below(&self.home, Path::new("Applications"))? {
                 return Ok((vec![], vec![]));
             }

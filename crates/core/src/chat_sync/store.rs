@@ -1,0 +1,176 @@
+use super::*;
+use rusqlite::{params, Connection, OptionalExtension};
+
+pub(super) fn open() -> Result<Connection> {
+    let db = crate::database()?;
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS code_sync_settings (
+        singleton INTEGER PRIMARY KEY CHECK(singleton=1), automatic INTEGER NOT NULL DEFAULT 0,
+        device TEXT, last_run INTEGER, errors TEXT NOT NULL DEFAULT '[]');
+        INSERT OR IGNORE INTO code_sync_settings(singleton) VALUES(1);
+        CREATE TABLE IF NOT EXISTS code_sync_accounts (
+            account TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE);
+        CREATE TABLE IF NOT EXISTS code_sync_results (
+            target TEXT REFERENCES code_sync_accounts(account) ON DELETE CASCADE, id TEXT NOT NULL,
+            source TEXT NOT NULL, title TEXT NOT NULL, state TEXT NOT NULL, at INTEGER NOT NULL,
+            PRIMARY KEY(target,id));
+        CREATE TABLE IF NOT EXISTS code_sync_seen (
+            target TEXT REFERENCES accounts(id) ON DELETE CASCADE, id TEXT NOT NULL,
+            PRIMARY KEY(target,id));
+        CREATE TABLE IF NOT EXISTS code_sync_cache (
+            source TEXT NOT NULL, id TEXT NOT NULL, stamp TEXT NOT NULL, hash BLOB NOT NULL, title TEXT NOT NULL,
+            PRIMARY KEY(source,id));
+        CREATE TRIGGER IF NOT EXISTS code_sync_forget_removed AFTER DELETE ON code_sync_accounts
+        BEGIN
+            DELETE FROM code_sync_cache WHERE source=OLD.account OR source='@desktop:'||OLD.account;
+            UPDATE code_sync_results SET source=target WHERE source=OLD.account OR source='@desktop:'||OLD.account;
+        END;",
+    )?;
+    Ok(db)
+}
+
+pub(super) fn selection(db: &Connection) -> Result<Vec<String>> {
+    let mut query = db.prepare("SELECT account FROM code_sync_accounts ORDER BY account")?;
+    let rows = query.query_map([], |row| row.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+pub(super) fn device(db: &Connection) -> Result<Option<PathBuf>> {
+    let path: Option<String> =
+        db.query_row("SELECT device FROM code_sync_settings", [], |r| r.get(0))?;
+    Ok(path.map(PathBuf::from))
+}
+
+pub(super) fn read(db: &Connection) -> Result<Status> {
+    let accounts = selection(db)?;
+    let (automatic, include_device, last_run, raw): (bool, bool, Option<i64>, String) = db
+        .query_row(
+            "SELECT automatic,device IS NOT NULL,last_run,errors FROM code_sync_settings",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )?;
+    let mut query = db.prepare("SELECT id,title,source,target,state,at FROM code_sync_results ORDER BY at DESC,title COLLATE NOCASE,id,target")?;
+    let items = query
+        .query_map([], |r| {
+            Ok(Item {
+                id: r.get(0)?,
+                title: r.get(1)?,
+                source: r.get(2)?,
+                target: r.get(3)?,
+                state: r.get(4)?,
+                at: r.get(5)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(Status {
+        automatic: accounts.len() >= 2 && automatic,
+        accounts,
+        include_device,
+        interval_seconds: INTERVAL,
+        last_run,
+        items,
+        errors: serde_json::from_str(&raw)?,
+    })
+}
+
+pub(super) fn due(db: &Connection) -> Result<bool> {
+    Ok(db.query_row(
+        "SELECT automatic AND (SELECT count(*) FROM code_sync_accounts)>=2 AND
+        (last_run IS NULL OR last_run>?1 OR last_run<=?2) FROM code_sync_settings",
+        params![crate::now(), crate::now() - INTERVAL + 5],
+        |r| r.get(0),
+    )?)
+}
+
+pub(super) fn configure(
+    db: &mut Connection,
+    ids: &[String],
+    auto: bool,
+    device: Option<&Path>,
+) -> Result<()> {
+    let tx = db.transaction()?;
+    let old = selection(&tx)?;
+    if ids != old || device != self::device(&tx)?.as_deref() {
+        tx.execute("DELETE FROM code_sync_accounts", [])?;
+        for id in ids {
+            tx.execute("INSERT INTO code_sync_accounts VALUES(?1)", [id])?;
+        }
+        // Receipts survive reconfiguration so removing a copy stays effective on re-enrolment.
+        tx.execute("DELETE FROM code_sync_cache", [])?;
+        tx.execute(
+            "UPDATE code_sync_settings SET last_run=NULL, errors='[]'",
+            [],
+        )?;
+    }
+    let path = device
+        .map(|p| {
+            p.to_str()
+                .context("The local Code profile path is not valid Unicode")
+        })
+        .transpose()?;
+    tx.execute(
+        "UPDATE code_sync_settings SET automatic=?1,device=?2",
+        params![auto, path],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub(super) fn seen(db: &Connection, target: &str, id: &str) -> Result<bool> {
+    Ok(db
+        .prepare_cached("SELECT 1 FROM code_sync_seen WHERE target=?1 AND id=?2")?
+        .exists(params![target, id])?)
+}
+
+pub(super) fn remember(db: &Connection, target: &str, id: &str) -> Result<()> {
+    db.prepare_cached("INSERT OR IGNORE INTO code_sync_seen VALUES(?1,?2)")?
+        .execute(params![target, id])?;
+    Ok(())
+}
+
+pub(super) fn cached(
+    db: &Connection,
+    source: &str,
+    id: &str,
+    stamp: &str,
+) -> Result<Option<(Vec<u8>, String)>> {
+    Ok(db
+        .prepare_cached(
+            "SELECT hash,title FROM code_sync_cache WHERE source=?1 AND id=?2 AND stamp=?3",
+        )?
+        .query_row(params![source, id, stamp], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?)
+}
+
+pub(super) fn cache(
+    db: &Connection,
+    source: &str,
+    id: &str,
+    stamp: &str,
+    hash: &[u8],
+    title: &str,
+) -> Result<()> {
+    db.prepare_cached("INSERT OR REPLACE INTO code_sync_cache VALUES(?1,?2,?3,?4,?5)")?
+        .execute(params![source, id, stamp, hash, title])?;
+    Ok(())
+}
+
+pub(super) fn finish(
+    db: &mut Connection,
+    started: i64,
+    rows: &[Item],
+    errors: &[Issue],
+) -> Result<()> {
+    let tx = db.transaction()?;
+    tx.execute("DELETE FROM code_sync_results", [])?;
+    for row in rows {
+        tx.prepare_cached("INSERT INTO code_sync_results(target,id,source,title,state,at) SELECT ?1,?2,?3,?4,?5,?6 WHERE EXISTS (SELECT 1 FROM code_sync_accounts WHERE account=?1)")?
+            .execute(params![row.target,row.id,row.source,row.title,row.state,row.at])?;
+    }
+    tx.execute(
+        "UPDATE code_sync_settings SET last_run=?1,errors=?2",
+        params![started, serde_json::to_string(errors)?],
+    )?;
+    tx.commit()?;
+    Ok(())
+}

@@ -1,0 +1,195 @@
+// Only the native scheduler copies chat history in the background. This view reads its report.
+const CusageChatSync = (() => {
+  let view = null;
+  let mutations = 0;
+  const pageSize = 40;
+  const states = {
+    copied:['syncCopied','ready'], updated:['syncUpdated','ready'], current:['syncCurrent','ready'],
+    pending:['syncPending','waiting'], archived:['syncArchived','waiting'],
+    conflict:['syncConflict','attention'], error:['syncError','attention']
+  };
+
+  function leave() {
+    if (view) clearInterval(view.poll);
+    view = null;
+  }
+
+  function validStatus(status) {
+    return status && Array.isArray(status.accounts) && Array.isArray(status.items) && Array.isArray(status.errors);
+  }
+
+  function preferences(status) {
+    return {accounts:[...status.accounts].sort(), automatic:status.automatic, include_device:status.include_device};
+  }
+
+  function name(v, id) {
+    if (id === '@device') return t('syncDevice');
+    if (id.startsWith('@desktop:')) return t('chatDesktopProfile',{account:name(v,id.slice(9))});
+    const record = v.s.records.find(a => a.id === id);
+    return record ? v.accountLabel(record) : id;
+  }
+
+  const eligible = v => v.s.records.filter(a => a.code_paired && signIn.confirmed(a));
+  const dirty = v => v.status && JSON.stringify(v.draft) !== JSON.stringify(preferences(v.status));
+  function checkbox(id, checked, account, disabled = false) {
+    const member = account ? ' data-sync-account="' + html(account) + '"' : '';
+    return '<input type="checkbox" id="' + html(id) + '"' + member + (checked ? ' checked' : '') + (disabled ? ' disabled' : '') + '>';
+  }
+
+  function draw(v) {
+    const panel = document.getElementById('chat-sync-panel');
+    if (v !== view || !panel) return;
+    const focus = panel.contains(document.activeElement) ? document.activeElement : null;
+    const focusId = focus?.id;
+    const caret = focus?.type === 'search' ? [focus.selectionStart,focus.selectionEnd] : null;
+    const session = focus?.dataset.syncSession, target = focus?.dataset.syncTarget;
+    const scroll = panel.querySelector('.sync-results')?.scrollTop || 0;
+    if (!v.status) {
+      panel.innerHTML = v.error ? '<p class="error" role="alert">' + html(v.error) + '</p><button type="button" class="btn" id="sync-retry">' + html(t('chatRefresh')) + '</button>'
+        : '<p class="muted" role="status">' + html(t('chatWorking')) + '</p>';
+      return;
+    }
+    const draft = v.draft;
+    const status = v.status;
+    const records = v.s.records.filter(a => (a.code_paired && signIn.confirmed(a)) || v.status.accounts.includes(a.id));
+    const saved = status.accounts.length >= 2;
+    const count = draft.accounts.length;
+    const active = document.getElementById('sync-settings');
+    if (active) v.expanded = active.open;
+    const autoInfo = status.automatic && status.background === 'installed' ? 'syncInstalled' :
+      status.automatic ? 'syncAppOnly' : 'syncAutoInfo';
+    const minutes = Math.max(1, Math.round((status.interval_seconds || 300) / 60));
+    panel.innerHTML = `
+      <p class="muted sync-intro">${html(t('syncIntro'))}</p>
+      ${guideLink('sync')}
+      <details id="sync-settings" ${(v.expanded ?? !saved) ? 'open' : ''}><summary>${html(t('syncSettings'))}</summary>
+        <fieldset class="sync-fields" ${v.busy ? 'disabled' : ''}>
+          <legend>${html(t('syncChoose'))}</legend>
+          <div class="sync-accounts">${records.map(a => `<label>${checkbox('sync-member-' + a.id,draft.accounts.includes(a.id),a.id)}<span>${html(v.accountLabel(a))}</span></label>`).join('')}</div>
+          ${records.length < 2 ? '<p class="muted">' + html(t('syncNeedAccounts')) + '</p>' : ''}
+          <label class="sync-option">${checkbox('sync-device',draft.include_device,null,!count)}<span>${html(t('syncIncludeDevice'))}<small>${html(t('syncExternalInfo'))}</small></span></label>
+          <label class="sync-option">${checkbox('sync-auto',draft.automatic,null,count < 2)}<span>${html(t('syncAutomatic',{n:minutes}))}<small>${html(t(autoInfo))}</small></span></label>
+        </fieldset>
+        ${status.background_error ? `<details id="sync-schedule-details" ${v.showError ? 'open' : ''}><summary>${html(t('syncScheduleDetails'))}</summary><p class="error">${html(status.background_error)}</p></details>` : ''}
+      </details>
+      <div class="actions sync-actions">
+        <button type="button" class="btn primary" id="sync-run" ${count < 2 || v.busy ? 'disabled' : ''}>${html(t(v.busy === 'run' ? 'chatWorking' : dirty(v) ? 'syncSaveRun' : 'syncAll'))}</button>
+        ${dirty(v) ? '<button type="button" id="sync-save" class="btn"' + (count === 1 || v.busy ? ' disabled' : '') + '>' + html(t('save')) + '</button>' : ''}
+      </div>
+      <p class="muted sync-feedback" role="status">${html(v.message ? t(v.message) : '')}</p>
+      ${v.error ? '<p class="error" role="alert">' + html(v.error) + '</p>' : ''}
+      <section class="sync-report" aria-labelledby="sync-results-heading">
+        <h3 id="sync-results-heading">${html(t('syncResults'))}</h3>
+        <p class="muted">${html(status.last_run ? t('syncLast',{time:stamp(status.last_run)}) : t('syncNever'))}</p>
+        ${status.errors.map(e => '<p class="error">' + html(name(v,e.source)) + ' · ' + html(e.detail) + '</p>').join('')}
+        ${status.items.length ? `<div class="sync-filters"><input type="search" id="sync-filter" autocomplete="off" placeholder="${html(t('chatFilter'))}" aria-label="${html(t('chatFilter'))}" value="${html(v.filter)}">
+          <select id="sync-state" aria-label="${html(t('syncResults'))}">${[['all','syncAllResults'],['ready','syncReady'],['waiting','syncWaiting'],['attention','syncAttention']].map(([value,key]) => `<option value="${value}"${v.group === value ? ' selected' : ''}>${html(t(key))}</option>`).join('')}</select></div>` : ''}
+        <ul class="sync-results"></ul><button type="button" class="btn" id="sync-more" hidden>${html(t('chatMore'))}</button>
+      </section>`;
+    results(v);
+    const restored = focusId ? document.getElementById(focusId) : session && [...panel.querySelectorAll('[data-sync-session]')].find(b => b.dataset.syncSession === session && b.dataset.syncTarget === target);
+    if (focus) restored?.focus({preventScroll:true});
+    if (caret) restored?.setSelectionRange(...caret);
+    panel.querySelector('.sync-results').scrollTop = scroll;
+  }
+
+  function results(v) {
+    const list = document.querySelector('#chat-sync-panel .sync-results');
+    if (!list) return;
+    const query = v.filter.trim().toLocaleLowerCase(lang());
+    const matches = v.status.items.filter(item => {
+      const group = (states[item.state] || states.error)[1];
+      return (v.group === 'all' || group === v.group) && (!query ||
+        [item.title, item.id, name(v,item.target)].some(value => value?.toLocaleLowerCase(lang()).includes(query)));
+    });
+    list.innerHTML = matches.slice(0,v.limit).map(item => {
+      const [key, group] = states[item.state] || states.error;
+      const title = html(item.title || item.id);
+      const route = item.source === item.target ? name(v,item.target) : name(v,item.source) + ' → ' + name(v,item.target);
+      const canShow = group === 'ready' && eligible(v).some(a => a.id === item.target);
+      return `<li><div class="sync-row-title">${canShow ? `<button type="button" class="sync-link" data-sync-session="${html(item.id)}" data-sync-target="${html(item.target)}" title="${html(t('syncShow',{account:name(v,item.target)}))}">${title}</button>` : `<strong>${title}</strong>`}
+        <span class="sync-state" data-group="${group}">${html(t(key))}</span></div>
+        <small>${html(route)}${validTime(item.at) ? ' · ' + html(stamp(item.at)) : ''}</small></li>`;
+    }).join('');
+    if (!matches.length && v.status.last_run) list.innerHTML = '<li class="muted">' + html(t(v.status.items.length ? 'chatNoMatches' : 'syncEmpty')) + '</li>';
+    document.getElementById('sync-more').hidden = matches.length <= v.limit;
+  }
+
+  function accept(v, status, force = false) {
+    if (!validStatus(status)) throw new Error(t('badResponse'));
+    const keepDraft = dirty(v) && !force;
+    const changed = JSON.stringify(status) !== JSON.stringify(v.status);
+    if (!keepDraft) v.draft = preferences(status);
+    v.status = status;
+    return changed;
+  }
+
+  async function refresh(v) {
+    if (v !== view || v.busy || v.reading || document.hidden || !document.getElementById('chat-sync-panel')?.getClientRects().length) return;
+    v.reading = true;
+    const revision = v.revision;
+    try {
+      const status = await dispatch('code_chat_sync_status',{});
+      if (v !== view || revision !== v.revision) return;
+      const changed = accept(v,status);
+      if (changed || v.readError) { v.readError = false; v.error = ''; draw(v); }
+    } catch (err) {
+      if (v === view && revision === v.revision) {
+        v.error = t('failed',{error:err?.message || String(err)}); v.readError = true; draw(v);
+      }
+    } finally { v.reading = false; }
+  }
+
+  async function update(v, run) {
+    if (v.busy || !v.status) return;
+    v.busy = run ? 'run' : 'save'; v.revision++; mutations++;
+    v.error = ''; v.message = ''; draw(v);
+    try {
+      if (dirty(v)) accept(v,await dispatch('code_chat_sync_configure',v.draft),true);
+      if (run) accept(v,await dispatch('code_chat_sync_run',{}),true);
+      v.message = run ? 'syncFinished' : 'syncSaved';
+    } catch (err) {
+      v.error = t('failed',{error:err?.message || String(err)});
+    } finally { mutations--; v.busy = ''; draw(v); }
+  }
+
+  function mount(s,accountLabel) {
+    if (view?.s !== s) {
+      leave();
+      const v = view = {s,accountLabel,status:null,draft:null,expanded:null,busy:'',filter:'',group:'all',limit:pageSize,revision:0};
+      v.poll = setInterval(() => { void refresh(v); }, 10000);
+    }
+    draw(view); void refresh(view);
+  }
+
+  document.addEventListener('change', event => {
+    const v = view, el = event.target;
+    if (!v?.draft || v.busy || !el.closest('#chat-sync-panel')) return;
+    if (el.id === 'sync-state') { v.group = el.value; v.limit = pageSize; results(v); return; }
+    if (el.dataset.syncAccount) {
+      const ids = new Set(v.draft.accounts);
+      if (el.checked) ids.add(el.dataset.syncAccount); else ids.delete(el.dataset.syncAccount);
+      v.draft.accounts = [...ids].sort();
+      if (!ids.size) { v.draft.automatic = false; v.draft.include_device = false; }
+    } else if (el.id === 'sync-auto') v.draft.automatic = el.checked;
+    else if (el.id === 'sync-device') v.draft.include_device = el.checked;
+    else return;
+    v.message = ''; draw(v);
+  });
+  document.addEventListener('toggle', event => {
+    if (view && event.target.id === 'sync-settings') view.expanded = event.target.open;
+    if (view && event.target.id === 'sync-schedule-details') view.showError = event.target.open;
+  }, true);
+  document.addEventListener('input', event => {
+    if (view && event.target.id === 'sync-filter') { view.filter = event.target.value; view.limit = pageSize; results(view); }
+  });
+  document.addEventListener('click', event => {
+    const button = event.target.closest('#chat-sync-panel button'), v = view;
+    if (!button || !v || button.disabled) return;
+    if (button.id === 'sync-retry') void refresh(v);
+    if (button.id === 'sync-run' || button.id === 'sync-save') void update(v, button.id === 'sync-run');
+    if (button.id === 'sync-more') { v.limit += pageSize; results(v); }
+    if (button.dataset.syncSession) void CusageChats.showSyncedChat(button.dataset.syncTarget,button.dataset.syncSession);
+  });
+  return {mount,leave,get busy() { return mutations > 0; }};
+})();
