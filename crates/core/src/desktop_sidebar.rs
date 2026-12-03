@@ -37,10 +37,11 @@ struct Index {
     cards: Vec<Card>,
     claims: HashMap<String, Option<usize>>,
     tombstones: HashSet<String>,
+    foreign: HashMap<String, Vec<usize>>,
 }
 
 impl Index {
-    fn read(desktop: &Path, selected: &Path, wanted: &HashSet<&str>) -> Result<Self> {
+    fn read(desktop: &Path, selected: &Path, wanted: &HashSet<&str>, finder: bool) -> Result<Self> {
         let root = desktop.join(INDEX);
         let account = selected.parent().context(INVALID)?;
         ensure!(
@@ -58,6 +59,29 @@ impl Index {
             for org in nested_dirs(&account, true)? {
                 for file in fs::read_dir(&org)? {
                     let file = file?.path();
+                    if finder && org != selected {
+                        // Wrapper names and tombstones belong to their own namespace.
+                        // Only a real CLI handle can share a physical projects file.
+                        if let Some(local) = local_stem(&file) {
+                            let (row, hash, _) = descriptor(&account, &org, &file, local)?;
+                            let mut matched = false;
+                            for id in claimed_ids(&row)
+                                .map(str::to_ascii_lowercase)
+                                .filter(|id| wanted.contains(id.as_str()))
+                            {
+                                matched = true;
+                                index.foreign.entry(id).or_default().push(index.cards.len());
+                            }
+                            if matched {
+                                index.cards.push(Card {
+                                    path: file,
+                                    row,
+                                    hash,
+                                });
+                            }
+                        }
+                        continue;
+                    }
                     if let Some(name) = file
                         .file_name()
                         .and_then(|s| s.to_str())
@@ -118,6 +142,7 @@ impl Index {
             // A previously observed card that disappeared was removed in Desktop,
             // including legacy cards whose local UUID differs from the transcript.
             ensure!(previous.is_none(), "deleted");
+            ensure!(!self.foreign.contains_key(id), CONFLICT);
             return Ok(None);
         };
         let card = &self.cards[slot.context(CONFLICT)?];
@@ -142,12 +167,8 @@ impl Index {
             row["isRunning"] != true && row["lifecycleState"] != "running",
             BUSY
         );
-        let code_record = match row.get("recordKind") {
-            Some(kind) => kind == "ccd",
-            None => !row["processName"].is_string() && !row["sourceSessionDir"].is_string(),
-        };
         ensure!(
-            code_record
+            super::is_code_record(row)
                 && !remote(row)
                 && !has_other_history(row)
                 && same_working_folder(row, &chat.project),
@@ -194,7 +215,11 @@ pub(crate) fn reconcile(
             ensure!(chats::verified(account)? == source, INVALID);
             active = code::active_sessions(&source)?;
             if directory_below(desktop, &dest)? {
-                active.extend(code::active_sessions(&dest)?);
+                active.extend(if apply {
+                    code::active_sessions(&dest)?
+                } else {
+                    code::busy_sessions(&dest)?
+                });
             }
             last = Some(Instant::now());
         }
@@ -209,6 +234,7 @@ pub(crate) fn reconcile(
     };
     let items = status.items.into_iter().filter(|i| i.target == account);
     Batch {
+        finder_config: None,
         source: &source,
         desktop,
         org: index_dir,
@@ -217,6 +243,12 @@ pub(crate) fn reconcile(
     }
     .run(items, check, remember)
 }
+
+#[cfg(target_os = "macos")]
+#[path = "desktop_sidebar/finder.rs"]
+mod finder;
+#[cfg(target_os = "macos")]
+pub(crate) use finder::reconcile_finder;
 
 // An error from the caller's identity/liveness check invalidates the whole operation.
 // A blocked individual conversation is instead included in the per-chat report.
@@ -230,6 +262,7 @@ impl std::fmt::Display for VerificationFailed {
 impl std::error::Error for VerificationFailed {}
 
 struct Batch<'a> {
+    finder_config: Option<&'a Path>,
     source: &'a Path,
     desktop: &'a Path,
     org: &'a Path,
@@ -272,6 +305,12 @@ fn check_buckets(root: &Path, expected: Option<&chats::Entry>) -> Result<()> {
 }
 
 impl Batch<'_> {
+    fn config(&self) -> PathBuf {
+        self.finder_config
+            .map(Path::to_owned)
+            .unwrap_or_else(|| self.desktop.join("code"))
+    }
+
     fn run(
         &self,
         items: impl Iterator<Item = chats::sync::Item>,
@@ -287,10 +326,17 @@ impl Batch<'_> {
             .filter(|i| matches!(i.state.as_str(), "copied" | "updated" | "current"))
             .map(|item| item.id.as_str())
             .collect();
-        let index = Index::read(self.desktop, self.org, &wanted).context(INVALID)?;
+        let index = Index::read(
+            self.desktop,
+            self.org,
+            &wanted,
+            self.finder_config.is_some(),
+        )
+        .context(INVALID)?;
         let entries = entries_by_id(&self.source.join(chats::PROJECTS))?;
-        let projects = self.desktop.join("code").join(chats::PROJECTS);
-        directory_below(self.desktop, &projects)?;
+        let config = self.config();
+        let projects = config.join(chats::PROJECTS);
+        directory_below(self.finder_config.unwrap_or(self.desktop), &projects)?;
         check_buckets(&projects, None)?;
         let destinations = entries_by_id(&projects)?;
         let mut report = Report::default();
@@ -366,7 +412,7 @@ impl Batch<'_> {
             .and_then(|card| local_stem(&card.path))
             .map(str::to_owned)
             .unwrap_or_else(|| format!("local_{}", entry.id));
-        let dest = self.desktop.join("code");
+        let dest = self.config();
         let root = dest.join(chats::PROJECTS);
         let destination = target.cloned().unwrap_or_else(|| chats::Entry {
             root: root.clone(),
@@ -382,6 +428,26 @@ impl Batch<'_> {
                 true
             }
         };
+        // A different signed-in workspace may still reference this same ~/.claude file.
+        // Its presence cannot hide a matching visible card; edits to the shared
+        // history require unambiguous ownership.
+        if let Some(others) = index.foreign.get(&entry.id) {
+            let visible = owner.context(CONFLICT)?;
+            ensure!(
+                others.iter().all(|&slot| {
+                    let other = &index.cards[slot];
+                    super::repeated_native_record(
+                        &visible.path,
+                        &visible.hash,
+                        &other.path,
+                        &other.hash,
+                        &other.row,
+                        &entry.id,
+                    ) && same_working_folder(&other.row, &chat.project)
+                }),
+                CONFLICT
+            );
+        }
         let changed = stage || owner.is_none();
         if self.apply {
             let mut check = || -> Result<()> {
@@ -448,10 +514,12 @@ impl Batch<'_> {
                 // The native Windows move used by tempfile needs verbatim paths for
                 // deeply nested account/organization records beyond MAX_PATH.
                 #[cfg(windows)]
-                let publish_dir = self.org.canonicalize()?;
+                let canonical = self.org.canonicalize()?;
+                #[cfg(windows)]
+                let publish_dir = canonical.as_path();
                 #[cfg(not(windows))]
                 let publish_dir = self.org;
-                let mut tmp = NamedTempFile::new_in(&publish_dir)?;
+                let mut tmp = NamedTempFile::new_in(publish_dir)?;
                 serde_json::to_writer(&mut tmp, &row)?;
                 tmp.flush()?;
                 tmp.as_file().sync_all()?;

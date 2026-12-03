@@ -1,11 +1,15 @@
 //! Launch the selected dashboard record in its own persistent application profile.
 mod editor;
 #[cfg(target_os = "macos")]
+mod finder;
+#[cfg(target_os = "macos")]
+mod managed_bundle;
+#[cfg(target_os = "macos")]
 mod sidebar;
 mod web;
 
 #[cfg(target_os = "macos")]
-pub(crate) use sidebar::{open_with_sidebar, SidebarOpen};
+pub(crate) use sidebar::{with_synced_profile, SidebarOpen};
 
 #[cfg(any(test, target_os = "macos"))]
 use anyhow::ensure;
@@ -399,15 +403,20 @@ fn archive_matches(asar: &Path, overlap: usize, matches: impl Fn(&[u8]) -> bool)
 
 #[cfg(target_os = "macos")]
 fn desktop_program() -> Option<PathBuf> {
-    let mut apps = vec![PathBuf::from("/Applications/Claude.app")];
-    if let Some(home) = directories::BaseDirs::new() {
-        apps.push(home.home_dir().join("Applications/Claude.app"));
-    }
-    apps.into_iter().find_map(|app| {
+    mac_bundles().into_iter().find_map(|app| {
         let exe = app.join("Contents/MacOS/Claude");
         (exe.is_file() && supports_private_data(&app.join("Contents/Resources/app.asar")))
             .then_some(exe)
     })
+}
+
+#[cfg(target_os = "macos")]
+fn mac_bundles() -> Vec<PathBuf> {
+    let mut apps = vec![PathBuf::from("/Applications/Claude.app")];
+    if let Some(home) = directories::BaseDirs::new() {
+        apps.push(home.home_dir().join("Applications/Claude.app"));
+    }
+    apps
 }
 
 #[cfg(target_os = "linux")]
@@ -459,14 +468,19 @@ fn desktop_command(program: &Path, path: &Path, code: &Path) -> Command {
 }
 
 fn open_desktop(program: &Path, path: &Path) -> Result<()> {
-    let code = path.join("code");
-    private_dir(&code).context(PRIVATE_DIR)?;
     #[cfg(target_os = "macos")]
-    {
+    let routed = {
         if let Some(pid) = mac_pid(program, path)? {
             return focus_pid(pid);
         }
-    }
+        managed_bundle::enabled(program)?
+            .then(|| managed_bundle::prepare(program))
+            .transpose()?
+    };
+    #[cfg(target_os = "macos")]
+    let program = routed.as_deref().unwrap_or(program);
+    let code = path.join("code");
+    private_dir(&code).context(PRIVATE_DIR)?;
     let child = start(desktop_command(program, path, &code)).context(DESKTOP_ERROR)?;
     #[cfg(target_os = "macos")]
     let pid = child.id();
@@ -495,6 +509,9 @@ fn show_desktop_profile(program: &Path, path: &Path) -> Result<u32> {
 
 #[cfg(target_os = "macos")]
 fn mac_session_event(pid: u32, program: &Path, session: Option<uuid::Uuid>) -> Result<()> {
+    let actual =
+        crate::mac_process::Instance::inspect(pid as i32, &managed_bundle::programs(program)?)
+            .context(FOCUS_ERROR)?;
     let mut command = Command::new("/usr/bin/osascript");
     command
         .args([
@@ -505,7 +522,7 @@ fn mac_session_event(pid: u32, program: &Path, session: Option<uuid::Uuid>) -> R
             "--",
         ])
         .arg(pid.to_string())
-        .arg(program);
+        .arg(actual.program);
     if let Some(id) = session {
         command.arg(format!("claude://resume?session={id}"));
     }
@@ -524,12 +541,18 @@ fn mac_session_event(pid: u32, program: &Path, session: Option<uuid::Uuid>) -> R
 
 #[cfg(target_os = "macos")]
 pub(crate) fn mac_pid(program: &Path, path: &Path) -> Result<Option<u32>> {
-    let programs = [program.canonicalize().context(FOCUS_ERROR)?];
+    let programs = managed_bundle::programs(program).context(FOCUS_ERROR)?;
     // Ordinary focus and /resume can use their existing fast path. A restart
     // also enumerates other processes before trusting exclusive ownership.
     if let Some(instance) = saved_pid(path)
         .and_then(|pid| crate::mac_process::Instance::inspect(pid, &programs))
-        .filter(|instance| instance.profile.as_deref() == Some(path))
+        .filter(|instance| {
+            instance.profile.as_deref() == Some(path)
+                && instance
+                    .data_override
+                    .as_deref()
+                    .is_none_or(|value| value == path)
+        })
     {
         return Ok(Some(instance.pid as u32));
     }
@@ -557,10 +580,9 @@ fn mac_instance(programs: &[PathBuf], path: &Path) -> Result<Option<crate::mac_p
         .into_iter()
         .filter_map(|pid| crate::mac_process::Instance::desktop_candidate(pid, programs))
     {
-        let Some(argument) = instance.profile.as_deref() else {
-            continue;
-        };
-        if argument == path {
+        let argument = instance.profile.as_deref();
+        let environment = instance.data_override.as_deref();
+        if argument == Some(path) && environment.is_none_or(|value| value == path) {
             ensure!(programs.contains(&instance.program), "Another Claude Desktop installation is using this profile. Close its window and try again");
             ensure!(selected.is_none(), "Multiple Claude Desktop processes use this profile. Close its windows and try again");
             selected = Some(instance);
@@ -568,7 +590,7 @@ fn mac_instance(programs: &[PathBuf], path: &Path) -> Result<Option<crate::mac_p
             // An outside launcher can spell our directory through a symlink.
             // The link could have changed since launch, so neither write there
             // nor quit that ambiguous process based on today's resolution.
-            ensure!(!argument.canonicalize().is_ok_and(|p| p == real),
+            ensure!(!argument.into_iter().chain(environment).any(|p| p == path || p.canonicalize().is_ok_and(|p| p == real)),
                 "A Desktop window uses another path to this profile. Close that window and try again");
         }
     }

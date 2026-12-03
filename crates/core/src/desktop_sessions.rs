@@ -14,6 +14,27 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use tempfile::NamedTempFile;
 
+#[cfg(target_os = "macos")]
+#[path = "desktop_sessions_bound.rs"]
+mod bound;
+#[cfg(target_os = "macos")]
+pub(super) fn bound_inventory(
+    location: &crate::finder::Location,
+    kind: &'static str,
+    claim_foreign: bool,
+) -> Result<SyncInventory> {
+    let mut scan = bound::inventory(location, kind, claim_foreign)?;
+    if !scan.rows.is_empty() {
+        let busy = crate::code::busy_sessions(&location.config)?;
+        for row in &mut scan.rows {
+            if busy.contains(&row.id) {
+                row.pending = true;
+            }
+        }
+    }
+    Ok(scan)
+}
+
 #[path = "desktop_library.rs"]
 pub mod library;
 #[cfg(any(target_os = "macos", test))]
@@ -180,6 +201,13 @@ fn has_value(value: &Value) -> bool {
     }
 }
 
+fn is_code_record(row: &Value) -> bool {
+    match row.get("recordKind") {
+        Some(kind) => kind == "ccd",
+        None => !row["processName"].is_string() && !row["sourceSessionDir"].is_string(),
+    }
+}
+
 fn remote(row: &Value) -> bool {
     [
         "sshConfig",
@@ -241,7 +269,11 @@ fn deleted(folder: &Path, local: &str, cli: Option<&str>) -> bool {
     [Some(local), local.strip_prefix("local_"), cli]
         .into_iter()
         .flatten()
-        .any(|s| fs::symlink_metadata(folder.join(format!("deleted_{s}"))).is_ok())
+        .any(|s| {
+            ["", ".json"].iter().any(|suffix| {
+                fs::symlink_metadata(folder.join(format!("deleted_{s}{suffix}"))).is_ok()
+            })
+        })
 }
 
 fn has_sidecars(entry: &Entry) -> Result<bool> {
@@ -280,6 +312,37 @@ fn claimed_ids(row: &Value) -> impl Iterator<Item = &str> {
         .flatten()
         .filter_map(Value::as_str),
     )
+}
+
+// Desktop can mirror its native card in other sign-in namespaces. A different
+// person's copy is admissible only when every original JSON byte matches.
+#[cfg(any(target_os = "macos", test))]
+fn repeated_native_record(
+    selected: &Path,
+    selected_hash: &[u8; 32],
+    other: &Path,
+    other_hash: &[u8; 32],
+    row: &Value,
+    id: &str,
+) -> bool {
+    let person = |file: &Path| file.ancestors().nth(2).map(Path::to_owned);
+    let Some(local) = local_stem(selected) else {
+        return false;
+    };
+    selected.file_name() == other.file_name()
+        && (person(selected) == person(other) || selected_hash == other_hash)
+        && other
+            .parent()
+            .is_some_and(|org| !deleted(org, local, Some(id)))
+        && row["sessionId"].as_str() == Some(local)
+        && row["cliSessionId"]
+            .as_str()
+            .is_some_and(|s| s.eq_ignore_ascii_case(id))
+        && is_code_record(row)
+        && !remote(row)
+        && !has_other_history(row)
+        && row["isRunning"] != true
+        && row["lifecycleState"] != "running"
 }
 
 fn same_working_folder(row: &Value, project: &Path) -> bool {
@@ -418,7 +481,24 @@ pub(crate) fn check_destination(
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn require_idle_window(desktop: &Path, index_dir: &Path) -> Result<()> {
+pub(crate) fn require_idle_profile(desktop: &Path) -> Result<()> {
+    let root = desktop.join(INDEX);
+    if directory_below(desktop, &root)? {
+        for person in nested_dirs(&root, true)? {
+            for org in nested_dirs(&person, true)? {
+                require_idle_window(desktop, &org, &HashSet::new())?;
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn require_idle_window(
+    desktop: &Path,
+    index_dir: &Path,
+    active: &HashSet<String>,
+) -> Result<()> {
     if directory_below(desktop, index_dir)? {
         let account_dir = index_dir.parent().context(UNSUPPORTED)?;
         for item in fs::read_dir(index_dir)? {
@@ -426,7 +506,7 @@ pub(crate) fn require_idle_window(desktop: &Path, index_dir: &Path) -> Result<()
             if let Some(local) = local_stem(&file) {
                 let (row, _, _) = descriptor(account_dir, index_dir, &file, local)?;
                 ensure!(
-                    row["isRunning"] != true && row["lifecycleState"] != "running",
+                    row["isRunning"] != true && row["lifecycleState"] != "running" && !claimed_ids(&row).any(|id|active.contains(&id.to_ascii_lowercase())),
                     "Finish the active Code session in this Claude Desktop profile before restarting it"
                 );
             }
@@ -499,6 +579,7 @@ fn read_row(
                 .and_then(|n| n.to_str())
                 .and_then(|n| n.strip_prefix("deleted_")),
         ) {
+            let id = id.strip_suffix(".json").unwrap_or(id);
             claim(set, id.strip_prefix("local_").unwrap_or(id));
         }
         return Ok(None);
@@ -535,6 +616,11 @@ fn read_row(
         for id in claimed_ids(&row) {
             claim(set, id);
         }
+    }
+    if matches!(origin.source, "finder" | "enrolled")
+        && (row["isArchived"] == true || !is_code_record(&row))
+    {
+        return Ok(None);
     }
     if row["sessionId"].as_str() != Some(local) || remote(&row) {
         return Ok(None);
@@ -708,6 +794,7 @@ pub fn discover(account: &str) -> Result<Vec<Session>> {
     discover_origins(origins(account)?)
 }
 
+#[derive(Default)]
 pub(super) struct SyncInventory {
     pub(super) rows: Vec<SyncSource>,
     pub(super) claimed: HashSet<PathBuf>,
@@ -729,6 +816,15 @@ pub(super) fn sync_inventory(account: &str, default: bool) -> Result<SyncInvento
         }
         roots
     };
+    sync_origins(roots)
+}
+
+#[cfg(target_os = "macos")]
+pub(super) fn sync_launchers_inventory(account: &str) -> Result<SyncInventory> {
+    let roots = crate::multi_desktop::registered_launchers()?
+        .into_iter()
+        .map(|name| Ok((launcher_origin(account, &name)?, Some(name))))
+        .collect::<Result<Vec<_>>>()?;
     sync_origins(roots)
 }
 
@@ -824,6 +920,10 @@ fn sync_source(session: Session) -> SyncSource {
 }
 
 pub(super) fn sync_snapshot(account: &str, source: &SyncSource) -> Result<Resolved> {
+    #[cfg(target_os = "macos")]
+    if matches!(source.session.origin.source, "finder" | "enrolled") {
+        return bound::resolve(account, &source.session);
+    }
     resolve_checked(account, &source.session)
 }
 

@@ -22,12 +22,14 @@ const CusageChatSync = (() => {
   }
 
   function preferences(status) {
-    return {accounts:[...status.accounts].sort(), automatic:status.automatic, include_device:status.include_device};
+    return {accounts:[...status.accounts].sort(), automatic:status.automatic, include_device:status.include_device,
+      include_finder:!!status.finder?.enabled};
   }
 
   function name(v, id) {
     if (!id) return '';
     if (id === '@device') return t('syncDevice');
+    if (id === '@finder') return t('syncFinder');
     if (id.startsWith('@desktop:')) return t('chatDesktopProfile',{account:name(v,id.slice(9))});
     const record = v.records.find(a => a.id === id);
     return record ? CusageChats.accountLabel(record,v.records) : id;
@@ -58,8 +60,10 @@ const CusageChatSync = (() => {
     const connected = eligible(v);
     const allSelected = connected.length > 0 && connected.every(a => draft.accounts.includes(a.id));
     const records = v.records.filter(a => (a.code_paired && signIn.confirmed(a)) || v.status.accounts.includes(a.id));
-    const saved = status.accounts.length >= 2;
-    const count = draft.accounts.length;
+    const finder = status.finder;
+    const saved = status.accounts.length + Number(!!finder?.enabled) >= 2;
+    const count = draft.accounts.length + Number(draft.include_finder);
+    const stopPair = finder?.enabled && !draft.include_finder && count === 1;
     const active = document.getElementById('sync-settings');
     if (active) v.expanded = active.open;
     const autoInfo = status.automatic && status.background === 'installed' ? 'syncInstalled' :
@@ -70,22 +74,25 @@ const CusageChatSync = (() => {
       ${guideLink('sync')}
       <details id="sync-settings" ${(v.expanded ?? !saved) ? 'open' : ''}><summary>${html(t('syncSettings'))}</summary>
         <fieldset class="sync-fields" ${v.busy ? 'disabled' : ''}>
-          <legend>${html(t('syncChoose'))}</legend>
+          <legend>${html(t(finder?.available ? 'syncChooseFinder' : 'syncChoose'))}</legend>
           <div class="sync-bulk"><button type="button" id="sync-select-all" class="btn" ${connected.length && !v.busy ? '' : 'disabled'}>${html(t(allSelected ? 'syncClearAccounts' : 'syncSelectAccounts'))}</button>
             <span>${html(t('syncSelected',{n:count}))}</span></div>
           <div class="sync-accounts">${records.map(a => `<label>${checkbox('sync-member-' + a.id,draft.accounts.includes(a.id),a.id,!connected.includes(a) && !draft.accounts.includes(a.id))}<span>${html(CusageChats.accountLabel(a,v.records))}</span></label>`).join('')}</div>
-          ${connected.length < 2 ? '<p class="muted">' + html(t('syncNeedAccounts')) + '</p>' : ''}
-          <label class="sync-option">${checkbox('sync-device',draft.include_device,null,!count)}<span>${html(t('syncIncludeDevice'))}<small>${html(t('syncExternalInfo'))}</small></span></label>
+          ${finder?.available || finder?.enabled ? `<label class="sync-option">${checkbox('sync-finder',draft.include_finder)}<span>${html(t('syncFinder'))}
+            ${finder.email ? '<small>' + html(finder.email) + '</small>' : ''}<small>${html(t('syncFinderInfo'))}</small></span></label>` : ''}
+          ${connected.length + Number(!!finder?.available) < 2 ? '<p class="muted">' + html(t(finder?.available ? 'syncNeedFinderAccount' : 'syncNeedAccounts')) + '</p>' : ''}
+          <label class="sync-option">${checkbox('sync-device',draft.include_device,null,!draft.accounts.length)}<span>${html(t('syncIncludeDevice'))}<small>${html(t('syncExternalInfo'))}</small></span></label>
           <label class="sync-option">${checkbox('sync-auto',draft.automatic,null,count < 2)}<span>${html(t('syncAutomatic',{n:minutes}))}<small>${html(t(autoInfo))}</small></span></label>
         </fieldset>
         ${status.background_error ? `<details id="sync-schedule-details" ${v.showError ? 'open' : ''}><summary>${html(t('syncScheduleDetails'))}</summary><p class="error">${html(status.background_error)}</p></details>` : ''}
       </details>
       <div class="actions sync-actions">
         <button type="button" class="btn primary" id="sync-run" ${count < 2 || v.busy ? 'disabled' : ''}>${html(t(v.busy === 'run' ? 'chatWorking' : dirty(v) ? 'syncSaveRun' : 'syncAll'))}</button>
-        ${dirty(v) ? '<button type="button" id="sync-save" class="btn"' + (count === 1 || v.busy ? ' disabled' : '') + '>' + html(t('save')) + '</button>' : ''}
+        ${dirty(v) ? '<button type="button" id="' + (stopPair ? 'sync-stop' : 'sync-save') + '" class="btn"' + ((count === 1 && !stopPair) || v.busy ? ' disabled' : '') + '>' + html(t(stopPair ? 'syncStop' : 'save')) + '</button>' : ''}
       </div>
       <p class="muted sync-feedback" role="status">${html(v.message ? t(v.message) : '')}</p>
       ${v.error ? '<p class="error" role="alert">' + html(v.error) + '</p>' : ''}
+      ${CusageDesktopLibrary.pending(v)}
       ${CusageDesktopLibrary.markup(v, connected.filter(a => a.verified_email && status.accounts.includes(a.id)))}
       <div class="sync-views" role="group" aria-label="${html(t('syncTitle'))}">
         <button type="button" id="sync-history-tab" aria-pressed="${v.tab === 'history'}" aria-controls="sync-history-view">${html(t('syncHistory'))}</button>
@@ -160,7 +167,11 @@ const CusageChatSync = (() => {
     v.busy = run ? 'run' : 'save'; v.revision++; mutations++;
     v.error = ''; v.message = ''; draw(v);
     try {
-      if (dirty(v)) accept(v,await dispatch('code_chat_sync_configure',v.draft),true);
+      if (dirty(v)) {
+        const {include_finder, ...settings} = v.draft;
+        if (include_finder !== !!v.status.finder?.enabled) settings.include_finder = include_finder;
+        accept(v,await dispatch('code_chat_sync_configure',settings),true);
+      }
       if (run) accept(v,await dispatch('code_chat_sync_run',{}),true);
       v.message = run ? 'syncFinished' : 'syncSaved';
     } catch (err) {
@@ -198,7 +209,9 @@ const CusageChatSync = (() => {
       if (!ids.size) { v.draft.automatic = false; v.draft.include_device = false; }
     } else if (el.id === 'sync-auto') v.draft.automatic = el.checked;
     else if (el.id === 'sync-device') v.draft.include_device = el.checked;
+    else if (el.id === 'sync-finder') v.draft.include_finder = el.checked;
     else return;
+    if (v.draft.accounts.length + Number(v.draft.include_finder) < 2) v.draft.automatic = false;
     v.message = ''; draw(v);
   });
   document.addEventListener('toggle', event => {
@@ -221,14 +234,19 @@ const CusageChatSync = (() => {
     if (button.id === 'sync-select-all' && !v.busy) {
       const connected = eligible(v);
       v.draft.accounts = connected.every(a => v.draft.accounts.includes(a.id)) ? [] : connected.map(a => a.id).sort();
-      if (!v.draft.accounts.length) { v.draft.automatic = false; v.draft.include_device = false; }
+      if (!v.draft.accounts.length) { v.draft.automatic = false; v.draft.include_device = false; v.draft.include_finder = false; }
       v.message = ''; draw(v);
     }
     if (button.id === 'sync-retry') void refresh(v);
+    if (button.id === 'sync-stop' && !v.busy) {
+      v.draft = {accounts:[],include_device:false,include_finder:false,automatic:false};
+      void update(v,false);
+    }
     if (button.id === 'sync-run' || button.id === 'sync-save') void update(v, button.id === 'sync-run');
     if (button.id === 'sync-more') { v.limit += pageSize; results(v); }
     if (button.dataset.syncSession) void CusageChats.showSyncedChat(button.dataset.syncTarget,button.dataset.syncSession);
   });
   window.addEventListener('cusage-desktop-support', () => { if (view) draw(view); });
+  window.addEventListener('cusage-desktop-opened', () => { if (view) void refresh(view); });
   return {mount,leave,get busy() { return mutations > 0; }};
 })();

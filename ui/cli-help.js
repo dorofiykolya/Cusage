@@ -123,6 +123,10 @@
     ${section(t.chatHelp, [
       commandRow(window.CusageI18n.t('syncSettings'), cmd(`chats code sync configure ${id} DESTINATION_ID --automatic`)),
       commandRow(window.CusageI18n.t('syncSelectAccounts'), cmd('chats code sync configure --all --automatic')),
+      ...($('#open-launchers').hidden ? [] : [
+        commandRow(window.CusageI18n.t('syncFinder'), cmd(`chats code sync configure ${id} --include-finder --automatic`)),
+        commandRow(window.CusageI18n.t('syncOpenFinder'), cmd('chats code sync open-finder')),
+      ]),
       commandRow(window.CusageI18n.t('syncAll'), cmd('chats code sync run')),
       commandRow(window.CusageI18n.t('syncHistory'), cmd('chats code sync history')),
       commandRow(window.CusageI18n.t('syncResults'), cmd('chats code sync status')),
@@ -251,6 +255,7 @@
     },
   };
   openButton.addEventListener('click', openCliGuide);
+  window.addEventListener('cusage-desktop-support', () => { if (info && !panel.hidden) keepReadingPosition(translateGuide); });
   translateLabels();
   window.addEventListener('cusage-languagechange', () => {
     const translate = () => {

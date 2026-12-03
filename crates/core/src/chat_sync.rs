@@ -14,18 +14,28 @@ mod store;
 
 const INTERVAL: i64 = 300;
 const DEVICE: &str = "@device";
-const MIN_GROUP: &str = "Choose at least two distinct Claude Code accounts for synchronization";
+const MIN_GROUP: &str =
+    "Choose at least two distinct sync profiles, including a connected Claude Code account";
 
 #[derive(Debug, Serialize)]
 pub struct Status {
     pub accounts: Vec<String>,
     pub automatic: bool,
     pub include_device: bool,
+    pub finder: crate::finder::Member,
+    pub pending_restarts: Vec<PendingRestart>,
     pub interval_seconds: i64,
     pub last_run: Option<i64>,
     pub items: Vec<Item>,
     pub errors: Vec<Issue>,
 }
+#[derive(Debug, Serialize)]
+pub struct PendingRestart {
+    pub migration: bool,
+    pub target: String,
+    pub pending_count: usize,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Item {
     pub id: String,
@@ -72,13 +82,29 @@ pub(super) fn track_opened_desktop(account: &str, session: &str) -> Result<()> {
 }
 
 pub fn configure(accounts: &[String], automatic: bool, include_device: bool) -> Result<Status> {
+    configure_with_finder(accounts, automatic, include_device, None)
+}
+
+pub fn configure_with_finder(
+    accounts: &[String],
+    automatic: bool,
+    include_device: bool,
+    include_finder: Option<bool>,
+) -> Result<Status> {
     let mut db = store::open()?;
     let _lock = operation_lock()?;
+    let prior = crate::finder::selection(&db)?;
+    let finder = match (include_finder, prior) {
+        (Some(false), _) => None,
+        (Some(true), None) => Some(crate::finder::choose()?),
+        (_, old) => old,
+    };
     let mut ids = accounts.to_vec();
     ids.sort();
     ids.dedup();
     ensure!(
-        ids.len() >= 2 || (ids.is_empty() && !automatic && !include_device),
+        ids.len() + usize::from(finder.is_some()) >= 2
+            || (ids.is_empty() && !automatic && !include_device && finder.is_none()),
         MIN_GROUP
     );
     ensure!(ids.len() == accounts.len(), MIN_GROUP);
@@ -105,7 +131,7 @@ pub fn configure(accounts: &[String], automatic: bool, include_device: bool) -> 
     } else {
         None
     };
-    store::configure(&mut db, &ids, automatic, device.as_deref())?;
+    store::configure(&mut db, &ids, automatic, device.as_deref(), finder.as_ref())?;
     store::read(&db)
 }
 
@@ -124,6 +150,9 @@ pub fn tick() -> Result<()> {
         }
         if store::due(&db)? {
             reconcile(&mut db, true)?;
+            drop(lock);
+            #[cfg(target_os = "macos")]
+            crate::desktop_switch::publish_group(&db)?;
         }
     }
     Ok(())
@@ -135,8 +164,11 @@ pub fn run(automatic: bool) -> Result<Status> {
         return status();
     }
     let mut db = store::open()?;
-    let _lock = operation_lock()?;
+    let lock = operation_lock()?;
     reconcile(&mut db, false)?;
+    drop(lock);
+    #[cfg(target_os = "macos")]
+    crate::desktop_switch::publish_group(&db)?;
     store::read(&db)
 }
 
@@ -216,6 +248,46 @@ fn managed_inventory(profile: &Profile, inventory: &mut Inventory) -> Result<()>
     Ok(())
 }
 
+/// Collect a checked Desktop inventory; only selected native descriptors can
+/// participate, even when ordinary Desktop shares a projects root with the CLI.
+fn collect_desktop(
+    scan: desktop_sessions::SyncInventory,
+    account: &str,
+    source: &str,
+    desktop_paths: &mut HashSet<PathBuf>,
+    inventory: &mut Inventory,
+    errors: &mut Vec<Issue>,
+) {
+    desktop_paths.extend(scan.claimed);
+    for row in scan.rows {
+        let group = inventory.entry(row.id.clone()).or_default();
+        group.title.get_or_insert_with(|| row.title.clone());
+        if let Some(entry) = &row.entry {
+            desktop_paths.insert(entry.path());
+        }
+        if row.pending || row.unavailable.is_some() || row.entry.is_none() {
+            // Never import a split or active Desktop transcript through a generic scan.
+            group.blocked = Some(if row.pending { "pending" } else { "error" });
+            group.blocked_source = Some(source.to_owned());
+            if !row.pending {
+                issue(
+                    errors,
+                    source,
+                    format!("{}: {}", row.id, row.unavailable.unwrap_or("unavailable")),
+                );
+            }
+        } else if let Some(entry) = row.entry.clone() {
+            if !group.copies.iter().any(|c| c.entry.path() == entry.path()) {
+                group.copies.push(Candidate {
+                    source: source.to_owned(),
+                    entry,
+                    desktop: Some((account.to_owned(), row)),
+                });
+            }
+        }
+    }
+}
+
 fn external_inventory(
     db: &Connection,
     accounts: &[String],
@@ -225,11 +297,59 @@ fn external_inventory(
 ) {
     let mut desktop_paths = HashSet::new();
     let mut shared_index_readable = true;
-    // Ordinary Desktop is shared across accounts. Managed Desktop indexes are per account.
+    #[cfg(target_os = "macos")]
+    let with_finder = match crate::finder::enabled_in(db) {
+        Ok(enabled) => enabled,
+        Err(err) => {
+            issue(errors, "@finder", err);
+            return;
+        }
+    };
+    #[cfg(target_os = "macos")]
+    if with_finder {
+        let scan = crate::finder::enrolled().and_then(|location| {
+            let location = location.context("The enrolled Finder account is unavailable")?;
+            let mut scan =
+                desktop_sessions::bound_inventory(&location, "finder", device.is_some())?;
+            if device.is_some() {
+                // After a native card is removed, Desktop can retain its JSONL
+                // under a different UUID from the tombstone's wrapper. A prior
+                // Finder receipt keeps that history out of the raw CLI importer.
+                let mut query =
+                    db.prepare_cached("SELECT DISTINCT session_id FROM code_sync_finder_cards")?;
+                let seen = query
+                    .query_map([], |row| row.get(0))?
+                    .collect::<rusqlite::Result<HashSet<String>>>()?;
+                if !seen.is_empty() {
+                    scan.claimed.extend(
+                        entries(&location.config.join(PROJECTS), None)?
+                            .into_iter()
+                            .filter(|e| seen.contains(&e.id))
+                            .map(|e| e.path()),
+                    );
+                }
+            }
+            Ok(scan)
+        });
+        match scan {
+            Ok(scan) => collect_desktop(
+                scan,
+                "@finder",
+                "@finder",
+                &mut desktop_paths,
+                inventory,
+                errors,
+            ),
+            Err(err) => {
+                shared_index_readable = false;
+                issue(errors, "@finder", err);
+            }
+        }
+    }
     for (account, default) in accounts.iter().map(|id| (id, false)).chain(
         accounts
             .first()
-            .filter(|_| device.is_some())
+            .filter(|_| device.is_some() && shared_index_readable)
             .map(|id| (id, true)),
     ) {
         let source = if default {
@@ -237,53 +357,53 @@ fn external_inventory(
         } else {
             format!("@desktop:{account}")
         };
-        let scan = if device.is_some() {
-            desktop_sessions::sync_inventory(account, default)
-        } else {
-            // Only native sessions published for this exact profile belong to the
-            // selected group. Ordinary Desktop history still requires explicit opt-in.
-            match desktop_sessions::library::prepared_ids(db, account) {
-                Ok(ids) if ids.is_empty() => continue,
-                Ok(ids) => desktop_sessions::sync_prepared_inventory(db, account, &ids),
-                Err(err) => Err(err),
+        let legacy = || {
+            if device.is_some() {
+                desktop_sessions::sync_inventory(account, default)
+            } else {
+                let ids = desktop_sessions::library::prepared_ids(db, account)?;
+                if ids.is_empty() {
+                    return Ok(desktop_sessions::SyncInventory::default());
+                }
+                desktop_sessions::sync_prepared_inventory(db, account, &ids)
             }
         };
+        #[cfg(target_os = "macos")]
+        let scan = if with_finder && !default {
+            (|| {
+                let desktop = crate::launch::desktop_profile_path(account)?;
+                let Some(index) = crate::desktop_switch::index(account, &desktop)? else {
+                    return Ok(desktop_sessions::SyncInventory::default());
+                };
+                let location = crate::finder::Location {
+                    config: desktop.join("code"),
+                    desktop,
+                    index,
+                };
+                desktop_sessions::bound_inventory(&location, "enrolled", false)
+            })()
+        } else if with_finder {
+            // Ordinary Desktop has already been scanned in its authenticated namespace.
+            desktop_sessions::sync_launchers_inventory(account)
+        } else {
+            legacy()
+        };
+        #[cfg(not(target_os = "macos"))]
+        let scan = legacy();
         match scan {
+            Ok(scan) => collect_desktop(
+                scan,
+                account,
+                &source,
+                &mut desktop_paths,
+                inventory,
+                errors,
+            ),
             Err(err) => {
                 if default {
                     shared_index_readable = false;
                 }
                 issue(errors, &source, err);
-            }
-            Ok(scan) => {
-                desktop_paths.extend(scan.claimed);
-                for row in scan.rows {
-                    let group = inventory.entry(row.id.clone()).or_default();
-                    group.title.get_or_insert_with(|| row.title.clone());
-                    if let Some(entry) = &row.entry {
-                        desktop_paths.insert(entry.path());
-                    }
-                    if row.pending || row.unavailable.is_some() || row.entry.is_none() {
-                        // Never import a split or active Desktop transcript through a generic scan.
-                        group.blocked = Some(if row.pending { "pending" } else { "error" });
-                        group.blocked_source = Some(source.clone());
-                        if !row.pending {
-                            issue(
-                                errors,
-                                &source,
-                                format!("{}: {}", row.id, row.unavailable.unwrap_or("unavailable")),
-                            );
-                        }
-                    } else if let Some(entry) = row.entry.clone() {
-                        if !group.copies.iter().any(|c| c.entry.path() == entry.path()) {
-                            group.copies.push(Candidate {
-                                source: source.clone(),
-                                entry,
-                                desktop: Some((account.clone(), row)),
-                            });
-                        }
-                    }
-                }
             }
         }
     }
@@ -647,6 +767,7 @@ impl Run<'_> {
                 let existing = versions.iter().find(|v| v.copy.source == target);
                 match self.apply_to(&versions[0], existing, &target) {
                     Ok(state) => state,
+                    Err(err) if err.is::<code::SessionBusy>() => "pending",
                     Err(err) => {
                         issue(&mut self.errors, &target, format!("{id}: {err}"));
                         "error"
@@ -731,7 +852,10 @@ impl Run<'_> {
 fn reconcile(db: &mut Connection, automatic: bool) -> Result<()> {
     let started = crate::now();
     let prior = store::read(db)?;
-    ensure!(prior.accounts.len() >= 2, MIN_GROUP);
+    ensure!(
+        prior.accounts.len() + usize::from(prior.finder.enabled) >= 2,
+        MIN_GROUP
+    );
     if let Err(err) = reconcile_group(db, prior, automatic, started) {
         history::failed(db, started, automatic, &err)?;
         return Err(err);

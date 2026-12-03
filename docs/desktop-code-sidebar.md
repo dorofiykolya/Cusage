@@ -37,3 +37,20 @@ Claude Desktop 18.19841.1 loaded the local list at startup. Returning to a runni
 Choose the accounts under **Sync** and run a sync once. Cusage matches the last initialized Desktop account, Code identity and organization against the subscription saved in Cusage. On a new Desktop profile, sign in and visit Code once, then open that account again from Cusage. A profile that is already up to date opens normally.
 
 Cusage checks the main local transcripts in the sync results. Active sessions, conflicts, unsupported histories and conversations archived or removed in Desktop can be skipped. Finish active sessions and sync again to pick up new messages. Canceling a restart leaves the window available for work. Existing workflows for opening an individual session are also available. Windows and Linux keep their usual account-opening behavior.
+
+## The Desktop profile opened from Finder in Cusage 0.8.0
+
+On macOS, **Sync → Accounts and schedule → Claude Desktop from Finder** adds the ordinary Desktop profile as a member of the sync group. One connected Cusage account and that profile form a complete group. **Select all accounts** selects the connected Cusage accounts. The separate Finder checkbox opts the ordinary Desktop profile into two-way sharing of its local Code conversations.
+
+1. Open Claude Desktop normally from Finder or the Dock. Sign in, select the organization you want to share and visit **Code**.
+2. In Cusage, select the Finder checkbox and the other group members. Save and sync. Enable automatic checks if you also want completed conversations and new replies shared in the background.
+3. Open the enrolled Desktop app from Finder. Ready conversations load in the Code sidebar at startup. If a destination is open when a manual or automatic check finds changes, the **Sync** page lists the profile and its pending change count. **Review restart…** asks for confirmation before closing and reopening that profile. Finish any active Code session there first.
+
+A managed profile that was running when you upgraded may need a one-time restart before Finder opens the ordinary Desktop app. The Sync page identifies that profile even when its sidebar is up to date. Confirm the restart when you are ready.
+
+Cusage binds enrollment to the ordinary Desktop account and organization it can identify locally. When Desktop's local state cannot identify a single active organization, enrollment pauses. If you change the Finder account or organization, turn off its membership, save, then enroll the intended profile. For a two-member group, **Turn off sync** clears the group so you can select the new pair. Existing conversation files remain on disk.
+
+The CLI exposes the same membership with `cusage chats code sync configure work --include-finder --automatic`. Replace `work` with a connected account ID. `--exclude-finder` removes Finder when configuring a group of other accounts. `configure --clear` disables the whole group. Omitting both Finder flags preserves a previously saved Finder membership. In `cusage chats code sync status --json`, `finder` reports enrollment and `pending_restarts` identifies the affected destination. The target `@finder` corresponds to `cusage chats code sync open-finder`. A managed account ID corresponds to `cusage open <account>`.
+
+
+Cusage keeps a private copy of the official macOS application for managed windows when Finder participates. It verifies the developer signature and checks Gatekeeper acceptance at the final path before launching the copy. Ordinary Finder launches use the installed Claude.app. Each legacy managed window launched from the original application can be migrated with a separate restart. Other apps or launchers that open duplicate instances directly from the original bundle can still affect which window Finder brings forward.

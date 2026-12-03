@@ -171,7 +171,7 @@ cusage chats code continue work personal SESSION_ID
 
 ### Sync all local Code chats between subscriptions
 
-Open the **Sync** page in the sidebar. Under **Accounts and schedule**, select all currently connected Code accounts, or choose at least two individually. Save the selection and sync all chats. Run this again after connecting another account to include it. To include the ordinary Claude Code, VS Code and Desktop sessions on this device, select the additional local source. Its main transcripts will be shared with the accounts you selected.
+Open **Sync → Accounts and schedule**. Choose the Code accounts that should share chats, or use **Select all accounts**. A group needs two profiles and at least one connected Cusage account. On macOS you can pair a single Cusage account with **Claude Desktop from Finder**. Save the group and sync all chats. To import other local terminal, VS Code and Desktop sessions, enable the additional local source.
 
 ![Select all connected accounts and set the schedule](ui/guide-images/en/sync-setup.webp)
 
@@ -184,6 +184,12 @@ Open the **Sync** page in the sidebar. Under **Accounts and schedule**, select a
 ![Current state of each account’s copy](ui/guide-images/en/sync-results.webp)
 
 **Open synced chats in Claude Desktop on Mac.** Select the destination account in Cusage and click **Open Claude**. In a signed-in Desktop profile, open the **Code** tab and click a conversation in the left sidebar. Cusage publishes eligible synced conversations before opening that profile. If it is already running and has changes to load, Cusage offers to restart just that profile. Cancel to keep working. After finishing a conversation, close its session and sync again to share its new messages. [macOS sidebar behavior and supported chats](docs/desktop-code-sidebar.md)
+
+**Use the Desktop app you open from Finder (Cusage 0.8.0).** Open Claude Desktop from Finder or the Dock, sign in and visit **Code**. In Cusage, tick **Claude Desktop from Finder** under **Sync → Accounts and schedule**, choose the Cusage accounts to share with, then save and sync. The Finder checkbox is a separate opt-in from **Select all accounts**. New local Code chats and new replies flow both ways after you finish the session. Enable automatic checks to keep them in sync.
+
+When upgrading from an earlier Cusage version, a managed profile that is still running may need a one-time restart so Finder opens the ordinary Desktop app. The Sync page identifies the profile even if it has no new chats.
+
+After a sync, open Claude Desktop normally from Finder and look in the **Code** sidebar. When an affected profile is already open, the **Sync** page lists its pending changes. Choose **Review restart…** next to the profile you want to refresh and confirm its name. Cancel to return to your work. [Finder enrollment and profile identity](docs/desktop-code-sidebar.md#the-desktop-profile-opened-from-finder-in-cusage-080)
 
 ![Open the selected account from Sync](ui/guide-images/en/sync-desktop.webp)
 
@@ -199,6 +205,16 @@ cusage chats code sync history --run 42
 cusage chats code sync status --json
 cusage chats code sync configure --clear
 ```
+
+On macOS, the following commands configure the Finder profile and one connected account, run a sync, and display any pending restarts. Replace `work` with an ID from `cusage list`.
+
+```sh
+cusage chats code sync configure work --include-finder --automatic
+cusage chats code sync run
+cusage chats code sync status
+```
+
+For a pending Finder restart, run `cusage chats code sync open-finder` and confirm the prompt. For a Cusage account, run `cusage open <account>`. Both commands accept `--restart-if-needed` for explicit approval in scripts.
 
 ### Local conversations from the Code tab in Claude Desktop
 

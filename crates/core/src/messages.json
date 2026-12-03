@@ -1070,6 +1070,78 @@
     "Вікно Desktop використовує інший шлях до цього профілю. Закрийте це вікно й спробуйте ще раз.",
     "Une fenêtre Desktop utilise un autre chemin pour ce profil. Fermez cette fenêtre et réessayez."
   ],
+  "The ordinary Claude Desktop profile could not be distinguished from another window. Close its window and try again": [
+    "The ordinary Claude Desktop profile could not be distinguished from another window. Close its window and try again",
+    "No se pudo distinguir el perfil habitual de Claude Desktop de otra ventana. Cierra la ventana del perfil y vuelve a intentarlo.",
+    "Não foi possível distinguir o perfil habitual do Claude Desktop de outra janela. Feche a janela do perfil e tente novamente.",
+    "Impossibile distinguere il profilo abituale di Claude Desktop da un’altra finestra. Chiudi la finestra del profilo e riprova.",
+    "Das übliche Claude-Desktop-Profil ließ sich nicht von einem anderen Fenster unterscheiden. Schließe das Fenster des Profils und versuche es erneut.",
+    "Не вдалося відрізнити звичайний профіль Claude Desktop від іншого вікна. Закрийте вікно цього профілю та спробуйте ще раз.",
+    "Impossible de distinguer le profil Claude Desktop habituel d’une autre fenêtre. Fermez la fenêtre du profil et réessayez."
+  ],
+  "Could not verify the ordinary Claude Desktop window after launch": [
+    "Could not verify the ordinary Claude Desktop window after launch",
+    "No se pudo verificar la ventana habitual de Claude Desktop tras abrirla.",
+    "Não foi possível verificar a janela habitual do Claude Desktop após o arranque.",
+    "Impossibile verificare la finestra abituale di Claude Desktop dopo l’avvio.",
+    "Das übliche Claude-Desktop-Fenster konnte nach dem Start nicht überprüft werden.",
+    "Не вдалося перевірити звичайне вікно Claude Desktop після запуску.",
+    "Impossible de vérifier la fenêtre Claude Desktop habituelle après son ouverture."
+  ],
+  "Open Claude Desktop from Finder, sign in and visit Code so Cusage can identify the active organization": [
+    "Open Claude Desktop from Finder, sign in and visit Code so Cusage can identify the active organization",
+    "Abre Claude Desktop desde Finder, inicia sesión y visita Code para que Cusage pueda identificar la organización activa.",
+    "Abra o Claude Desktop pelo Finder, entre na conta e visite o Code para o Cusage identificar a organização ativa.",
+    "Apri Claude Desktop dal Finder, accedi e visita Code in modo che Cusage possa identificare l’organizzazione attiva.",
+    "Öffne Claude Desktop über den Finder, melde dich an und rufe Code auf, damit Cusage die aktive Organisation erkennen kann.",
+    "Відкрийте Claude Desktop із Finder, увійдіть в акаунт і перейдіть у вкладку Code, щоб Cusage міг визначити активну організацію.",
+    "Ouvrez Claude Desktop depuis le Finder, connectez-vous et accédez à Code pour que Cusage puisse identifier l’organisation active."
+  ],
+  "The Finder account or organization changed. Turn Finder sync off and on again to choose the new profile": [
+    "The Finder account or organization changed. Turn Finder sync off and on again to choose the new profile",
+    "La cuenta o la organización en Finder ha cambiado. Desactiva y vuelve a activar la sincronización con Finder para elegir el nuevo perfil.",
+    "A conta ou organização no Finder mudou. Desative e volte a ativar a sincronização do Finder para escolher o novo perfil.",
+    "L’account o l’organizzazione usati dal Finder sono cambiati. Disattiva e riattiva la sincronizzazione del Finder per scegliere il nuovo profilo.",
+    "Das Konto oder die Organisation im Finder-Profil hat sich geändert. Schalte die Finder-Synchronisierung aus und wieder ein, um das neue Profil auszuwählen.",
+    "Акаунт або організація у профілі Finder змінилися. Вимкніть синхронізацію з Finder, а потім увімкніть її знову, щоб вибрати новий профіль.",
+    "Le compte ou l’organisation du profil Finder a changé. Désactivez puis réactivez la synchronisation du Finder pour choisir le nouveau profil."
+  ],
+  "Include the Finder profile in the sync group first": [
+    "Include the Finder profile in the sync group first",
+    "Primero añade el perfil de Finder al grupo de sincronización.",
+    "Primeiro adicione o perfil do Finder ao grupo de sincronização.",
+    "Aggiungi prima il profilo Finder al gruppo di sincronizzazione.",
+    "Nimm zuerst das Finder-Profil in die Sync-Gruppe auf.",
+    "Спочатку додайте профіль Finder до групи синхронізації.",
+    "Ajoutez d’abord le profil du Finder au groupe de synchronisation."
+  ],
+  "Finder sync is available on macOS only": [
+    "Finder sync is available on macOS only",
+    "La sincronización con Finder solo está disponible en macOS.",
+    "A sincronização com o Finder está disponível apenas no macOS.",
+    "La sincronizzazione con il Finder è disponibile solo su macOS.",
+    "Die Finder-Synchronisierung ist nur unter macOS verfügbar.",
+    "Синхронізація з Finder доступна лише на macOS.",
+    "La synchronisation avec le Finder est disponible uniquement sur macOS."
+  ],
+  "The enrolled Finder account is unavailable": [
+    "The enrolled Finder account is unavailable",
+    "La cuenta de Finder incluida en el grupo no está disponible.",
+    "A conta do Finder incluída no grupo não está disponível.",
+    "L’account Finder incluso nel gruppo non è disponibile.",
+    "Das eingebundene Finder-Konto ist nicht verfügbar.",
+    "Акаунт Finder, доданий до групи, недоступний.",
+    "Le compte du Finder inscrit dans le groupe est indisponible."
+  ],
+  "Choose at least two distinct sync profiles, including a connected Claude Code account": [
+    "Choose at least two distinct sync profiles, including a connected Claude Code account",
+    "Elige al menos dos perfiles distintos para sincronizar, incluida una cuenta conectada de Claude Code.",
+    "Escolha pelo menos dois perfis distintos para sincronizar, incluindo uma conta ligada do Claude Code.",
+    "Scegli almeno due profili diversi da sincronizzare, incluso un account Claude Code collegato.",
+    "Wähle mindestens zwei verschiedene Sync-Profile aus, darunter ein verbundenes Claude-Code-Konto.",
+    "Виберіть для синхронізації принаймні два різні профілі, зокрема хоча б один підключений акаунт Claude Code.",
+    "Choisissez au moins deux profils distincts à synchroniser, dont un compte Claude Code connecté."
+  ],
   "Could not bring this Claude Desktop window forward": [
     "Could not bring this Claude Desktop window forward",
     "No se pudo traer esta ventana de Claude Desktop al frente",

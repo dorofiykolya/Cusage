@@ -163,8 +163,18 @@ pub fn configure(
     automatic: bool,
     include_device: bool,
 ) -> Result<View> {
+    configure_with_finder(cli, accounts, automatic, include_device, None)
+}
+
+pub fn configure_with_finder(
+    cli: &Path,
+    accounts: &[String],
+    automatic: bool,
+    include_device: bool,
+    include_finder: Option<bool>,
+) -> Result<View> {
     let _guard = registration_lock()?;
-    let config = sync::configure(accounts, automatic, include_device)?;
+    let config = sync::configure_with_finder(accounts, automatic, include_device, include_finder)?;
     reconcile(cli, config.automatic)?;
     view(config)
 }

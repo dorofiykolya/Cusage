@@ -34,7 +34,7 @@
     if (result?.error) return `<p class="error" role="alert" data-switch-note>${html(t('failed', {error:result.error}))}</p>`;
     const notes = [];
     if (result?.sidebar_status === 'needs_identity') {
-      notes.push(t('switchSignIn', {account:account.verified_email || account.name}));
+      notes.push(account.id === '@finder' ? t('syncFinderIdentity') : t('switchSignIn', {account:account.verified_email || account.name}));
     }
     if (result?.skipped_count > 0) notes.push(t('switchSkipped', {n:result.skipped_count}));
     return `<p class="muted" role="status" data-switch-note${notes.length ? '' : ' hidden'}>${html(notes.join(' '))}</p>`;
@@ -48,26 +48,32 @@
     const note = visibleSection(section)?.querySelector('[data-switch-note]');
     if (note) note.outerHTML = switchNote(account);
   }
-  function confirmRestart(account, count) {
+  function confirmRestart(account, {pending_count:count,migration}) {
     const dialog = document.getElementById('desktop-restart');
-    document.getElementById('desktop-restart-detail').textContent = t('switchRestartDetail', {
-      account:account.verified_email || account.name, n:count
-    });
+    const values = {account:account.verified_email || account.name, n:count};
+    const reasons = [];
+    if (count > 0) reasons.push(t('switchRestartDetail',values));
+    if (migration) reasons.push(t('switchFinderMigration',values));
+    document.getElementById('desktop-restart-detail').textContent = reasons.join(' ');
     dialog.returnValue = '';
     dialog.showModal();
     return new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'restart'), {once:true}));
   }
   async function openAccount(account, section) {
     const id = account.id;
-    let result = await dispatch('workspace_open_default', {id});
+    const command = id === '@finder' ? 'code_chat_sync_open_finder' : 'workspace_open_default';
+    const params = id === '@finder' ? {} : {id};
+    let result = await dispatch(command, params);
     while (result?.mode === 'restart_required') {
-      if (!result.receipt || !Number.isInteger(result.pending_count) || result.pending_count < 1) throw new Error(t('badResponse'));
-      if (!visibleSection(section) || !await confirmRestart(account, result.pending_count)) return;
-      result = await dispatch('workspace_open_default', {id, receipt:result.receipt});
+      if (!result.receipt || !Number.isInteger(result.pending_count) || result.pending_count < 0 ||
+          (!result.pending_count && result.migration !== true)) throw new Error(t('badResponse'));
+      if (!visibleSection(section) || !await confirmRestart(account, result)) return;
+      result = await dispatch(command, {...params, receipt:result.receipt});
     }
     if (result?.mode !== 'opened' || !['desktop','web'].includes(result.target)) throw new Error(t('badResponse'));
     setSwitchOutcome(account, section, result);
     toast(`${label(result.target === 'web' ? 'web' : 'desktop')} · ${account.verified_email || account.name}`);
+    window.dispatchEvent(new Event('cusage-desktop-opened'));
   }
   function chatActions(account) {
     const expected = account.verified_email || account.name;
@@ -125,7 +131,8 @@
     trigger.setAttribute('aria-disabled', 'true');
     const input = section.querySelector('[data-ws-directory]');
     const action = trigger.dataset.wsAction;
-    const account = accounts.find(item => item.id === id);
+    const account = id === '@finder' && section.dataset.finderName
+      ? {id,name:section.dataset.finderName} : accounts.find(item => item.id === id);
     clearError();
     try {
       if (action === 'choose') {

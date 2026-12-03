@@ -58,6 +58,7 @@ impl Fixture {
 
     fn batch<'a>(&'a self, previous: &'a HashMap<String, String>, apply: bool) -> Batch<'a> {
         Batch {
+            finder_config: None,
             source: &self.source,
             desktop: &self.desktop,
             org: &self.org,

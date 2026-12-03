@@ -7,13 +7,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub(crate) fn claude_pids() -> Result<Vec<i32>> {
+    named_pids(OsStr::new("Claude"))
+}
+
+pub(crate) fn named_pids(name: &OsStr) -> Result<Vec<i32>> {
     let found = Command::new("/usr/bin/pgrep")
-        .args([
-            "-u",
-            &unsafe { libc::geteuid() }.to_string(),
-            "-x",
-            "Claude",
-        ])
+        .args(["-u", &unsafe { libc::geteuid() }.to_string(), "-x"])
+        .arg(name)
         .output()
         .context("Could not look for Claude Desktop processes")?;
     ensure!(
@@ -31,6 +31,9 @@ pub(crate) struct Instance {
     pub pid: i32,
     pub profile: Option<PathBuf>,
     pub program: PathBuf,
+    pub data_override: Option<PathBuf>,
+    pub code_override: Option<PathBuf>,
+    pub environment_visible: bool,
     started: (u64, u64),
 }
 
@@ -58,36 +61,48 @@ fn started(pid: i32) -> Option<(u64, u64)> {
 impl Instance {
     pub(crate) fn inspect(pid: i32, programs: &[PathBuf]) -> Option<Self> {
         Self::read(pid, |p| programs.iter().any(|known| known == p))
+            .ok()
+            .flatten()
     }
 
     // A second installation may own the directory after a bundle move or
     // update. It can veto publication, but cannot receive a quit request.
     pub(crate) fn desktop_candidate(pid: i32, programs: &[PathBuf]) -> Option<Self> {
+        Self::finder_candidate(pid, programs).ok().flatten()
+    }
+
+    pub(crate) fn finder_candidate(pid: i32, programs: &[PathBuf]) -> Result<Option<Self>> {
         Self::read(pid, |p| {
             p.file_name() == Some(OsStr::new("Claude")) || programs.iter().any(|known| known == p)
         })
     }
 
-    fn read(pid: i32, accepts_program: impl FnOnce(&Path) -> bool) -> Option<Self> {
+    fn read(pid: i32, accepts_program: impl FnOnce(&Path) -> bool) -> Result<Option<Self>> {
+        const UNKNOWN: &str = "The ordinary Claude Desktop profile could not be distinguished from another window. Close its window and try again";
         if pid <= 0 {
-            return None;
+            return Ok(None);
         }
-        let started = started(pid)?;
+        let Some(birth) = started(pid) else {
+            return Ok(None);
+        };
         let mut executable = [0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
         let n = unsafe {
             libc::proc_pidpath(pid, executable.as_mut_ptr().cast(), executable.len() as u32)
         };
         if n <= 0 {
-            return None;
+            ensure!(started(pid) != Some(birth), UNKNOWN);
+            return Ok(None);
         }
         let program = Path::new(OsStr::from_bytes(&executable[..n as usize]));
         if !accepts_program(program) {
-            return None;
+            return Ok(None);
         }
         // KERN_PROCARGS2 stores argc, the executable path, NUL padding, then
-        // argv followed by the environment. Only the counted argv is interpreted.
+        // argv followed by the environment. Only argv can supply command-line
+        // switches. An otherwise ordinary process may have explicit profile
+        // overrides, so extract just those two named routing variables.
         let argmax = unsafe { libc::sysconf(libc::_SC_ARG_MAX) };
-        let mut len = usize::try_from(argmax).ok()?;
+        let mut len = usize::try_from(argmax).context(UNKNOWN)?;
         let mut buf = vec![0u8; len];
         let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
         let status = unsafe {
@@ -101,15 +116,33 @@ impl Instance {
             )
         };
         if status != 0 {
-            return None;
+            ensure!(started(pid) != Some(birth), UNKNOWN);
+            return Ok(None);
         }
-        let profile = profile_argument(buf.get(..len)?)?;
-        Some(Self {
+        let ProcessArgs::Main { profile, env } =
+            process_arguments(buf.get(..len).context(UNKNOWN)?).context(UNKNOWN)?
+        else {
+            return Ok(None);
+        };
+        let env_path = |key: &[u8]| {
+            env.split(|byte| *byte == 0).find_map(|entry| {
+                entry
+                    .strip_prefix(key)
+                    .filter(|value| !value.is_empty())
+                    .map(|value| PathBuf::from(OsStr::from_bytes(value)))
+            })
+        };
+        Ok(Some(Self {
             pid,
             profile,
             program: program.to_owned(),
-            started,
-        })
+            data_override: env_path(b"CLAUDE_USER_DATA_DIR="),
+            code_override: env_path(b"CLAUDE_CONFIG_DIR="),
+            environment_visible: env
+                .split(|b| *b == 0)
+                .any(|s| s.starts_with(b"PATH=") || s.starts_with(b"HOME=")),
+            started: birth,
+        }))
     }
 
     pub(crate) fn alive(&self) -> bool {
@@ -137,7 +170,7 @@ impl Instance {
                     "The selected Claude Desktop window closed. Try opening the account again",
                 )?;
         ensure!(
-            self.profile.is_some() && Self::inspect(self.pid, programs).as_ref() == Some(self),
+            Self::inspect(self.pid, programs).as_ref() == Some(self),
             "The selected Claude Desktop process changed. Try opening the account again"
         );
         ensure!(
@@ -161,9 +194,16 @@ impl Instance {
     }
 }
 
-// Outer None means the process cannot be identified as a main Desktop window.
-// An identified main process without an explicit directory uses the ordinary profile.
-fn profile_argument(buf: &[u8]) -> Option<Option<PathBuf>> {
+// An unreadable/ambiguous argument vector vetoes ordinary-profile writes.
+// A positively identified Electron helper can be ignored.
+enum ProcessArgs<'a> {
+    Helper,
+    Main {
+        profile: Option<PathBuf>,
+        env: &'a [u8],
+    },
+}
+fn process_arguments(buf: &[u8]) -> Option<ProcessArgs<'_>> {
     let (argc, block) = buf.split_at_checked(size_of::<i32>())?;
     let argc = usize::try_from(i32::from_ne_bytes(argc.try_into().ok()?)).ok()?;
     let padding = block.iter().position(|&b| b == 0)?;
@@ -190,7 +230,7 @@ fn profile_argument(buf: &[u8]) -> Option<Option<PathBuf>> {
             switches = false;
             continue;
         } else if arg == b"--type" || arg.starts_with(b"--type=") {
-            return None;
+            return Some(ProcessArgs::Helper);
         } else if arg == b"--user-data-dir" {
             needs_value = true;
             continue;
@@ -205,7 +245,10 @@ fn profile_argument(buf: &[u8]) -> Option<Option<PathBuf>> {
         }
         profile = Some(path.to_owned());
     }
-    (!needs_value).then_some(profile)
+    (!needs_value).then_some(ProcessArgs::Main {
+        profile,
+        env: remaining,
+    })
 }
 
 #[cfg(test)]
@@ -222,7 +265,10 @@ mod tests {
                 block.push(0);
             }
             block.extend_from_slice(b"--user-data-dir=/from-an-environment-entry\0");
-            profile_argument(&block)
+            match process_arguments(&block)? {
+                ProcessArgs::Helper => None,
+                ProcessArgs::Main { profile, .. } => Some(profile),
+            }
         }
         assert_eq!(profile(&["--enable-logging"]), Some(None));
         assert_eq!(

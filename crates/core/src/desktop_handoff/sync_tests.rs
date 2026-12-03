@@ -255,3 +255,266 @@ fn returned_turns_belong_to_the_published_card_and_namespace() -> Result<()> {
     assert_eq!(fs::read_to_string(transcript(&pa))?, text);
     Ok(())
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn finder_round_trip_keeps_its_original_card_and_syncs_new_managed_desktop_chats() -> Result<()> {
+    const CHILD: &str = "CUSAGE_TEST_FINDER_ROUND_TRIP_CHILD";
+    if env::var_os(CHILD).is_none() {
+        let status = Command::new(env::current_exe()?)
+            .args(["--exact","desktop_handoff::sync_tests::finder_round_trip_keeps_its_original_card_and_syncs_new_managed_desktop_chats","--nocapture"])
+            .env(CHILD,"1").env("CUSAGE_TEST_NO_DESKTOP_LAUNCH","1").status()?;
+        assert!(status.success());
+        return Ok(());
+    }
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path();
+    let cli = setup_cli(root)?;
+    let home = root.join("finder-home");
+    env::set_var("CUSAGE_TEST_FINDER_HOME", &home);
+    let finder = home.join("Library/Application Support/Claude");
+    let shared = home.join(".claude");
+    let email = "managed@example.test";
+    let (a, managed) = account("Managed Desktop", email, &cli, root)?;
+    let desktop = crate::launch::desktop_profile_path(&a)?;
+    let isolated = desktop.join("code");
+    let uuid = || Uuid::new_v4().to_string();
+    let (person, org, managed_person, managed_org) = (uuid(), uuid(), uuid(), uuid());
+    for p in [&shared, &isolated] {
+        fs::create_dir_all(p.join("projects/project"))?;
+        fs::write(p.join("fixture-agents"), "[]")?;
+    }
+    let names =
+        |d: &Path, who: &str, group: &str| d.join("claude-code-sessions").join(who).join(group);
+    let index = names(&finder, &person, &org);
+    let managed_index = names(&desktop, &managed_person, &managed_org);
+    let foreign_index = names(&finder, &uuid(), &uuid());
+    for p in [&index, &managed_index, &foreign_index] {
+        fs::create_dir_all(p)?;
+    }
+    fs::write(
+        finder.join("config.json"),
+        json!({"lastKnownAccountUuid":person}).to_string(),
+    )?;
+    fs::write(
+        desktop.join("config.json"),
+        json!({"lastKnownAccountUuid":managed_person}).to_string(),
+    )?;
+    fs::write(isolated.join(".claude.json"),json!({"oauthAccount":{"accountUuid":managed_person,"organizationUuid":managed_org,"emailAddress":email}}).to_string())?;
+    fs::write(managed.join("fixture-status"),json!({"loggedIn":true,"authMethod":"claude.ai","email":email,"accountUuid":managed_person,"orgId":managed_org}).to_string())?;
+    fs::write(
+        managed.join("cusage-account.json"),
+        json!({"person":managed_person,"organization":managed_org}).to_string(),
+    )?;
+    let chat_path = |p: &Path, id: &str| p.join("projects/project").join(format!("{id}.jsonl"));
+    let turn = |id: &str, text: &str| {
+        format!(
+            "{}\n",
+            json!({"type":"user","sessionId":id,"cwd":root,"message":{"role":"user","content":text}})
+        )
+    };
+    let card = |where_: &Path, config: &Path, local: &str, id: &str, title: &str| -> Result<_> {
+        let bytes = serde_json::to_vec(
+            &json!({"recordKind":"ccd","sessionId":local,"cliSessionId":id,"cwd":root,"title":title}),
+        )?;
+        fs::write(where_.join(format!("{local}.json")), &bytes)?;
+        fs::write(chat_path(config, id), turn(id, title))?;
+        Ok(bytes)
+    };
+    let from_finder = uuid();
+    let new_managed = uuid();
+    let private = uuid();
+    let finder_local = format!("local_{}", uuid());
+    let native = card(
+        &index,
+        &shared,
+        &finder_local,
+        &from_finder,
+        "Original in Finder",
+    )?;
+    // Another native account reuses a wrapper name for a different transcript.
+    card(
+        &foreign_index,
+        &shared,
+        &finder_local,
+        &private,
+        "Other organization",
+    )?;
+    card(
+        &managed_index,
+        &isolated,
+        &format!("local_{}", uuid()),
+        &new_managed,
+        "Created directly in managed Desktop",
+    )?;
+    let historical = names(&finder, &person, &uuid());
+    fs::create_dir_all(&historical)?;
+    fs::write(historical.join(format!("{finder_local}.json")), &native)?;
+    // Ordinary Desktop mirrors fresh cards byte-for-byte in other people's
+    // namespaces, each as its own file, while sharing a single native JSONL.
+    let mut cross_person = Vec::new();
+    for _ in 0..12 {
+        let other = names(&finder, &uuid(), &uuid());
+        fs::create_dir_all(&other)?;
+        let path = other.join(format!("{finder_local}.json"));
+        fs::write(&path, &native)?;
+        cross_person.push(path);
+    }
+    fs::write(finder.join("claude_desktop_config.json"),json!({"preferences":{"keptLaunchDiskLatched":"first","keptLaunchLatchedOrganization":org}}).to_string())?;
+    chats::sync::configure_with_finder(std::slice::from_ref(&a), false, false, Some(true))?;
+    let selected = crate::finder::enrolled()?.context("fixture Finder was not enrolled")?;
+    let sync = || -> Result<()> {
+        let result = chats::sync::run(false)?;
+        ensure!(result.errors.is_empty(), "sync: {:?}", result.errors);
+        desktop_sessions::sidebar::reconcile(&a, &desktop, &managed_index, true, || Ok(()))?;
+        desktop_sessions::sidebar::reconcile_finder(&selected, true, || Ok(()))?;
+        Ok(())
+    };
+    let agent = |config: &Path, status: &str| -> Result<()> {
+        fs::write(
+            config.join("fixture-agents"),
+            json!([{"sessionId":from_finder,"status":status}]).to_string(),
+        )?;
+        Ok(())
+    };
+    agent(&shared, "working")?;
+    let working = chats::sync::run(false)?;
+    assert!(working.errors.is_empty());
+    assert!(working
+        .items
+        .iter()
+        .any(|r| r.id == from_finder && r.target == a && r.state == "pending"));
+    assert!(!chat_path(&managed, &from_finder).exists());
+    agent(&shared, "idle")?;
+    assert!(crate::code::active_sessions(&shared)?.contains(&from_finder));
+    assert!(!crate::code::busy_sessions(&shared)?.contains(&from_finder));
+    sync()?;
+    assert!(chat_path(&managed, &from_finder).is_file());
+    let from_managed = fs::read(chat_path(&isolated, &new_managed))?;
+    assert_eq!(fs::read(chat_path(&shared, &new_managed))?, from_managed);
+    assert!(index.join(format!("local_{new_managed}.json")).is_file());
+    assert!(!chat_path(&managed, &private).exists());
+    let returned = turn(&from_finder, "Original in Finder")
+        + &turn(&from_finder, "Continued in managed Desktop");
+    fs::write(chat_path(&isolated, &from_finder), &returned)?;
+    agent(&isolated, "idle")?;
+    let incoming = chats::sync::run(false)?;
+    assert!(incoming.errors.is_empty());
+    assert_eq!(
+        fs::read_to_string(chat_path(&managed, &from_finder))?,
+        returned
+    );
+    let planned = desktop_sessions::sidebar::reconcile_finder(&selected, false, || Ok(()))?;
+    assert_eq!(
+        planned.changed, 1,
+        "An attached idle window must offer a restart"
+    );
+    let held = desktop_sessions::sidebar::reconcile_finder(&selected, true, || Ok(()))?;
+    assert!(held
+        .skipped
+        .iter()
+        .any(|r| r.id == from_finder && r.reason == "pending"));
+    assert_eq!(
+        fs::read_to_string(chat_path(&shared, &from_finder))?,
+        turn(&from_finder, "Original in Finder")
+    );
+    fs::write(shared.join("fixture-agents"), "[]")?;
+    fs::write(isolated.join("fixture-agents"), "[]")?;
+    sync()?;
+    assert_eq!(
+        fs::read_to_string(chat_path(&shared, &from_finder))?,
+        returned
+    );
+    assert_eq!(
+        fs::read(index.join(format!("{finder_local}.json")))?,
+        native
+    );
+    assert_eq!(fs::read_dir(&index)?.count(), 2);
+    for mirror in &cross_person {
+        assert_eq!(fs::read(mirror)?, native);
+    }
+    // Even semantically identical JSON isn't proof that a different person's
+    // native record was mirrored. Exercise both the writer and the source scan.
+    let altered = &cross_person[0];
+    let diverged = [&native[..], b"\n"].concat();
+    fs::write(altered, &diverged)?;
+    let refused = desktop_sessions::sidebar::reconcile_finder(&selected, true, || Ok(()))?;
+    assert!(refused
+        .skipped
+        .iter()
+        .any(|r| r.id == from_finder && r.reason == "conflict"));
+    assert!(chats::sync::run(false)?
+        .errors
+        .iter()
+        .any(|e| e.source == "@finder"));
+    assert_eq!(fs::read(altered)?, diverged);
+    fs::write(altered, &native)?;
+    sync()?;
+    let deletion = altered
+        .parent()
+        .unwrap()
+        .join(format!("deleted_{finder_local}"));
+    fs::write(&deletion, "")?;
+    assert!(
+        desktop_sessions::sidebar::reconcile_finder(&selected, true, || Ok(()))?
+            .skipped
+            .iter()
+            .any(|r| r.id == from_finder)
+    );
+    assert!(chats::sync::run(false)?
+        .errors
+        .iter()
+        .any(|e| e.source == "@finder"));
+    fs::remove_file(deletion)?;
+    // A hidden native row must not enter the group for the first time.
+    let archived_id = uuid();
+    let archived_local = format!("local_{}", uuid());
+    let hidden = card(
+        &index,
+        &shared,
+        &archived_local,
+        &archived_id,
+        "Archived in Finder",
+    )?;
+    let mut archive: serde_json::Value = serde_json::from_slice(&hidden)?;
+    archive["isArchived"] = true.into();
+    fs::write(
+        index.join(format!("{archived_local}.json")),
+        serde_json::to_vec(&archive)?,
+    )?;
+    sync()?;
+    assert!(!chat_path(&managed, &archived_id).exists());
+
+    // Unrelated native owners with a colliding CLI handle cannot inject a
+    // continuation from the shared projects store, even if bytes are a prefix.
+    let competing_local = format!("local_{}", uuid());
+    fs::write(
+        foreign_index.join(format!("{competing_local}.json")),
+        json!({"sessionId":competing_local,
+        "recordKind":"ccd","cliSessionId":from_finder,"cwd":root,"title":"Different native owner"})
+        .to_string(),
+    )?;
+    let foreign_turn =
+        returned.clone() + &turn(&from_finder, "Different native owner wrote a turn");
+    fs::write(chat_path(&shared, &from_finder), &foreign_turn)?;
+    let ambiguous = chats::sync::run(false)?;
+    assert!(ambiguous.errors.iter().any(|e| e.source == "@finder"));
+    assert_eq!(
+        fs::read_to_string(chat_path(&managed, &from_finder))?,
+        returned
+    );
+    assert_eq!(
+        fs::read_to_string(chat_path(&shared, &from_finder))?,
+        foreign_turn
+    );
+    // A stale enrollment after an account switch may neither import nor publish.
+    fs::write(
+        finder.join("config.json"),
+        json!({"lastKnownAccountUuid":uuid()}).to_string(),
+    )?;
+    assert!(desktop_sessions::sidebar::reconcile_finder(&selected, true, || Ok(())).is_err());
+    let mismatch = chats::sync::run(false)?;
+    assert!(mismatch.errors.iter().any(|e| e.source == "@finder"));
+    assert!(!chat_path(&managed, &private).exists());
+    Ok(())
+}

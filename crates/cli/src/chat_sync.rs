@@ -18,18 +18,26 @@ pub enum Command {
         accounts: Vec<String>,
         #[arg(long, conflicts_with = "clear")]
         all: bool,
-        #[arg(long, conflicts_with_all=["automatic","include_device"])]
+        #[arg(long, conflicts_with_all=["automatic","include_device","include_finder"])]
         clear: bool,
         #[arg(long)]
         automatic: bool,
         #[arg(long)]
         include_device: bool,
+        #[arg(long, conflicts_with = "exclude_finder")]
+        include_finder: bool,
+        #[arg(long)]
+        exclude_finder: bool,
         #[arg(long)]
         json: bool,
     },
     Run {
         #[arg(long)]
         json: bool,
+    },
+    OpenFinder {
+        #[arg(long)]
+        restart_if_needed: bool,
     },
     History {
         #[arg(long)]
@@ -44,6 +52,22 @@ pub enum Command {
     Watch,
     #[command(hide = true)]
     Tick,
+}
+
+fn profile_name(id: &str, l: &Catalog) -> String {
+    if id == "@finder" {
+        l.text("sync_finder").to_owned()
+    } else {
+        id.replace(char::is_control, " ")
+    }
+}
+
+fn finder_label(email: Option<&str>, l: &Catalog) -> String {
+    let name = l.text("sync_finder");
+    match email {
+        Some(email) => format!("{name} · {}", email.replace(char::is_control, " ")),
+        None => name.to_owned(),
+    }
 }
 
 fn history(
@@ -64,8 +88,8 @@ fn history(
         }
         for event in page.events {
             let fields = [
-                event.source,
-                event.target,
+                profile_name(&event.source, l),
+                profile_name(&event.target, l),
                 event.title,
                 event.id,
                 event.detail.unwrap_or_default(),
@@ -141,12 +165,37 @@ fn display(view: chat_schedule::View, json: bool, l: &Catalog) -> Result<()> {
             .map(crate::stamp)
             .unwrap_or_else(|| "—".into())
     );
+    if summary.finder.enabled {
+        println!("{}", finder_label(summary.finder.email.as_deref(), l));
+    }
+    for row in &summary.pending_restarts {
+        let (name, command) = if row.target == "@finder" {
+            (
+                l.text("sync_finder"),
+                "cusage chats code sync open-finder".to_owned(),
+            )
+        } else {
+            (row.target.as_str(), format!("cusage open {}", row.target))
+        };
+        println!("{name}");
+        if row.pending_count > 0 {
+            println!(
+                "  {}",
+                l.text("sync_sidebar_count")
+                    .replace("{n}", &row.pending_count.to_string())
+            );
+        }
+        if row.migration {
+            println!("  {}", l.text("sync_finder_migration"));
+        }
+        println!("  {command}");
+    }
     for row in &summary.items {
         println!(
             "{}  {} → {}  {}  {}  {}",
             crate::stamp(row.at),
-            row.source.replace(char::is_control, " "),
-            row.target.replace(char::is_control, " "),
+            profile_name(&row.source, l),
+            profile_name(&row.target, l),
             l.text(&format!("sync_{}", row.state)),
             row.id.replace(char::is_control, " "),
             row.title.replace(char::is_control, " ")
@@ -155,8 +204,8 @@ fn display(view: chat_schedule::View, json: bool, l: &Catalog) -> Result<()> {
     for err in &summary.errors {
         eprintln!(
             "{}  {}",
-            err.source.replace(char::is_control, " "),
-            err.detail.replace(char::is_control, " ")
+            profile_name(&err.source, l),
+            l.native_message(&err.detail).replace(char::is_control, " ")
         );
     }
     if let Some(error) = view.background_error {
@@ -172,8 +221,10 @@ pub fn run(command: Command, l: &Catalog) -> Result<()> {
             all,
             automatic,
             include_device,
+            include_finder,
+            exclude_finder,
+            clear,
             json,
-            ..
         } => {
             if all {
                 accounts = cusage_core::list_accounts()?
@@ -181,14 +232,21 @@ pub fn run(command: Command, l: &Catalog) -> Result<()> {
                     .filter(|a| a.code_paired && a.authenticated)
                     .map(|a| a.id)
                     .collect();
-                anyhow::ensure!(accounts.len() >= 2, "{}", l.text("sync_need_accounts"));
+                anyhow::ensure!(!accounts.is_empty(), "{}", l.text("sync_need_accounts"));
             }
             display(
-                chat_schedule::configure(
+                chat_schedule::configure_with_finder(
                     &std::env::current_exe()?,
                     &accounts,
                     automatic,
                     include_device,
+                    if include_finder {
+                        Some(true)
+                    } else if exclude_finder || clear {
+                        Some(false)
+                    } else {
+                        None
+                    },
                 )?,
                 json,
                 l,
@@ -201,11 +259,66 @@ pub fn run(command: Command, l: &Catalog) -> Result<()> {
             json,
         } => history(run, before, limit, json, l),
         Command::Status { json } => display(chat_schedule::status()?, json, l),
+        Command::OpenFinder { restart_if_needed } => {
+            let finder = chat_schedule::status()?.sync.finder;
+            let name = finder_label(finder.email.as_deref(), l);
+            if let Some(opened) = crate::open_with_consent(
+                &name,
+                "cusage chats code sync open-finder",
+                restart_if_needed,
+                l,
+                cusage_core::desktop_switch::open_finder,
+            )? {
+                println!("{name}");
+                if opened.sidebar_status == "needs_identity" {
+                    eprintln!("{}", l.text("sync_finder_identity"));
+                }
+                if opened.skipped_count > 0 {
+                    eprintln!(
+                        "{}",
+                        l.text("switch_skipped")
+                            .replace("{n}", &opened.skipped_count.to_string())
+                    );
+                }
+            }
+            Ok(())
+        }
         Command::Run { json } => display(chat_schedule::run()?, json, l),
         Command::Tick => sync::tick(),
         Command::Watch => loop {
             sync::tick()?;
             std::thread::sleep(std::time::Duration::from_secs(60));
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::Cli;
+    use clap::{error::ErrorKind, Parser};
+
+    #[test]
+    fn finder_opt_in_and_opt_out_are_explicit_and_mutually_exclusive() {
+        let configure = ["cusage", "chats", "code", "sync", "configure", "work"];
+        for args in [
+            configure.to_vec(),
+            [&configure[..], &["--include-finder", "--automatic"]].concat(),
+            [&configure[..], &["--exclude-finder"]].concat(),
+            vec![
+                "cusage",
+                "chats",
+                "code",
+                "sync",
+                "open-finder",
+                "--restart-if-needed",
+            ],
+        ] {
+            assert!(Cli::try_parse_from(args).is_ok());
+        }
+        let args = [&configure[..], &["--include-finder", "--exclude-finder"]].concat();
+        assert_eq!(
+            Cli::try_parse_from(args).err().unwrap().kind(),
+            ErrorKind::ArgumentConflict
+        );
     }
 }

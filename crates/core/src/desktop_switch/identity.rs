@@ -33,7 +33,7 @@ struct Pair {
 
 // Ignore every other JSON field, including settings and token caches. The profile may
 // be new, signed out, midway through first sign-in, or written by a newer Desktop.
-fn projection<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> {
+pub(crate) fn projection<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> {
     const MAX: u64 = 16 * 1024 * 1024;
     let file = match OpenOptions::new()
         .read(true)
@@ -57,7 +57,7 @@ fn projection<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> {
     Ok(serde_json::from_slice(&bytes).ok())
 }
 
-fn real_dir(dir: &Path) -> Result<bool> {
+pub(crate) fn real_dir(dir: &Path) -> Result<bool> {
     match fs::symlink_metadata(dir) {
         Ok(meta) => {
             ensure!(meta.is_dir(), "Expected a private account directory");

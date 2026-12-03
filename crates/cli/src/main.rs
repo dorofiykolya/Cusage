@@ -292,6 +292,58 @@ fn details(a: &Account, l: &Catalog) -> String {
     lines.join("\n")
 }
 
+fn open_with_consent(
+    name: &str,
+    command: &str,
+    restart_if_needed: bool,
+    l: &Catalog,
+    open: impl Fn(Option<&str>) -> Result<core::desktop_switch::Outcome>,
+) -> Result<Option<core::desktop_switch::Outcome>> {
+    let mut opened = open(None)?;
+    if opened.mode == "restart_required" {
+        if opened.pending_count > 0 {
+            let detail = l
+                .text("switch_restart_detail")
+                .replace("{n}", &opened.pending_count.to_string())
+                .replace("{account}", name);
+            eprintln!("{detail}");
+        }
+        if opened.migration {
+            eprintln!(
+                "{}",
+                l.text("switch_finder_migration").replace("{account}", name)
+            );
+        }
+        let hint = format!("{command} --restart-if-needed");
+        if !restart_if_needed {
+            ensure!(
+                io::stdin().is_terminal() && io::stderr().is_terminal(),
+                "{hint}"
+            );
+            eprint!("{} ", l.text("switch_restart_question"));
+            io::stderr().flush()?;
+            let mut input = String::new();
+            io::stdin().read_line(&mut input)?;
+            let answer = input.trim().to_lowercase();
+            if !l.text("remove_yes").split('|').any(|word| word == answer) {
+                return Ok(None);
+            }
+        }
+        let receipt = opened
+            .receipt
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| anyhow::anyhow!("{}", l.text("switch_retry")))?;
+        opened = open(Some(receipt))?;
+        ensure!(
+            opened.mode == "opened",
+            "{}\n{hint}",
+            l.text("switch_retry")
+        );
+    }
+    Ok(Some(opened))
+}
+
 fn open_account(
     id: &str,
     web: bool,
@@ -309,40 +361,16 @@ fn open_account(
         };
         (opened.target, opened.first_launch)
     } else {
-        let mut opened = core::desktop_switch::open(id, None)?;
-        if opened.mode == "restart_required" {
-            let detail = l
-                .text("switch_restart_detail")
-                .replace("{n}", &opened.pending_count.to_string())
-                .replace("{account}", name);
-            eprintln!("{detail}");
-            let hint = format!("cusage open {id} --restart-if-needed");
-            if !restart_if_needed {
-                ensure!(
-                    io::stdin().is_terminal() && io::stderr().is_terminal(),
-                    "{hint}"
-                );
-                eprint!("{} ", l.text("switch_restart_question"));
-                io::stderr().flush()?;
-                let mut input = String::new();
-                io::stdin().read_line(&mut input)?;
-                let answer = input.trim().to_lowercase();
-                if !l.text("remove_yes").split('|').any(|word| word == answer) {
-                    return Ok(());
-                }
-            }
-            let receipt = opened
-                .receipt
-                .as_deref()
-                .filter(|s| !s.is_empty())
-                .ok_or_else(|| anyhow::anyhow!("{}", l.text("switch_retry")))?;
-            opened = core::desktop_switch::open(id, Some(receipt))?;
-            ensure!(
-                opened.mode == "opened",
-                "{}\n{hint}",
-                l.text("switch_retry")
-            );
-        }
+        let Some(opened) = open_with_consent(
+            name,
+            &format!("cusage open {id}"),
+            restart_if_needed,
+            l,
+            |receipt| core::desktop_switch::open(id, receipt),
+        )?
+        else {
+            return Ok(());
+        };
         if opened.sidebar_status == "needs_identity" {
             eprintln!("{}", l.text("switch_signin").replace("{account}", name));
         }

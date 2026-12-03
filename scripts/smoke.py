@@ -37,6 +37,7 @@ with tempfile.TemporaryDirectory(prefix="cusage-smoke-") as folder:
     assert json.loads(run("list", "--json")) == []
     initial = json.loads(run("chats", "code", "sync", "status", "--json"))
     assert initial["accounts"] == [] and initial["background"] == "off" and initial["last_run"] is None
+    assert initial["finder"]["enabled"] is False and initial["pending_restarts"] == []
     assert json.loads(run("chats", "code", "sync", "history", "--json")) == {"runs": [], "next_before": None}
     all_empty = subprocess.run([cli, "chats", "code", "sync", "configure", "--all"], env=env, capture_output=True)
     assert all_empty.returncode and b"panic" not in all_empty.stderr
@@ -208,6 +209,25 @@ fi
         listed = json.loads(run("chats", "code", "list", personal, "--json"))
         assert [row["id"] for row in listed] == [session_id]
         assert transcript.read_bytes() == original
+        if sys.platform == "darwin":
+            # A Finder member uses its Desktop identity and works alongside just one managed profile.
+            finder_env = dict(env, HOME=str(fake_home), CUSAGE_TEST_ACCOUNT=personal)
+            native = fake_home / "Library/Application Support/Claude"
+            person = "3279a884-f3a1-4427-84a3-f19c3ac8d26e"
+            org = "9026c6fc-95d5-4e63-93e1-c6ab5ffc6abf"
+            (native / "claude-code-sessions" / person / org).mkdir(parents=True)
+            (native / "config.json").write_text(json.dumps({"lastKnownAccountUuid":person}))
+            def configure_finder(*args):
+                return json.loads(subprocess.check_output(
+                    [cli, "chats", "code", "sync", "configure", *args, "--json"], env=finder_env))
+            enabled = configure_finder(personal, "--include-finder")
+            assert enabled["accounts"] == [personal] and enabled["finder"]["enabled"]
+            assert configure_finder(personal)["finder"] == enabled["finder"]
+            cleared = configure_finder("--clear")
+            assert cleared["accounts"] == [] and not cleared["finder"]["enabled"]
+            lone = subprocess.run([cli, "chats", "code", "sync", "configure", personal],
+                                  env=finder_env, capture_output=True)
+            assert lone.returncode and b"panic" not in lone.stderr
         env["TEST_ID"] = "different"
         wrong = subprocess.run([cli, "code", "run", personal, "probe"], env=env, capture_output=True)
         assert wrong.returncode and not wrong.stdout

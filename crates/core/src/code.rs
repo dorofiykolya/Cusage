@@ -4,8 +4,13 @@ pub mod signin;
 mod usage;
 pub use usage::refresh_usage;
 pub(crate) use usage::{
-    active_sessions, require_inactive_session, verified_chat_profile, verified_profile,
+    active_sessions, require_inactive_session, verified_chat_profile, verified_profile, SessionBusy,
 };
+
+#[cfg(any(target_os = "macos", test))]
+pub(crate) use usage::busy_sessions;
+#[cfg(target_os = "macos")]
+pub(crate) use usage::require_readable_session;
 
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};

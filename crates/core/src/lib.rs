@@ -10,6 +10,7 @@ pub mod desktop_switch;
 mod details;
 use details::store_usage_report;
 pub use details::{AccountDetails, ExtraUsage};
+pub mod finder;
 pub mod integration;
 pub mod language;
 pub mod launch;
@@ -108,6 +109,10 @@ fn database() -> Result<Connection> {
             profile_hash BLOB NOT NULL, pairing_sequence INTEGER NOT NULL, pending_profile TEXT
         );
         CREATE TABLE IF NOT EXISTS account_workspaces (account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, directory TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS code_sync_finder (singleton INTEGER PRIMARY KEY CHECK(singleton=1), person TEXT NOT NULL, org TEXT NOT NULL, email TEXT);
+        CREATE TABLE IF NOT EXISTS code_sync_sidebar_actions (target TEXT PRIMARY KEY, pending_count INTEGER NOT NULL, migration INTEGER NOT NULL);
+        CREATE TRIGGER IF NOT EXISTS forget_sidebar_action AFTER DELETE ON accounts
+        BEGIN DELETE FROM code_sync_sidebar_actions WHERE target=OLD.id; END;
         CREATE TABLE IF NOT EXISTS chat_exports (
             account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
             chat_id TEXT NOT NULL, origin_account TEXT NOT NULL, title TEXT NOT NULL,

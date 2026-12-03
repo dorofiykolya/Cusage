@@ -28,6 +28,10 @@ pub(super) fn open() -> Result<Connection> {
             namespace_account TEXT NOT NULL, namespace_org TEXT NOT NULL,
             session_id TEXT NOT NULL, native_id TEXT NOT NULL,
             PRIMARY KEY(account_id,namespace_account,namespace_org,session_id));
+        CREATE TABLE IF NOT EXISTS code_sync_finder_cards (
+            namespace_account TEXT NOT NULL, namespace_org TEXT NOT NULL,
+            session_id TEXT NOT NULL, native_id TEXT NOT NULL,
+            PRIMARY KEY(namespace_account,namespace_org,session_id));
         CREATE TABLE IF NOT EXISTS code_sync_cache (
             source TEXT NOT NULL, id TEXT NOT NULL, stamp TEXT NOT NULL, hash BLOB NOT NULL, title TEXT NOT NULL,
             PRIMARY KEY(source,id));
@@ -86,8 +90,23 @@ pub(super) fn read(db: &Connection) -> Result<Status> {
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
+    let finder = crate::finder::member(db)?;
+    let mut pending = db.prepare_cached(
+        "SELECT target,pending_count,migration FROM code_sync_sidebar_actions ORDER BY target",
+    )?;
+    let pending_restarts = pending
+        .query_map([], |r| {
+            Ok(PendingRestart {
+                migration: r.get(2)?,
+                target: r.get(0)?,
+                pending_count: r.get::<_, u32>(1)? as usize,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
     Ok(Status {
-        automatic: accounts.len() >= 2 && automatic,
+        automatic: accounts.len() + usize::from(finder.enabled) >= 2 && automatic,
+        finder,
+        pending_restarts,
         accounts,
         include_device,
         interval_seconds: INTERVAL,
@@ -99,7 +118,7 @@ pub(super) fn read(db: &Connection) -> Result<Status> {
 
 pub(super) fn due(db: &Connection) -> Result<bool> {
     Ok(db.query_row(
-        "SELECT automatic AND (SELECT count(*) FROM code_sync_accounts)>=2 AND
+        "SELECT automatic AND (SELECT count(*) FROM code_sync_accounts)+(SELECT count(*) FROM code_sync_finder)>=2 AND
         (last_run IS NULL OR last_run>?1 OR last_run<=?2) FROM code_sync_settings",
         params![crate::now(), crate::now() - INTERVAL + 5],
         |r| r.get(0),
@@ -111,10 +130,20 @@ pub(super) fn configure(
     ids: &[String],
     auto: bool,
     device: Option<&Path>,
+    finder: Option<&crate::finder::Choice>,
 ) -> Result<()> {
     let tx = db.transaction()?;
     let old = selection(&tx)?;
-    if ids != old || device != self::device(&tx)?.as_deref() {
+    let changed_finder = crate::finder::selection(&tx)?.as_ref() != finder;
+    if changed_finder {
+        crate::finder::write(&tx, finder)?;
+        tx.execute(
+            "UPDATE code_sync_results SET source=target WHERE source='@finder'",
+            [],
+        )?;
+    }
+    if ids != old || device != self::device(&tx)?.as_deref() || changed_finder {
+        tx.execute("DELETE FROM code_sync_sidebar_actions", [])?;
         // Keep the baseline for profiles that remain selected. Re-selecting the
         // group or changing device sources must not turn old removals into new events.
         for id in old.iter().filter(|id| !ids.contains(id)) {

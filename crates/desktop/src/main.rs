@@ -120,6 +120,14 @@ fn perform(action: &str, p: &Value) -> Result<Value> {
     }
 }
 
+fn sync_view(mut view: core::chat_schedule::View) -> Result<Value> {
+    let language = core::language::preferred();
+    for issue in &mut view.sync.errors {
+        issue.detail = core::language::localize_error(&issue.detail, &language);
+    }
+    Ok(json!(view))
+}
+
 #[tauri::command]
 async fn dispatch(
     app: tauri::AppHandle,
@@ -133,8 +141,13 @@ async fn dispatch(
                 key if key.starts_with("desktop_launchers_") => {
                     return app.state::<multi_desktop::Manager>().perform(key, &params)
                 }
-                "code_chat_sync_status" => return Ok(json!(core::chat_schedule::status()?)),
-                "code_chat_sync_run" => return Ok(json!(core::chat_schedule::run()?)),
+                "code_chat_sync_open_finder" => {
+                    return Ok(json!(core::desktop_switch::open_finder(
+                        params["receipt"].as_str()
+                    )?))
+                }
+                "code_chat_sync_status" => return sync_view(core::chat_schedule::status()?),
+                "code_chat_sync_run" => return sync_view(core::chat_schedule::run()?),
                 "code_chat_sync_history" | "code_chat_sync_events" => {
                     #[derive(serde::Deserialize)]
                     struct Page {
@@ -160,14 +173,16 @@ async fn dispatch(
                         accounts: Vec<String>,
                         automatic: bool,
                         include_device: bool,
+                        include_finder: Option<bool>,
                     }
                     let p: Preferences = serde_json::from_value(params)?;
-                    return Ok(json!(core::chat_schedule::configure(
+                    return sync_view(core::chat_schedule::configure_with_finder(
                         &companion()?,
                         &p.accounts,
                         p.automatic,
-                        p.include_device
-                    )?));
+                        p.include_device,
+                        p.include_finder,
+                    )?);
                 }
                 key if key.starts_with("chat_") || key.starts_with("code_chat_") => {
                     return app.state::<chats::Picker>().perform(key, &params)

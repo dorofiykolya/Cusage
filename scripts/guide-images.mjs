@@ -24,7 +24,7 @@ function installFixture(titles) {
     windows:[windowInfo('five_hour', 24, 5400), windowInfo('seven_day', 68, 172800)]
   }));
   const launchers = [{name:'Personal', running:false, is_default:true, broken:false}];
-  const sync = {accounts:[],automatic:false,include_device:false,interval_seconds:300,
+  const sync = {accounts:[],automatic:false,include_device:false,finder:{available:true,enabled:false,email:null},pending_restarts:[],interval_seconds:300,
     background:'off',last_run:null,items:[],errors:[]};
   window.__TAURI__ = {core:{invoke:async (cmd, {action, params} = {}) => {
     if (cmd !== 'dispatch') return {mode:'portable', stage:'idle'};
@@ -54,7 +54,11 @@ function installFixture(titles) {
       case 'workspace_open_default': return {
         target:'desktop',mode:'restart_required',pending_count:1,receipt:'example'
       };
-      case 'code_chat_sync_configure': return Object.assign(sync,params,{background:params.automatic ? 'installed' : 'off'});
+      case 'code_chat_sync_configure':
+        if (params.include_finder !== undefined) {
+          Object.assign(sync.finder,{enabled:params.include_finder,email:params.include_finder ? 'home@example.test' : null});
+        }
+        return Object.assign(sync,params,{background:params.automatic ? 'installed' : 'off'});
       case 'code_chat_sync_run':
         sync.last_run = time;
         sync.items = ['personal','work'].map(target => ({id:'atlas-notes',title:titles[lang],
@@ -155,7 +159,7 @@ try {
     await click('#chat-cancel');
     await click('#open-sync');
     await until($('#sync-member-work'));
-    await click('#sync-select-all'); await click('#sync-auto');
+    await click('#sync-select-all'); await click('#sync-finder'); await click('#sync-auto');
     await capture(lang, 'sync-setup', '#chat-sync-panel', '#sync-settings', '.sync-actions');
     await click('#sync-run');
     const run = '#sync-history-runs [data-sync-run]';

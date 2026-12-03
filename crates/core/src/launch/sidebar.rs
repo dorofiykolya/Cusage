@@ -1,39 +1,95 @@
-//! Publish synchronized Code histories before an isolated macOS Desktop launch.
+//! Publish synchronized Code histories while the selected macOS profile is closed.
 use super::*;
 use std::time::{Duration, Instant};
 
 pub(crate) enum SidebarOpen {
     Opened(Opened),
-    RestartRequired { confirmation: String },
+    RestartRequired {
+        confirmation: String,
+        migration: bool,
+    },
 }
 
-pub(crate) fn open_with_sidebar(
-    id: &str,
+pub(crate) fn with_synced_profile(
+    account: Option<&str>,
+    open: bool,
     confirmed: Option<&str>,
     pending: impl FnOnce(&Path) -> Result<bool>,
     ensure_idle: impl FnOnce(&Path) -> Result<()>,
     publish: impl FnOnce(&Path, &dyn Fn() -> Result<()>) -> Result<()>,
 ) -> Result<SidebarOpen> {
-    let Some(program) = desktop_program() else {
-        return Ok(SidebarOpen::Opened(open_web(id)?));
+    if let Some(id) = account {
+        if !open && !desktop_profile_path(id)?.try_exists()? {
+            return Ok(passive());
+        }
+        let Some(program) = desktop_program() else {
+            return if open {
+                Ok(SidebarOpen::Opened(open_web(id)?))
+            } else {
+                Ok(passive())
+            };
+        };
+        let profile = lock_profile(&account_root(id, "desktop")?, "desktop")?;
+        return switch_profile(
+            Target::Managed(&profile),
+            &program,
+            open,
+            confirmed,
+            pending,
+            |path| {
+                ensure!(crate::code::busy_sessions(&path.join("code"))?.is_empty(),
+                    "This Desktop profile has an active Claude Code session. Finish it before restarting");
+                ensure_idle(path)
+            },
+            publish,
+        );
+    }
+    let Some(program) = mac_bundles()
+        .into_iter()
+        .map(|p| p.join("Contents/MacOS/Claude"))
+        .find(|p| p.is_file())
+    else {
+        return if open {
+            Err(anyhow::anyhow!(DESKTOP_ERROR))
+        } else {
+            Ok(passive())
+        };
     };
-    let profile = lock_profile(&account_root(id, "desktop")?, "desktop")?;
-    switch_locked(
-        &profile,
+    let finder = finder::Finder::lock()?;
+    switch_profile(
+        Target::Finder(&finder),
         &program,
+        open,
         confirmed,
         pending,
-        |path| {
-            ensure!(
-                crate::code::active_sessions(&path.join("code"))?.is_empty(),
-                "This Desktop profile has an active Claude Code session. Finish it before restarting"
-            );
-            ensure_idle(path)
-        },
+        ensure_idle,
         publish,
     )
 }
 
+fn passive() -> SidebarOpen {
+    SidebarOpen::Opened(Opened {
+        target: "desktop",
+        first_launch: false,
+    })
+}
+
+#[derive(Clone, Copy)]
+enum Target<'a> {
+    Managed(&'a LockedProfile),
+    Finder(&'a finder::Finder),
+}
+
+impl Target<'_> {
+    fn current(&self, programs: &[PathBuf]) -> Result<Option<crate::mac_process::Instance>> {
+        match self {
+            Self::Managed(p) => mac_instance(programs, &p.path),
+            Self::Finder(f) => f.current(programs),
+        }
+    }
+}
+
+#[cfg(test)]
 fn switch_locked(
     profile: &LockedProfile,
     program: &Path,
@@ -42,19 +98,63 @@ fn switch_locked(
     ensure_idle: impl FnOnce(&Path) -> Result<()>,
     publish: impl FnOnce(&Path, &dyn Fn() -> Result<()>) -> Result<()>,
 ) -> Result<SidebarOpen> {
-    let path = &profile.path;
-    if pending(path)? {
-        let programs = [program.canonicalize().context(DESKTOP_ERROR)?];
-        if let Some(instance) = mac_instance(&programs, path)? {
+    switch_profile(
+        Target::Managed(profile),
+        program,
+        true,
+        confirmed,
+        pending,
+        ensure_idle,
+        publish,
+    )
+}
+
+fn switch_profile(
+    target: Target<'_>,
+    program: &Path,
+    open: bool,
+    confirmed: Option<&str>,
+    pending: impl FnOnce(&Path) -> Result<bool>,
+    ensure_idle: impl FnOnce(&Path) -> Result<()>,
+    publish: impl FnOnce(&Path, &dyn Fn() -> Result<()>) -> Result<()>,
+) -> Result<SidebarOpen> {
+    let path = match target {
+        Target::Managed(p) => &p.path,
+        Target::Finder(f) => &f.desktop,
+    };
+    let changes = pending(path)?;
+    let separate = matches!(target, Target::Managed(_)) && managed_bundle::enabled(program)?;
+    let mut launch_program = None;
+    if changes || separate {
+        let programs = match target {
+            Target::Managed(_) => managed_bundle::programs(program)?,
+            Target::Finder(_) => vec![program.canonicalize().context(DESKTOP_ERROR)?],
+        };
+        if let Some(instance) = target.current(&programs)? {
+            let migration = separate && programs.first() == Some(&instance.program);
+            if !migration && !changes {
+                if open {
+                    focus_pid(instance.pid as u32)?;
+                }
+                return Ok(passive());
+            }
+            if separate {
+                // Leave the existing window available until its replacement
+                // has passed signature and Gatekeeper checks at the final URL.
+                launch_program = Some(managed_bundle::prepare(program)?);
+            }
             let confirmation = instance.restart_receipt(path);
-            if confirmed != Some(confirmation.as_str()) {
-                return Ok(SidebarOpen::RestartRequired { confirmation });
+            if !open || confirmed != Some(confirmation.as_str()) {
+                return Ok(SidebarOpen::RestartRequired {
+                    confirmation,
+                    migration,
+                });
             }
             ensure_idle(path)?;
             // Checking sessions can take a few seconds. The same process must
             // still own the selected directory at the moment we request quit.
             ensure!(
-                mac_instance(&programs, path)?.as_ref() == Some(&instance),
+                target.current(&programs)?.as_ref() == Some(&instance),
                 "The selected Desktop process changed. Open this account again"
             );
             ensure_singleton_owner(path, Some(instance.pid))?;
@@ -66,22 +166,35 @@ fn switch_locked(
                 std::thread::sleep(Duration::from_millis(100));
             }
         }
-        let stopped = || {
-            ensure!(mac_instance(&programs, path)?.is_none(),
+        if changes {
+            let stopped = || {
+                ensure!(target.current(&programs)?.is_none(),
                 "The selected Desktop profile opened during synchronization. Open it again in Cusage");
-            ensure_singleton_owner(path, None)
-        };
-        stopped()?;
-        publish(path, &stopped)?;
-        stopped()?;
+                ensure_singleton_owner(path, None)
+            };
+            stopped()?;
+            publish(path, &stopped)?;
+            stopped()?;
+        }
     }
-    open_desktop(program, path)?;
-    Ok(SidebarOpen::Opened(profile.opened("desktop")?))
+    if !open {
+        return Ok(passive());
+    }
+    match target {
+        Target::Managed(profile) => {
+            open_desktop(launch_program.as_deref().unwrap_or(program), path)?;
+            Ok(SidebarOpen::Opened(profile.opened("desktop")?))
+        }
+        Target::Finder(finder) => {
+            finder.open(program)?;
+            Ok(passive())
+        }
+    }
 }
 
 // Electron can hold a singleton before a main process appears in the search.
 // Never clear it: even a process we cannot identify must keep its live files.
-fn ensure_singleton_owner(path: &Path, expected: Option<i32>) -> Result<()> {
+pub(super) fn ensure_singleton_owner(path: &Path, expected: Option<i32>) -> Result<()> {
     const BUSY: &str = "The selected Desktop profile is in use. Close it and try again";
     let target = match fs::read_link(path.join("SingletonLock")) {
         Ok(target) => target,
@@ -170,20 +283,14 @@ mod tests {
         Ok(())
     }
 
-    /// Windowless AppKit fixture, never a user's Claude.app. Run with --ignored
-    /// on a Mac with an active graphical login to exercise a real normal quit.
-    #[test]
-    #[ignore = "requires a logged-in macOS AppKit session"]
-    fn appkit_restart_quits_only_the_confirmed_launch_and_publishes_before_start() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let root = dir.path().canonicalize()?;
+    fn appkit_fixture(root: &Path, name: &str) -> Result<PathBuf> {
         let contents = root.join("Test.app/Contents");
         fs::create_dir_all(contents.join("MacOS"))?;
-        let program = contents.join("MacOS/Claude");
+        let program = contents.join("MacOS").join(name);
         fs::write(
             contents.join("Info.plist"),
             format!(
-                r#"<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>org.cusage.test.{}</string><key>CFBundleExecutable</key><string>Claude</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/></dict></plist>"#,
+                r#"<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>org.cusage.test.{}</string><key>CFBundleExecutable</key><string>{name}</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/></dict></plist>"#,
                 uuid::Uuid::new_v4()
             ),
         )?;
@@ -194,7 +301,9 @@ mod tests {
 #import <AppKit/AppKit.h>
 #include <unistd.h>
 static NSString *entry(NSString *name) {
-    return [NSProcessInfo.processInfo.environment[@"CLAUDE_USER_DATA_DIR"] stringByAppendingPathComponent:name];
+    NSString *dir = NSProcessInfo.processInfo.environment[@"CLAUDE_USER_DATA_DIR"];
+    if (!dir) dir = [NSBundle.mainBundle.bundlePath.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"ordinary"];
+    return [dir stringByAppendingPathComponent:name];
 }
 @interface Delegate : NSObject<NSApplicationDelegate>
 @end
@@ -228,6 +337,26 @@ int main(void) {
                 .success(),
             "Could not build test application"
         );
+        Ok(program)
+    }
+
+    fn wait_for(check: &dyn Fn() -> bool) -> Result<()> {
+        let until = Instant::now() + Duration::from_secs(10);
+        while !check() {
+            ensure!(Instant::now() < until, "Timed out waiting for fixture");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        Ok(())
+    }
+
+    /// Windowless AppKit fixture, never a user's Claude.app. Run with --ignored
+    /// on a Mac with an active graphical login to exercise a real normal quit.
+    #[test]
+    #[ignore = "requires a logged-in macOS AppKit session"]
+    fn appkit_restart_quits_only_the_confirmed_launch_and_publishes_before_start() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().canonicalize()?;
+        let program = appkit_fixture(&root, "Claude")?;
         let fixture_profile = |name| -> Result<LockedProfile> {
             let home = root.join(name);
             fs::create_dir(&home)?;
@@ -235,14 +364,6 @@ int main(void) {
         };
         let work = fixture_profile("work")?;
         let other = fixture_profile("work two")?;
-        let wait_for = |check: &dyn Fn() -> bool| -> Result<()> {
-            let until = Instant::now() + Duration::from_secs(10);
-            while !check() {
-                ensure!(Instant::now() < until, "Timed out waiting for fixture");
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            Ok(())
-        };
         let programs = [program.clone()];
         let instance = |p: &LockedProfile| -> Result<crate::mac_process::Instance> {
             mac_instance(&programs, &p.path)?.context("Expected fixture process")
@@ -270,7 +391,7 @@ int main(void) {
                 |_| panic!("no consent"),
                 |_, _| panic!("must not write to an open profile"),
             )? {
-                SidebarOpen::RestartRequired { confirmation } => Ok(confirmation),
+                SidebarOpen::RestartRequired { confirmation, .. } => Ok(confirmation),
                 SidebarOpen::Opened(_) => anyhow::bail!("Expected a restart proposal"),
             }
         };
@@ -333,6 +454,109 @@ int main(void) {
         for p in [&work, &other, &third] {
             instance(p)?.request_quit(&programs)?;
         }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires a logged-in macOS Launch Services session"]
+    fn finder_publishes_while_closed_and_only_restarts_ordinary_after_consent() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().canonicalize()?;
+        // A distinct executable name isolates process enumeration from real
+        // Claude windows (including any in the ordinary profile).
+        let program = appkit_fixture(&root, "CusageFinderQA")?;
+        let programs = [program.clone()];
+        let desktop = root.join("ordinary");
+        fs::create_dir(&desktop)?;
+        let finder = finder::Finder::fixture(
+            desktop.clone(),
+            root.join(".claude"),
+            File::create(root.join("finder.lock"))?,
+        );
+        let target = Target::Finder(&finder);
+        let work = lock_profile(&root, "work")?;
+        open_desktop(&program, &work.path)?;
+        wait_for(&|| work.path.join("seen-on-start").is_file())?;
+        let neighbor = mac_instance(&programs, &work.path)?.context("Expected managed fixture")?;
+        assert!(finder.current(&programs)?.is_none());
+        let publish = |path: &Path, stopped: &dyn Fn() -> Result<()>| {
+            stopped()?;
+            Ok(fs::write(path.join("history"), b"new messages")?)
+        };
+        switch_profile(
+            target,
+            &program,
+            false,
+            None,
+            |_| Ok(true),
+            |_| panic!("closed"),
+            publish,
+        )?;
+        assert!(finder.current(&programs)?.is_none() && !desktop.join("seen-on-start").exists());
+        switch_profile(
+            target,
+            &program,
+            true,
+            None,
+            |_| Ok(false),
+            |_| panic!("ready"),
+            |_, _| panic!("ready"),
+        )?;
+        wait_for(&|| fs::read(desktop.join("seen-on-start")).is_ok_and(|v| v == b"new messages"))?;
+        let first = finder
+            .current(&programs)?
+            .context("Expected ordinary Finder launch")?;
+        assert!(
+            first.profile.is_none()
+                && first.data_override.is_none()
+                && first.code_override.is_none()
+        );
+        let SidebarOpen::RestartRequired { confirmation, .. } = switch_profile(
+            target,
+            &program,
+            false,
+            None,
+            |_| Ok(true),
+            |_| panic!("no consent"),
+            |_, _| panic!("profile is open"),
+        )?
+        else {
+            anyhow::bail!("Expected restart proposal");
+        };
+        // Even a valid foreground receipt cannot authorize a background restart.
+        assert!(matches!(
+            switch_profile(
+                target,
+                &program,
+                false,
+                Some(&confirmation),
+                |_| Ok(true),
+                |_| panic!("background"),
+                |_, _| panic!("profile is open")
+            )?,
+            SidebarOpen::RestartRequired { .. }
+        ));
+        assert!(first.alive() && neighbor.alive());
+        switch_profile(
+            target,
+            &program,
+            true,
+            Some(&confirmation),
+            |_| Ok(true),
+            |_| Ok(()),
+            |path, stopped| {
+                stopped()?;
+                assert!(!first.alive() && neighbor.alive() && path.join("quit-normally").is_file());
+                Ok(fs::write(path.join("history"), b"next turn")?)
+            },
+        )?;
+        wait_for(&|| fs::read(desktop.join("seen-on-start")).is_ok_and(|v| v == b"next turn"))?;
+        assert!(neighbor.alive() && !work.path.join("quit-normally").exists());
+        finder
+            .current(&programs)?
+            .context("Expected replacement Finder window")?
+            .request_quit(&programs)?;
+        neighbor.request_quit(&programs)?;
         Ok(())
     }
 }

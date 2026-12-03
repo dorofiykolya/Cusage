@@ -536,6 +536,13 @@ button.sync-run-summary:hover { background:var(--hover); }
 #sync-desktop > p, #sync-desktop > label { display:block; margin:8px 0; font-size:var(--text-control); }
 #sync-desktop select { width:min(100%,30em); padding:6px 8px; background:var(--input); border:1px solid var(--control-border); border-radius:6px; color:var(--ink); }
 #sync-desktop-launch { margin-top:10px; }
+#sync-pending { margin-block:16px; }
+#sync-pending h3 { font-size:var(--text-control); }
+#sync-pending ul { list-style:none; padding:0; margin:6px 0 0; }
+#sync-pending li { padding-block:8px; border-block-end:1px solid var(--line); }
+.sync-pending-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 16px; }
+.sync-pending-row > span { min-width:0; overflow-wrap:anywhere; }
+.sync-pending-row small { display:block; color:var(--muted); }
 @container (max-width:34rem) {
   .sync-run-summary { grid-template-columns:minmax(0,1fr) .75rem; gap:2px 8px; }
   .sync-run-counts { grid-column:1; }

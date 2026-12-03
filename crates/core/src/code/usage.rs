@@ -318,31 +318,69 @@ pub(crate) fn verified_chat_profile(id: &str) -> Result<std::path::PathBuf> {
     Ok(dir)
 }
 
-/// Use Claude's public list instead of reading process state or guessing from file ages.
+const AGENT_STATUS_ERROR: &str =
+    "Could not check active Claude Code sessions. Update Claude Code and try again";
+
+/// Every listed session owns its native file, including an idle attached UI.
 pub(crate) fn active_sessions(dir: &Path) -> Result<std::collections::HashSet<String>> {
-    const STATUS: &str =
-        "Could not check active Claude Code sessions. Update Claude Code and try again";
-    let program = signin::executable().context(STATUS)?;
+    agent_sessions(dir, false)
+}
+
+/// Read-only snapshots can tolerate an explicitly idle attached session.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn busy_sessions(dir: &Path) -> Result<std::collections::HashSet<String>> {
+    agent_sessions(dir, true)
+}
+
+fn agent_sessions(dir: &Path, skip_idle: bool) -> Result<std::collections::HashSet<String>> {
+    let program = signin::executable().context(AGENT_STATUS_ERROR)?;
     let client = Client {
         program: &program,
         profile: dir,
         cwd: dir,
         deadline: Instant::now() + Duration::from_secs(15),
     };
-    let (ok, raw) = client.run(&["agents", "--json"]).context(STATUS)?;
-    ensure!(ok, STATUS);
-    let sessions: Vec<Value> = serde_json::from_slice(&raw).context(STATUS)?;
+    let (ok, raw) = client
+        .run(&["agents", "--json"])
+        .context(AGENT_STATUS_ERROR)?;
+    ensure!(ok, AGENT_STATUS_ERROR);
+    listed_sessions(&raw, skip_idle)
+}
+
+fn listed_sessions(raw: &[u8], skip_idle: bool) -> Result<std::collections::HashSet<String>> {
+    let sessions: Vec<Value> = serde_json::from_slice(raw).context(AGENT_STATUS_ERROR)?;
     let mut active = std::collections::HashSet::new();
     for row in sessions {
-        // Some CLI versions omit the ID until a new session is fully registered.
-        let live = row
+        let id = row
             .get("sessionId")
             .and_then(Value::as_str)
-            .filter(|id| uuid::Uuid::parse_str(id).is_ok())
-            .context(STATUS)?;
-        active.insert(live.to_ascii_lowercase());
+            .and_then(|id| uuid::Uuid::parse_str(id).ok())
+            .context(AGENT_STATUS_ERROR)?;
+        // Validate even idle IDs. An incomplete row makes it impossible to
+        // know whether the selected session is one of its unknown owners.
+        if !skip_idle || row["status"].as_str() != Some("idle") {
+            active.insert(id.to_string());
+        }
     }
     Ok(active)
+}
+
+#[derive(Debug)]
+pub(crate) struct SessionBusy;
+impl std::fmt::Display for SessionBusy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("This session is open in Claude Code. Close it and try again")
+    }
+}
+impl std::error::Error for SessionBusy {}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn require_readable_session(dir: &Path, id: &str) -> Result<()> {
+    ensure!(
+        !busy_sessions(dir)?.contains(&id.to_ascii_lowercase()),
+        SessionBusy
+    );
+    Ok(())
 }
 
 pub(crate) fn require_inactive_session(dir: &Path, id: &str) -> Result<()> {
@@ -424,5 +462,31 @@ mod tests {
             );
         }
         assert!(official_version(b"2.1.300 (another program)").is_none());
+    }
+}
+
+#[cfg(test)]
+mod agent_status_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn only_explicitly_idle_valid_sessions_are_safe_for_reading() -> Result<()> {
+        let ids: Vec<_> = (0..5).map(|_| uuid::Uuid::new_v4().to_string()).collect();
+        let rows = json!([{"sessionId":ids[0],"status":"idle"},{"sessionId":ids[1],"status":"working"},
+            {"sessionId":ids[2]}, {"sessionId":ids[3],"status":"IDLE"},{"sessionId":ids[4],"status":null}]);
+        let bytes = serde_json::to_vec(&rows)?;
+        assert_eq!(listed_sessions(&bytes, false)?.len(), 5);
+        assert_eq!(
+            listed_sessions(&bytes, true)?,
+            ids[1..].iter().cloned().collect()
+        );
+        for invalid in [
+            json!([{"status":"idle"}]),
+            json!([{"sessionId":"wrong","status":"idle"}]),
+        ] {
+            assert!(listed_sessions(&serde_json::to_vec(&invalid)?, true).is_err());
+        }
+        Ok(())
     }
 }
