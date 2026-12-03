@@ -6,6 +6,117 @@ use chat_accounts::{account, setup_cli};
 use serde_json::json;
 use std::{env, fs, process::Command};
 
+#[cfg(target_os = "macos")]
+#[test]
+fn rebound_desktop_keeps_other_namespaces_private_without_finder() -> Result<()> {
+    const CHILD: &str = "CUSAGE_TEST_BOUND_DEVICE_CHILD";
+    if env::var_os(CHILD).is_none() {
+        let status = Command::new(env::current_exe()?)
+            .args(["--exact", "desktop_handoff::sync_tests::rebound_desktop_keeps_other_namespaces_private_without_finder"])
+            .env(CHILD, "1")
+            .status()?;
+        assert!(status.success());
+        return Ok(());
+    }
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().canonicalize()?;
+    let cli = setup_cli(&root)?;
+    env::set_var("HOME", &root);
+    let email = "current@example.test";
+    let (current, canonical) = account("Current", email, &cli, &root)?;
+    let (other, receiver) = account("Other", "other@example.test", &cli, &root)?;
+    let desktop = crate::launch::desktop_profile_path(&other)?;
+    let old_desktop = crate::launch::desktop_profile_path(&current)?;
+    let key = |p: &Path| {
+        p.parent()
+            .unwrap()
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned()
+    };
+    let db = crate::database()?;
+    db.execute(
+        "INSERT INTO account_desktop_routes(account_id,slot_key) VALUES(?1,?2),(?3,?4)",
+        rusqlite::params![current, key(&desktop), other, key(&old_desktop)],
+    )?;
+    let config = desktop.join("code");
+    fs::create_dir_all(config.join("projects/project"))?;
+    // An explicit device source can point at exactly the directory also scanned
+    // through the bound window. It must not re-import the former owner's chats.
+    env::set_var("CLAUDE_CONFIG_DIR", &config);
+    let uuid = || Uuid::new_v4().to_string();
+    let (person, org) = (uuid(), uuid());
+    fs::write(
+        desktop.join("config.json"),
+        json!({"lastKnownAccountUuid":person}).to_string(),
+    )?;
+    fs::write(
+        config.join(".claude.json"),
+        json!({"oauthAccount":{"accountUuid":person,"organizationUuid":org,"emailAddress":email}})
+            .to_string(),
+    )?;
+    fs::write(canonical.join("fixture-status"),json!({"loggedIn":true,"authMethod":"claude.ai","email":email,"accountUuid":person,"orgId":org}).to_string())?;
+    fs::write(
+        canonical.join("cusage-account.json"),
+        json!({"person":person,"organization":org}).to_string(),
+    )?;
+    fs::write(config.join("fixture-agents"), "[]")?;
+    let transcript = |p: &Path, id: &str| p.join("projects/project").join(format!("{id}.jsonl"));
+    let chat = |who: &str, organization: &str| -> Result<String> {
+        let id = uuid();
+        let local = format!("local_{id}");
+        let index = desktop
+            .join("claude-code-sessions")
+            .join(who)
+            .join(organization);
+        fs::create_dir_all(&index)?;
+        fs::write(
+            index.join(format!("{local}.json")),
+            json!({"sessionId":local,"cliSessionId":id,"cwd":root,"title":"Fixture"}).to_string(),
+        )?;
+        fs::write(
+            transcript(&config, &id),
+            format!(
+                "{}\n",
+                json!({"type":"user","sessionId":id,"cwd":root,"message":{"role":"user","content":"Fixture"}})
+            ),
+        )?;
+        Ok(id)
+    };
+    let allowed = chat(&person, &org)?;
+    let private = [chat(&uuid(), &uuid())?, chat(&person, &uuid())?];
+    let group = [current, other];
+    chats::sync::configure(&group, false, false)?;
+    assert!(chats::sync::run(false)?.items.is_empty());
+    chats::sync::configure(&group, false, true)?;
+    let run = chats::sync::run(false)?;
+    assert!(run.errors.is_empty() && !run.finder.enabled);
+    for destination in [&canonical, &receiver] {
+        assert_eq!(
+            fs::read(transcript(destination, &allowed))?,
+            fs::read(transcript(&config, &allowed))?
+        );
+        for id in &private {
+            assert!(!transcript(destination, id).exists());
+            assert!(!run.items.iter().any(|item| &item.id == id));
+        }
+    }
+    // If the native login changes, scanning the explicitly configured raw
+    // device source must not silently publish the newly signed-in history.
+    let new_person = uuid();
+    let after_switch = chat(&new_person, &uuid())?;
+    fs::write(
+        desktop.join("config.json"),
+        json!({"lastKnownAccountUuid":new_person}).to_string(),
+    )?;
+    let after = chats::sync::run(false)?;
+    assert!(!after.items.iter().any(|item| item.id == after_switch));
+    assert!(!transcript(&receiver, &after_switch).exists());
+    Ok(())
+}
+
 #[test]
 fn individually_opened_chat_syncs_new_desktop_messages() -> Result<()> {
     // Pairing and the native Code CLI use process-wide paths. Isolate them from
