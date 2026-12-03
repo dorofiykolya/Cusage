@@ -3,6 +3,7 @@
 (() => {
   const invoke = window.__TAURI__?.core?.invoke;
   const button = $('#open-updates');
+  const menuButton = $('#open-app-menu');
   const dialog = $('#updates-panel');
   const automatic = $('#updates-auto');
   const primary = $('#updates-primary');
@@ -58,7 +59,11 @@
     const guard = action === 'install' && dirty();
     const offered = !managed && ['available','ready'].includes(stage);
     button.querySelector('.update-dot').hidden = !offered;
-    button.setAttribute('aria-label', offered ? t.title + '. ' + t[stage].replace('{v}', version) : t.title);
+    menuButton.querySelector('.update-dot').hidden = !offered;
+    const notice = offered ? '. ' + t[stage].replace('{v}', version) : '';
+    button.setAttribute('aria-label', t.title + notice);
+    menuButton.title = CusageI18n.t('appMenu') + notice;
+    menuButton.setAttribute('aria-label', menuButton.title);
     text($('#updates-version'), state.current ? t.version + ' · ' + state.current : '');
     text($('#updates-intro'), managed ? (t[mode] || t.manager) : t.intro);
     const command = ({chocolatey:'choco upgrade cusage --source="$PWD"', homebrew:'brew upgrade --cask cusage'})[mode];

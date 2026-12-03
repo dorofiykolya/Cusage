@@ -318,6 +318,10 @@ function codeResultHtml(result) {
 
 function render(force = false) {
   renderAccounts();
+  if (!$('#app-menu').hidden) {
+    $('#trail').innerHTML = `Cusage <span aria-hidden="true">/</span> ${html(t('appMenu'))}`;
+    return;
+  }
   if (!$('#sync-center').hidden) {
     $('#trail').innerHTML = `Cusage <span aria-hidden="true">/</span> ${html(t('syncMenu'))}`;
     CusageChatSync.mount(accounts,force);
@@ -543,8 +547,10 @@ function pageStart(scroller) {
 }
 
 const utilityScroll = new Map();
+let menuBase = 'content';
+let menuOrigin = 'content';
 function utilityButton(panelId) {
-  return document.querySelector(`.rail [aria-controls="${panelId}"]`);
+  return document.querySelector(`:is(.rail-footer, #app-menu) button[aria-controls="${panelId}"]`);
 }
 function openUtility(panelId) {
   const panel = $(`#${panelId}`);
@@ -552,11 +558,12 @@ function openUtility(panelId) {
   const scroller = workspaceScroller();
   if ($('#content').hidden) closeUtility(panelId);
   else accountScroll = scroller.scrollTop;
-  if (panelId !== 'user-guide') CusageChats.leave();
+  if (panelId !== 'user-guide' && panelId !== 'app-menu') CusageChats.leave();
   $('#content').hidden = true;
   $('#workspace').classList.add('showing-help');
   panel.hidden = false;
   utilityButton(panelId).setAttribute('aria-current', 'page');
+  $('#open-app-menu').classList.toggle('has-active-tool', ['launchers','cli-help','user-guide'].includes(panelId));
   renderAccounts();
   scroller.scrollTop = utilityScroll.get(panelId) ?? pageStart(scroller);
   return true;
@@ -566,28 +573,72 @@ function closeUtility(next = '') {
   const panel = document.querySelector('#workspace > section:not([hidden])');
   if (!panel) return false;
   utilityScroll.set(panel.id, workspaceScroller().scrollTop);
-  if (panel.id === 'sync-center' && next !== 'user-guide' ||
-      panel.id === 'user-guide' && next !== 'sync-center') CusageChatSync.leave();
+  if (!next) CusageChatSync.leave();
   panel.hidden = true;
   utilityButton(panel.id).removeAttribute('aria-current');
+  $('#open-app-menu').classList.remove('has-active-tool');
   $('#content').hidden = false;
   $('#workspace').classList.remove('showing-help');
   return true;
 }
 
 function openSyncCenter() {
+  menuBase = 'sync-center';
   openUtility('sync-center');
-  render();
+  render(true);
   $('#sync-heading').focus({preventScroll:true});
 }
 
 $('#open-sync').addEventListener('click', openSyncCenter);
+
+function openAppMenu(focus = $('#app-menu-heading')) {
+  openUtility('app-menu');
+  render();
+  focus.focus({preventScroll:true});
+}
+$('#open-app-menu').addEventListener('click', () => {
+  if ($('#app-menu').hidden) {
+    menuOrigin = document.querySelector('#workspace > section:not([hidden])')?.id || 'content';
+    if (menuOrigin === 'content' || menuOrigin === 'sync-center') menuBase = menuOrigin;
+  }
+  openAppMenu();
+});
+$('#app-menu-back').addEventListener('click', () => {
+  const origin = menuOrigin;
+  menuOrigin = menuBase;
+  if (origin === 'sync-center') openSyncCenter();
+  else if (origin === 'cli-help') openCliGuide();
+  else if (origin === 'launchers') {
+    openUtility('launchers');
+    CusageLaunchers.refreshView();
+  } else if (origin === 'user-guide') {
+    openUtility('user-guide');
+    CusageGuide.translate();
+  } else showPage(page);
+  $('#open-app-menu').focus({preventScroll:true});
+});
+function backToAppMenu(control) {
+  menuOrigin = menuBase;
+  openAppMenu(control);
+}
+document.querySelectorAll('[data-back-to-menu]').forEach(button => {
+  button.addEventListener('click', () => backToAppMenu(utilityButton(button.dataset.backToMenu)));
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
+  const back = document.querySelector('#workspace > section:not([hidden]) :is(#app-menu-back, #guide-back, [data-back-to-menu])');
+  if (back) {
+    event.preventDefault();
+    back.click();
+  }
+});
 
 function openCliGuide() {
   if (openUtility('cli-help')) window.CusageCliGuide.open();
 }
 
 function showPage(next, focusInput = false) {
+  menuBase = 'content';
   clearError();
   const fromHelp = closeUtility();
   const scroller = workspaceScroller();

@@ -123,6 +123,7 @@ try {
     await click('#add');
     await until($('[data-auth="start"]'));
     await capture(lang, 'signin', '.auth-view', '#auth-title', '.auth-view .actions', 0);
+    await click('#open-app-menu');
     await click('#open-launchers');
     await until(`document.querySelectorAll('.launcher-row').length === 1 && !CusageLaunchers.busy`);
     await click('[data-launcher-action="add"]');

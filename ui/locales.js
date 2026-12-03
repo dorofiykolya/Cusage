@@ -1,5 +1,8 @@
 window.CusageLocales = {
   "en": {
+    "appMenu": "App menu",
+    "toolsAndHelp": "Tools and help",
+    "appearance": "Appearance",
     "title": "Cusage — account limits",
     "accounts": "Accounts",
     "accountList": "Claude account list",
@@ -158,6 +161,9 @@ window.CusageLocales = {
     "removed": "Account removed"
   },
   "es": {
+    "appMenu": "Menú de la aplicación",
+    "toolsAndHelp": "Herramientas y ayuda",
+    "appearance": "Apariencia",
     "title": "Cusage — límites de las cuentas",
     "accounts": "Cuentas",
     "accountList": "Lista de cuentas de Claude",
@@ -316,6 +322,9 @@ window.CusageLocales = {
     "removed": "Cuenta eliminada"
   },
   "pt": {
+    "appMenu": "Menu da aplicação",
+    "toolsAndHelp": "Ferramentas e ajuda",
+    "appearance": "Aparência",
     "title": "Cusage — limites das contas",
     "accounts": "Contas",
     "accountList": "Lista de contas do Claude",
@@ -474,6 +483,9 @@ window.CusageLocales = {
     "removed": "Conta removida"
   },
   "it": {
+    "appMenu": "Menu dell’app",
+    "toolsAndHelp": "Strumenti e guida",
+    "appearance": "Aspetto",
     "title": "Cusage — limiti degli account",
     "accounts": "Account",
     "accountList": "Elenco degli account Claude",
@@ -632,6 +644,9 @@ window.CusageLocales = {
     "removed": "Account rimosso"
   },
   "de": {
+    "appMenu": "App-Menü",
+    "toolsAndHelp": "Werkzeuge und Hilfe",
+    "appearance": "Darstellung",
     "title": "Cusage — Kontolimits",
     "accounts": "Konten",
     "accountList": "Liste der Claude-Konten",
@@ -790,6 +805,9 @@ window.CusageLocales = {
     "removed": "Konto entfernt"
   },
   "uk": {
+    "appMenu": "Меню застосунку",
+    "toolsAndHelp": "Інструменти й довідка",
+    "appearance": "Оформлення",
     "title": "Cusage — ліміти акаунтів",
     "accounts": "Акаунти",
     "accountList": "Список акаунтів Claude",
@@ -948,6 +966,9 @@ window.CusageLocales = {
     "removed": "Акаунт видалено"
   },
   "fr": {
+    "appMenu": "Menu de l’application",
+    "toolsAndHelp": "Outils et aide",
+    "appearance": "Apparence",
     "title": "Cusage — limites des comptes",
     "accounts": "Comptes",
     "accountList": "Liste des comptes Claude",

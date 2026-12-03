@@ -44,7 +44,7 @@ function installFixture(empty, launcherSupport) {
     fixture.auth = {state:"connected", id};
   };
   window.__TAURI__ = {core:{invoke:async (command, {action,params} = {}) => {
-    if (command !== "dispatch") return {mode:"portable", stage:"idle", current:"test"};
+    if (command !== "dispatch") return fixture.update || {mode:"portable", stage:"idle", current:"test"};
     fixture.calls.push({action,params});
     if (action === "code_chat_sync_status") return {accounts:[],automatic:false,include_device:false,last_run:null,items:[],errors:[]};
     if (action === "code_chat_sync_history") return {runs:[],next_before:null};
@@ -151,7 +151,41 @@ async function openDashboard(t, empty = false, launcherSupport = false) {
   await send("Page.bringToFront");
   await waitFor(empty ? `!!document.querySelector('[data-auth="start"]')` :
     'document.querySelectorAll("#accounts [data-select]").length === 6');
-  return {send, evaluate, waitFor};
+  async function clickVisible(selector) {
+    const [x,y] = await evaluate(`(() => {
+      const node = document.querySelector(${JSON.stringify(selector)});
+      if (!node?.checkVisibility()) throw Error("Control is hidden: " + ${JSON.stringify(selector)});
+      node.scrollIntoView({block:"nearest",inline:"nearest"});
+      const r = node.getBoundingClientRect();
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      if (!node.contains(document.elementFromPoint(x,y))) throw Error("Control is covered: " + ${JSON.stringify(selector)});
+      return [x,y];
+    })()`);
+    for (const type of ["mousePressed","mouseReleased"])
+      await send("Input.dispatchMouseEvent",{type,x,y,button:"left",clickCount:1});
+  }
+  async function openMenu() {
+    if (!await evaluate('document.querySelector("#app-menu").checkVisibility()')) {
+      await clickVisible("#open-app-menu");
+      await waitFor('document.querySelector("#app-menu").checkVisibility()');
+    }
+  }
+  async function openTool(selector) {
+    await openMenu();
+    await clickVisible(selector);
+  }
+  async function changeLanguageAndReturn(lang) {
+    await openMenu();
+    await evaluate(`(() => {
+      const select = document.getElementById("language-choice");
+      select.value = ${JSON.stringify(lang)};
+      select.dispatchEvent(new Event("change",{bubbles:true}));
+    })()`);
+    await waitFor(`document.documentElement.lang === ${JSON.stringify(lang)} && !document.querySelector("#language-choice").disabled`);
+    await clickVisible("#app-menu-back");
+    await waitFor('!document.querySelector("#app-menu").checkVisibility()');
+  }
+  return {send,evaluate,waitFor,clickVisible,openMenu,openTool,changeLanguageAndReturn};
 }
 
 test("chat, browser and editor launch for the selected account", {timeout:45000}, async t => {
@@ -213,7 +247,7 @@ test("dark quota bars follow the sidebar thresholds on a darker workspace", asyn
 });
 
 test("dark text, keyboard focus and primary actions remain legible", async t => {
-  const {send,evaluate,waitFor} = await openDashboard(t,false,true);
+  const {send,evaluate,waitFor,openMenu,openTool} = await openDashboard(t,false,true);
   await send("Emulation.setEmulatedMedia",{features:[
     {name:"prefers-color-scheme",value:"dark"}, {name:"forced-colors",value:"none"}
   ]});
@@ -242,17 +276,19 @@ test("dark text, keyboard focus and primary actions remain legible", async t => 
   assert.notEqual(await evaluate('getComputedStyle(document.querySelector(".search")).outlineStyle'),"none");
   assertContrast(...await colors(".search",".rail","outlineColor"),3,"focused search outline");
 
-  await evaluate('document.querySelector("#open-launchers").click()');
+  await openMenu();
+  assertContrast(...await colors("#open-launchers","#open-launchers"),4.5,"menu navigation");
+  await openTool("#open-launchers");
   const action = '#launchers [data-launcher-action="add"]';
   await waitFor('document.querySelector("#open-launchers").getAttribute("aria-current") === "page" && !CusageLaunchers.busy');
-  assertContrast(...await colors("#open-launchers","#open-launchers"),4.5,"selected navigation");
+  assertContrast(...await colors("#open-app-menu","#open-app-menu"),4.5,"sidebar navigation");
   const [text,fill] = await colors(action,action);
   assertContrast(text,fill,4.5,"primary action");
   assert.ok(new Set(fill.match(/\d+/g)).size > 1,"primary action has a colored fill");
 });
 
 test("interface zoom changes the rendered size and survives reopening the dashboard", async t => {
-  const {send,evaluate,waitFor} = await openDashboard(t);
+  const {send,evaluate,waitFor,openMenu,clickVisible} = await openDashboard(t);
   const zoom = 'document.querySelector("#zoom-choice")';
   const settings = 'document.querySelector("#settings-zoom-choice")';
   const height = 'document.querySelector(".brand-mark").getBoundingClientRect().height';
@@ -263,17 +299,22 @@ test("interface zoom changes the rendered size and survives reopening the dashbo
     choice.value = ${JSON.stringify(value)};
     choice.dispatchEvent(new Event("change",{bubbles:true}));
   })()`);
+  await openMenu();
   await select("theme-choice","dark");
   await select("zoom-choice","125");
+  await clickVisible("#app-menu-back");
   await evaluate('document.querySelector(\'[data-page="settings"]\').click()');
   await waitFor(`${settings}?.value === "125"`);
   await evaluate('document.querySelector("#account-name").value = "Unsubmitted rename"');
   await select("settings-zoom-choice","150");
   await waitFor(`${zoom}.value === "150" && ${height} === ${original * 1.5}`);
+  await openMenu();
   await select("zoom-choice","110");
+  await clickVisible("#app-menu-back");
   await waitFor(`${settings}.value === "110"`);
   await select("settings-zoom-choice","150");
   assert.equal(await evaluate('document.querySelector("#account-name").value'),"Unsubmitted rename");
+  await openMenu();
   await select("language-choice","uk");
   await waitFor(`document.documentElement.lang === "uk" && !document.querySelector("#language-choice").disabled`);
   assert.equal(await evaluate(`${zoom}.getAttribute("aria-label")`),await evaluate("CusageLocales.uk.interfaceZoom"));
@@ -316,7 +357,7 @@ test("interface zoom changes the rendered size and survives reopening the dashbo
 });
 
 test("desktop zoom restores through the native webview and stays reachable at maximum size", async t => {
-  const {send,evaluate,waitFor} = await openDashboard(t,false,true);
+  const {send,evaluate,waitFor,openMenu,clickVisible} = await openDashboard(t,false,true);
   const resize = (width,height) => send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
   await send("Page.addScriptToEvaluateOnNewDocument",{source:`
     window.fixture.zoomRequests = [];
@@ -334,6 +375,7 @@ test("desktop zoom restores through the native webview and stays reachable at ma
   const zoom = 'document.querySelector("#zoom-choice")';
   await waitFor(`${zoom}?.value === "200" && window.fixture?.zoomRequests?.at(-1) === 2`);
   assert.equal(await evaluate('getComputedStyle(document.documentElement).zoom'),"1","CSS and native zoom must not multiply");
+  await openMenu();
   assert.ok(await evaluate(`(() => {
     const choice = ${zoom};
     choice.scrollIntoView({block:"center"});
@@ -344,6 +386,7 @@ test("desktop zoom restores through the native webview and stays reachable at ma
   await evaluate(`${zoom}.value = "100"; ${zoom}.dispatchEvent(new Event("change",{bubbles:true}))`);
   await waitFor("fixture.zoomRequests.at(-1) === 1 && localStorage.getItem('cusage-zoom') === '100'");
   await resize(1080,745);
+  await clickVisible("#app-menu-back");
   await evaluate(`document.querySelector('[data-page="settings"]').click();
     const choice = document.querySelector("#settings-zoom-choice");
     choice.scrollIntoView({block:"nearest"}); choice.focus();
@@ -361,7 +404,7 @@ test("desktop zoom restores through the native webview and stays reachable at ma
 });
 
 test("sidebar rings, narrow translated layouts, and keyboard state across polls", {timeout:45000}, async t => {
-  const {send, evaluate, waitFor} = await openDashboard(t);
+  const {send,evaluate,waitFor,openMenu,clickVisible} = await openDashboard(t);
   const addInsets = await evaluate(`(() => {
     const button = document.querySelector('#add').getBoundingClientRect();
     const mark = document.querySelector('#add .plus-mark').getBoundingClientRect();
@@ -369,6 +412,7 @@ test("sidebar rings, narrow translated layouts, and keyboard state across polls"
   })()`);
   assert.equal(addInsets[0], addInsets[1]);
   assert.equal(addInsets[2], addInsets[3]);
+  await openMenu();
   for (const width of [320,590,800]) {
     await send("Emulation.setDeviceMetricsOverride",{width,height:760,deviceScaleFactor:1,mobile:false});
     for (const language of ["en","es","pt","it","de","uk","fr"]) {
@@ -395,6 +439,7 @@ test("sidebar rings, narrow translated layouts, and keyboard state across polls"
       }
     }
   }
+  await clickVisible("#app-menu-back");
   await evaluate(`document.querySelector('[data-select="medium"]').focus();
     fixture.records[1].windows[1].used_percent = 95; fixture.poll()`);
   await waitFor(`document.querySelector('[data-select="medium"] .quota-ring').dataset.level === "low"`);
@@ -410,57 +455,90 @@ test("sidebar rings, narrow translated layouts, and keyboard state across polls"
 
 });
 
-test("sidebar utility buttons align and their entire rows respond to hover", async t => {
-  const {send,evaluate,waitFor} = await openDashboard(t,true,true);
-  const resize = width => send("Emulation.setDeviceMetricsOverride",{width,height:760,deviceScaleFactor:1,mobile:false});
-  const bounds = () => evaluate(`Array.from(document.querySelectorAll(".rail-help"), button => {
-    const r = button.getBoundingClientRect(), icon = button.firstElementChild.getBoundingClientRect();
-    const label = button.children[1].getBoundingClientRect();
-    return {id:button.id,x:r.x,y:r.y,width:r.width,height:r.height,
-      iconCenter:icon.x + icon.width / 2 - r.x, labelInset:label.x - r.x};
-  })`);
-  await resize(1080);
-  await waitFor('document.querySelector("#open-launchers").checkVisibility()');
-  const rows = await bounds();
-  assert.deepEqual(rows.map(r => r.id),["open-sync","open-launchers","open-user-guide","open-cli-help","open-updates"]);
-  for (const key of ["x","width","height","iconCenter","labelInset"])
-    assert.equal(new Set(rows.map(r => r[key])).size,1,key);
-  const gaps = rows.slice(1).map((row,index) => row.y - rows[index].y - rows[index].height);
-  assert.equal(new Set(gaps).size,1,"even vertical spacing");
-
-  for (const theme of ["light","dark"]) {
-    await send("Emulation.setEmulatedMedia",{features:[
-      {name:"prefers-color-scheme",value:theme},{name:"forced-colors",value:"none"}]});
-    await waitFor(`document.documentElement.dataset.theme === "${theme}"`);
-    await send("Input.dispatchMouseEvent",{type:"mouseMoved",x:900,y:20});
-    const idle = await evaluate('getComputedStyle(document.querySelector("#open-updates")).backgroundColor');
-    const colors = [];
-    for (const row of rows) {
-      await send("Input.dispatchMouseEvent",{type:"mouseMoved",x:row.x+row.width-6,y:row.y+row.height/2});
-      const button = `document.getElementById("${row.id}")`;
-      await waitFor(`${button}.matches(":hover")`);
-      colors.push(await evaluate(`getComputedStyle(${button}).backgroundColor`));
-    }
-    assert.equal(new Set(colors).size,1,theme + " hover backgrounds");
-    assert.notEqual(colors[0],idle,theme + " hover must be visible");
+test("compact sidebar gives accounts the available height and keeps sync and the app menu within reach", async t => {
+  const {send,evaluate,waitFor,openMenu,clickVisible} = await openDashboard(t,false,true);
+  await evaluate(`fixture.records.push(...Array.from({length:28},(_,i) => ({
+    ...fixture.records[1],id:'more-'+i,name:'team-member-'+i+'@example.test'
+  }))); fixture.poll()`);
+  await waitFor('document.querySelectorAll("#accounts [data-select]").length === 34');
+  for (const [width,height] of [[1080,680],[800,500],[704,416]]) {
+    // The last dimensions represent an 880 x 520 native viewport at 125% webview zoom.
+    await send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+    const snapshot = await evaluate(`(() => {
+      const rail = document.querySelector('.rail'), accounts = document.getElementById('accounts');
+      const footer = rail.querySelector('.rail-footer');
+      const [sync,menu] = [...footer.querySelectorAll('button')].map(b => b.getBoundingClientRect());
+      const list = accounts.getBoundingClientRect(), bar = footer.getBoundingClientRect();
+      return {actions:[...footer.querySelectorAll('button')].filter(b=>b.checkVisibility()).map(b=>b.id),
+        list:list.height, scrollable:accounts.scrollHeight>accounts.clientHeight,
+        footer:bar.height, sameRow:Math.abs((sync.y+sync.height/2)-(menu.y+menu.height/2))<1,
+        docked:list.bottom<=bar.top+1 && bar.bottom<=innerHeight+1 && rail.scrollHeight<=rail.clientHeight+1,
+        syncLabel:document.querySelector('#open-sync').innerText.trim(),
+        menuLabel:document.querySelector('#open-app-menu').getAttribute('aria-label'),
+        hiddenTools:[...document.querySelectorAll('#open-cli-help,#open-launchers,#open-user-guide,#open-updates,#theme-choice,#language-choice,#zoom-choice')].every(b=>!b.checkVisibility())};
+    })()`);
+    assert.deepEqual(snapshot.actions,["open-sync","open-app-menu"]);
+    assert.ok(snapshot.list >= height * .45 && snapshot.scrollable && snapshot.docked,`account list at ${width}×${height}: ${JSON.stringify(snapshot)}`);
+    assert.ok(snapshot.sameRow && snapshot.footer <= 65 && snapshot.hiddenTools && snapshot.syncLabel && snapshot.menuLabel,JSON.stringify(snapshot));
+    await evaluate('document.querySelector("#accounts [data-select]:last-child").scrollIntoView({block:"nearest"})');
+    assert.ok(await evaluate(`document.querySelector('#accounts').scrollTop > 0 &&
+      document.querySelector('#accounts [data-select]:last-child').getBoundingClientRect().bottom <= document.querySelector('.rail-footer').getBoundingClientRect().top + 1`));
   }
-
-  await evaluate('document.querySelector("#open-cli-help").focus()');
-  for (const type of ["rawKeyDown","keyUp"])
-    await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
-  await waitFor('document.querySelector("#open-updates").matches(":focus-visible")');
-  assert.notEqual(await evaluate("getComputedStyle(document.activeElement).outlineStyle"),"none");
-  const updates = rows.at(-1);
-  for (const type of ["mousePressed","mouseReleased"])
-    await send("Input.dispatchMouseEvent",{type,x:updates.x+updates.width-6,y:updates.y+updates.height/2,button:"left",clickCount:1});
-  await waitFor('document.querySelector("#updates-panel").matches(":modal")');
-  await evaluate('document.querySelector("#updates-close").click()');
-
-  await resize(590);
-  const narrow = await bounds();
-  const cellWidth = await evaluate('document.querySelector(".language-control").getBoundingClientRect().width');
-  for (const row of narrow) assert.ok(Math.abs(row.width-cellWidth) <= 1,row.id + " fills its grid cell");
+  await send("Emulation.setDeviceMetricsOverride",{width:1080,height:760,deviceScaleFactor:1,mobile:false});
+  await evaluate('document.querySelector("#open-sync").focus()');
+  const press = async (key,virtual) => {
+    await send("Input.dispatchKeyEvent",{type:"keyDown",key,code:key,windowsVirtualKeyCode:virtual,text:key==="Enter" ? "\r" : ""});
+    await send("Input.dispatchKeyEvent",{type:"keyUp",key,code:key,windowsVirtualKeyCode:virtual});
+  };
+  await press("Tab",9);
+  await waitFor('document.querySelector("#open-app-menu").matches(":focus-visible")');
+  await press("Enter",13);
+  await waitFor('document.querySelector("#app-menu").checkVisibility() && document.activeElement.id==="app-menu-heading"');
+  assert.ok(await evaluate(`["language-choice","theme-choice","zoom-choice","open-launchers","open-user-guide","open-cli-help","open-updates"].every(id=>document.querySelector('#app-menu #'+id)?.checkVisibility())`));
+  for (const theme of ["light","dark"]) {
+    await send("Emulation.setEmulatedMedia",{features:[{name:"prefers-color-scheme",value:theme}]});
+    await waitFor(`document.documentElement.dataset.theme === "${theme}"`);
+    await send("Input.dispatchMouseEvent",{type:"mouseMoved",x:0,y:0});
+    const idle = await evaluate('getComputedStyle(document.querySelector("#open-updates")).backgroundColor');
+    const hoverColors = [];
+    for (const id of ["open-launchers","open-user-guide","open-cli-help","open-updates"]) {
+      const [x,y] = await evaluate(`(() => {
+        const button=document.getElementById("${id}");
+        button.scrollIntoView({block:"nearest"});
+        const r=button.getBoundingClientRect(); return [r.right-6,r.y+r.height/2];
+      })()`);
+      await send("Input.dispatchMouseEvent",{type:"mouseMoved",x,y});
+      await waitFor(`document.getElementById("${id}").matches(":hover")`);
+      hoverColors.push(await evaluate(`getComputedStyle(document.getElementById("${id}")).backgroundColor`));
+    }
+    assert.equal(new Set(hoverColors).size,1,theme+" utility rows have the same hover");
+    assert.notEqual(hoverColors[0],idle,theme+" hover is visible at the row edge");
+  }
+  await press("Escape",27);
+  await waitFor('!document.querySelector("#app-menu").checkVisibility() && document.activeElement.id==="open-app-menu"');
+  await clickVisible("#open-sync");
+  await waitFor('document.querySelector("#sync-center").checkVisibility()');
+  await openMenu();
+  await clickVisible("#app-menu-back");
+  await waitFor('document.querySelector("#sync-center").checkVisibility()');
+  await send("Emulation.setDeviceMetricsOverride",{width:320,height:600,deviceScaleFactor:1,mobile:false});
+  await openMenu();
+  assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth+1 && document.querySelector("#zoom-choice").checkVisibility()'));
   assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
+test("an available update marks the closed app menu and the dialog restores menu focus", async t => {
+  const {send,evaluate,waitFor,openMenu,clickVisible} = await openDashboard(t,true);
+  await send("Page.addScriptToEvaluateOnNewDocument",{source:`fixture.update={mode:'self',stage:'available',current:'1.0.0',version:'1.0.1'}`});
+  await send("Page.reload");
+  await waitFor('document.querySelector("#open-app-menu .update-dot")?.checkVisibility()');
+  assert.ok(await evaluate('!document.querySelector("#open-updates").checkVisibility() && !document.querySelector("#app-menu").checkVisibility()'));
+  await openMenu();
+  assert.ok(await evaluate('document.querySelector("#open-updates .update-dot").checkVisibility()'));
+  await clickVisible("#open-updates");
+  await waitFor('document.querySelector("#updates-panel").matches(":modal")');
+  await clickVisible("#updates-close");
+  await waitFor('!document.querySelector("#updates-panel").open && document.activeElement.id==="open-updates" && document.activeElement.checkVisibility()');
 });
 
 const guideActive = `document.querySelector("#workspace #cli-guide").checkVisibility()
@@ -468,21 +546,21 @@ const guideActive = `document.querySelector("#workspace #cli-guide").checkVisibi
 const commands = `Array.from(document.querySelectorAll("#cli-guide .cli-command code"), e => e.textContent)`;
 
 test("CLI menu opens in the workspace and preserves the account across polls, translations and Updates", {timeout:45000}, async t => {
-  const {send, evaluate, waitFor} = await openDashboard(t);
+  const {send,evaluate,waitFor,openMenu,openTool,clickVisible} = await openDashboard(t);
   await send("Emulation.setDeviceMetricsOverride",{width:1100,height:760,deviceScaleFactor:1,mobile:false});
   await evaluate(`document.querySelector('[data-select="medium"]').click();
     document.querySelector('[data-page="settings"]').click();
-    document.querySelector("#account-name").value = "My unsaved draft";
-    document.querySelector("#open-cli-help").click()`);
+    document.querySelector("#account-name").value = "My unsaved draft"`);
+  await openTool("#open-cli-help");
   await waitFor(`${guideActive} && ${commands}.includes("cusage show medium") && ${commands}.includes("cusage refresh medium")`);
   assert.ok(await evaluate(`(() => {
-    const menu = document.querySelector(".rail #open-cli-help");
+    const menu = document.querySelector("#app-menu #open-cli-help");
     const panel = document.getElementById(menu.getAttribute("aria-controls")).getBoundingClientRect();
-    const rail = menu.closest(".rail").getBoundingClientRect();
+    const rail = document.querySelector(".rail").getBoundingClientRect();
     const workspace = document.querySelector("#workspace").getBoundingClientRect();
     return panel.width > 0 && panel.left >= rail.right - 1 && panel.right <= workspace.right + 1;
   })()`),"CLI guide should render to the right of the sidebar within the workspace");
-  assert.deepEqual(await evaluate(`[document.querySelector(".rail #open-cli-help").hasAttribute("aria-haspopup"),
+  assert.deepEqual(await evaluate(`[document.querySelector("#app-menu #open-cli-help").hasAttribute("aria-haspopup"),
     !!document.querySelector("dialog:modal"), !!document.querySelector("#accounts [aria-current=page]"),
     document.querySelector("#cli-title").checkVisibility(), getComputedStyle(document.querySelector(".shell")).filter]`),
     [false,false,false,true,"none"]);
@@ -490,8 +568,11 @@ test("CLI menu opens in the workspace and preserves the account across polls, tr
   await evaluate(`fixture.records[1].windows[0].used_percent = 100; fixture.poll()`);
   await waitFor(`document.querySelector('[data-select="medium"] .quota-ring').dataset.level === "low"`);
   assert.ok(await evaluate(`${guideActive} && ${commands}.includes("cusage watch medium --interval 5")`));
+  await openMenu();
   await evaluate(`const language = document.querySelector("#language-choice");
     language.value = "uk"; language.dispatchEvent(new Event("change"))`);
+  await waitFor('document.documentElement.lang === "uk"');
+  await openTool("#open-cli-help");
   await waitFor(`document.documentElement.lang === "uk"
     && document.querySelector("#cli-title").textContent === CusageHelpLocales.uk.title`);
   assert.ok(await evaluate(`${guideActive} && ${commands}.includes("cusage show medium")`));
@@ -501,7 +582,7 @@ test("CLI menu opens in the workspace and preserves the account across polls, tr
     {name:"prefers-reduced-transparency",value}, {name:"forced-colors",value:"none"}
   ]});
   await transparency("no-preference");
-  await evaluate(`document.querySelector("#open-updates").click()`);
+  await openTool("#open-updates");
   await waitFor(`document.querySelector("#updates-panel").matches(":modal")`);
   assert.deepEqual(await evaluate(`[getComputedStyle(document.querySelector(".shell")).filter,
     getComputedStyle(document.querySelector("#updates-panel")).filter,
@@ -513,25 +594,25 @@ test("CLI menu opens in the workspace and preserves the account across polls, tr
   await transparency("no-preference");
   await waitFor(`getComputedStyle(document.querySelector(".shell")).filter === "blur(2px)"`);
   await evaluate(`document.querySelector("#updates-close").click()`);
-  await waitFor(`!document.querySelector("dialog:modal") && ${guideActive}
+  await waitFor(`!document.querySelector("dialog:modal") && document.querySelector("#app-menu").checkVisibility()
     && getComputedStyle(document.querySelector(".shell")).filter === "none"`);
 
   await evaluate(`document.querySelector('[data-select="medium"]').click()`);
   await waitFor(`!document.querySelector("#cli-help").checkVisibility() && document.querySelector("#account-name")?.checkVisibility()`);
   assert.equal(await evaluate(`document.querySelector("#account-name").value`),"My unsaved draft");
   assert.equal(await evaluate(`document.querySelector('#accounts [aria-current="page"]').dataset.select`),"medium");
-  await evaluate(`document.querySelector("#open-cli-help").click();
-    document.querySelector('[data-select="low"]').click()`);
+  await openTool("#open-cli-help");
+  await clickVisible('[data-select="low"]');
   await waitFor(`!document.querySelector("#cli-help").checkVisibility()
     && document.querySelector('#accounts [aria-current="page"]')?.dataset.select === "low"`);
-  await evaluate(`document.querySelector("#open-cli-help").click()`);
+  await openTool("#open-cli-help");
   await waitFor(`${guideActive} && ${commands}.includes("cusage show low")`);
   assert.deepEqual(await evaluate("window.fixtureErrors"),[]);
 });
 
 test("CLI menu is available before adding an account", {timeout:45000}, async t => {
-  const {evaluate, waitFor} = await openDashboard(t,true);
-  await evaluate(`document.querySelector("#open-cli-help").click()`);
+  const {evaluate,waitFor,openTool} = await openDashboard(t,true);
+  await openTool("#open-cli-help");
   await waitFor(`${guideActive} && ${commands}.includes("cusage show work")`);
   await evaluate(`fixture.lastPoll = fixture.polls; fixture.poll()`);
   await waitFor(`fixture.polls > fixture.lastPoll && ${guideActive}`);
@@ -543,16 +624,14 @@ test("CLI menu is available before adding an account", {timeout:45000}, async t 
 });
 
 test("browser sign-in precedes creation, settings and quota configuration", {timeout:45000}, async t => {
-  const {send,evaluate,waitFor} = await openDashboard(t,true);
+  const {send,evaluate,waitFor,changeLanguageAndReturn} = await openDashboard(t,true);
   const exists = selector => `!!document.querySelector(${JSON.stringify(selector)})`;
   const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const sign = '[data-auth="start"]';
   await send("Emulation.setDeviceMetricsOverride",{width:320,height:600,deviceScaleFactor:1,mobile:false});
   const texts = new Set();
   for (const language of ["en","es","pt","it","de","uk","fr"]) {
-    await evaluate(`(() => { const input = document.querySelector("#language-choice");
-      input.value = "${language}"; input.dispatchEvent(new Event("change")); })()`);
-    await waitFor(`document.documentElement.lang === "${language}" && !document.querySelector("#language-choice").disabled`);
+    await changeLanguageAndReturn(language);
     texts.add(await evaluate(`document.querySelector('${sign}').textContent`));
     assert.ok(await evaluate(`document.documentElement.scrollWidth <= innerWidth + 1`));
     assert.equal(await evaluate(exists("#account-name, [data-page=settings]")),false);
@@ -655,7 +734,7 @@ test("existing empty records sign in in place and retain their display name", {t
 });
 
 test("account details show observed fields and preserve disclosure state across updates", {timeout:45000}, async t => {
-  const {send,evaluate,waitFor} = await openDashboard(t);
+  const {send,evaluate,waitFor,changeLanguageAndReturn} = await openDashboard(t);
   await evaluate(`
     const person = fixture.records.find(a=>a.id==="long");
     const at = Math.floor(Date.now()/1000);
@@ -706,8 +785,7 @@ test("account details show observed fields and preserve disclosure state across 
   await send("Emulation.setDeviceMetricsOverride",{width:320,height:700,deviceScaleFactor:1,mobile:false});
   const labels = new Set();
   for (const lang of ["en","de","es","it","pt","uk","fr"]) {
-    await evaluate(`document.querySelector('#language-choice').value='${lang}';document.querySelector('#language-choice').dispatchEvent(new Event('change'))`);
-    await waitFor(`document.documentElement.lang==='${lang}' && !document.querySelector('#language-choice').disabled`);
+    await changeLanguageAndReturn(lang);
     labels.add(await evaluate(`document.querySelector("#account-info-heading").textContent`));
     assert.ok(await evaluate(`document.documentElement.scrollWidth <= innerWidth + 1`));
   }
@@ -1105,14 +1183,12 @@ test("Claude Code sessions resume, fork, report a partial copy and restore from 
 });
 
 test("translated chat controls stay inside a narrow window and preserve intentional destinations", async t => {
-  const {send,evaluate,waitFor,click,destination,last} = await openChats(t);
+  const {send,evaluate,waitFor,click,destination,last,changeLanguageAndReturn} = await openChats(t);
   await send("Emulation.setDeviceMetricsOverride",{width:320,height:760,deviceScaleFactor:1,mobile:false});
   await click('[data-chat-id="s1"]');
   await destination("low");
   for (const language of ["en","es","pt","it","de","uk","fr"]) {
-    await evaluate(`(() => { const input = document.querySelector("#language-choice"); input.value=${JSON.stringify(language)};
-      input.dispatchEvent(new Event("change")); })()`);
-    await waitFor(`document.documentElement.lang === ${JSON.stringify(language)} && !document.querySelector("#language-choice").disabled`);
+    await changeLanguageAndReturn(language);
     const layout = await evaluate(`(() => {
       const library = document.querySelector("#chat-library");
       return {
@@ -1209,7 +1285,7 @@ test("device history is searchable offline with import available after connectin
 });
 
 test("Desktop Code discovery verifies the chosen account before sharing the selected conversation", async t => {
-  const {send,evaluate,waitFor,click,destination,last} = await openChats(t);
+  const {send,evaluate,waitFor,click,destination,last,changeLanguageAndReturn} = await openChats(t);
   assert.equal(await last("code_chat_desktop_discover"),undefined);
   await evaluate('fixture.records[2].code_paired=false;fixture.poll()');
   await click('#chat-desktop');
@@ -1264,8 +1340,7 @@ test("Desktop Code discovery verifies the chosen account before sharing the sele
   await waitFor('document.querySelector("#chat-continue").hasAttribute("aria-describedby")');
   await send("Emulation.setDeviceMetricsOverride",{width:320,height:800,deviceScaleFactor:1,mobile:false});
   for (const language of ["uk","es","pt","it","de","fr","en"]) {
-    await evaluate(`(() => {const select=document.querySelector("#language-choice");select.value=${JSON.stringify(language)};select.dispatchEvent(new Event("change"));})()`);
-    await waitFor(`document.documentElement.lang === ${JSON.stringify(language)} && !document.querySelector("#language-choice").disabled`);
+    await changeLanguageAndReturn(language);
     assert.deepEqual(await evaluate(`(() => {
       const ui=document.querySelector("#chat-library");
       return {
@@ -1330,7 +1405,7 @@ test("Desktop source discovery stays scoped through account changes and reports 
 });
 
 test("Desktop launcher commands use the chosen shared profile and explicit confirmations", {timeout:45000}, async t => {
-  const {evaluate,waitFor,send} = await openDashboard(t, false, true);
+  const {evaluate,waitFor,send,openTool,changeLanguageAndReturn} = await openDashboard(t, false, true);
   const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const op = (cmd, name) => `[data-launcher-action="${cmd}"]${name ? `[data-name="${name}"]` : ''}`;
   const last = operation => evaluate(`fixture.calls.filter(c => c.action === "desktop_launchers_action" && c.params.operation === ${JSON.stringify(operation)}).at(-1)?.params || null`);
@@ -1341,7 +1416,7 @@ test("Desktop launcher commands use the chosen shared profile and explicit confi
   };
   await evaluate(`fixture.launchers = [{name:"Work",running:true,is_default:false,broken:false},
     {name:"Main",running:false,is_default:true,broken:false},{name:"Old",running:false,is_default:false,broken:true}]`);
-  await click('#open-launchers');
+  await openTool('#open-launchers');
   await waitFor('document.querySelectorAll(".launcher-row").length === 3');
   assert.equal(await evaluate('document.querySelector("#content").hidden && !document.querySelector("#accounts [aria-current]")'),true);
   assert.equal(await evaluate(`document.querySelector('${op('open','Old')}').disabled`),true);
@@ -1394,12 +1469,11 @@ test("Desktop launcher commands use the chosen shared profile and explicit confi
   assert.equal((await rowNames()).includes("Personal"),false);
   await send('Emulation.setDeviceMetricsOverride',{width:320,height:840,deviceScaleFactor:1,mobile:false});
   for (const language of ['en','es','pt','it','de','uk','fr']) {
-    await evaluate(`{ const l=document.querySelector('#language-choice'); l.value=${JSON.stringify(language)}; l.dispatchEvent(new Event('change')); }`);
-    await waitFor(`document.documentElement.lang === ${JSON.stringify(language)}`);
+    await changeLanguageAndReturn(language);
     assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"),true, language);
     assert.equal(await evaluate("document.querySelector('#launcher-title').textContent === CusageI18n.t('launcherTitle')"),true);
   }
-  await click('#open-cli-help');
+  await openTool('#open-cli-help');
   await waitFor(`document.querySelector('#cli-help').checkVisibility() && !![...document.querySelectorAll('#cli-help code')].find(n => n.textContent==='cusage desktop peers')`);
   await click('[data-select="medium"]');
   await waitFor('!document.querySelector("#content").hidden');
@@ -1407,7 +1481,8 @@ test("Desktop launcher commands use the chosen shared profile and explicit confi
 });
 
 test("Desktop launcher navigation is hidden on unsupported platforms", async t => {
-  const {evaluate} = await openDashboard(t);
+  const {evaluate,openMenu} = await openDashboard(t);
+  await openMenu();
   assert.equal(await evaluate('document.querySelector("#open-launchers").checkVisibility()'), false);
   assert.equal(await evaluate('fixture.calls.some(c=>c.action==="desktop_launchers_list")'),false);
 });
@@ -1429,8 +1504,7 @@ test("changing the Desktop launcher source clears previous chat selections and s
 });
 
 test("the offline illustrated guide displays every topic in seven languages and supports keyboard zoom", {timeout:45000}, async t => {
-  const {send,evaluate,waitFor} = await openDashboard(t,true,true);
-  const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const {send,evaluate,waitFor,openTool,openMenu} = await openDashboard(t,true,true);
   async function select(selector,value) {
     await evaluate(`(() => {
       const control = document.querySelector(${JSON.stringify(selector)});
@@ -1453,7 +1527,7 @@ test("the offline illustrated guide displays every topic in seven languages and 
   const topics = Object.keys(illustrations);
 
   await waitFor('!document.querySelector("#open-launchers").hidden');
-  await click('#open-user-guide');
+  await openTool('#open-user-guide');
   await waitFor('document.querySelector("#user-guide").checkVisibility()');
   assert.deepEqual(await evaluate('[...document.querySelector("#guide-topic").options].map(o=>o.value).sort()'),topics);
   assert.equal(await evaluate('document.querySelector("#open-user-guide").getAttribute("aria-current")'),'page');
@@ -1461,10 +1535,12 @@ test("the offline illustrated guide displays every topic in seven languages and 
   const translations = new Map(topics.map(topic => [topic,new Set()]));
   for (const [index,language] of ['en','es','pt','it','de','uk','fr'].entries()) {
     const theme = index % 2 ? 'dark' : 'light';
+    await openMenu();
     await select('#theme-choice',theme);
     await select('#language-choice',language);
     await waitFor(`document.documentElement.lang === ${JSON.stringify(language)}
       && document.documentElement.dataset.theme === ${JSON.stringify(theme)} && !document.querySelector('#language-choice').disabled`);
+    await openTool('#open-user-guide');
     for (const topic of topics) {
       await select('#guide-topic',topic);
       await waitFor(`${images}.length > 0 && ${images}.every(img => img.complete && img.naturalWidth > 0)`);
@@ -1500,6 +1576,7 @@ test("the offline illustrated guide displays every topic in seven languages and 
     && document.querySelector('#guide-image-scroll').scrollWidth > document.querySelector('#guide-image-scroll').clientWidth
     && ${modal}.getBoundingClientRect().width <= innerWidth`),'enlarged image can be read by panning within the narrow dialog');
   const oldAlt = await evaluate(`${modal}.querySelector('img').alt`);
+  // Simulate an external language change while the modal owns keyboard input.
   await select('#language-choice','uk');
   await waitFor(`${modal}.matches(':modal') && ${modal}.querySelector('img').alt !== ${JSON.stringify(oldAlt)}
     && ${modal}.querySelector('img').currentSrc.endsWith('/uk/verify.webp')`);
@@ -1509,7 +1586,7 @@ test("the offline illustrated guide displays every topic in seven languages and 
 });
 
 test("contextual guide returns to the selected Code conversation or the launcher list", async t => {
-  const {evaluate,waitFor,click,destination,last} = await openChats(t,true);
+  const {evaluate,waitFor,click,destination,last,openTool} = await openChats(t,true);
   await click('#chat-desktop');
   await waitFor('!!document.querySelector("[data-chat-id=desktop-one]")');
   await click('[data-chat-id=desktop-one]');
@@ -1528,7 +1605,7 @@ test("contextual guide returns to the selected Code conversation or the launcher
   await click('#guide-back');
   await waitFor('document.querySelector("#chat-target")?.value === "" && document.querySelector("#chat-continue").disabled');
   assert.equal(await last('code_chat_desktop_continue'),undefined);
-  await click('#open-launchers');
+  await openTool('#open-launchers');
   await click('#launchers [data-open-guide=launchers]');
   await waitFor('document.querySelector("#user-guide").checkVisibility() && document.querySelector("#guide-topic").value === "launchers"');
   await click('#guide-back');
@@ -1538,8 +1615,8 @@ test("contextual guide returns to the selected Code conversation or the launcher
 });
 
 test("the guide is available without an account on platforms without Desktop launchers", async t => {
-  const {evaluate,waitFor} = await openDashboard(t,true);
-  await evaluate('document.querySelector("#open-user-guide").click()');
+  const {evaluate,waitFor,openTool} = await openDashboard(t,true);
+  await openTool("#open-user-guide");
   await waitFor('document.querySelector("#user-guide").checkVisibility()');
   assert.deepEqual(await evaluate('[...document.querySelector("#guide-topic").options].map(o=>o.value).sort()'),['account','quota','sync','workspace']);
   await evaluate('const topic = document.querySelector("#guide-topic");topic.value="workspace";topic.dispatchEvent(new Event("change"))');
@@ -1550,9 +1627,9 @@ test("the guide is available without an account on platforms without Desktop lau
 });
 
 test("the guide takes a connected account to quota, workspace or local chats without opening Claude", async t => {
-  const {evaluate,waitFor,click,last} = await openChats(t,true);
+  const {evaluate,waitFor,click,last,openTool} = await openChats(t,true);
   for (const [topic,target] of [['quota','#content h1'],['workspace','#workspace-directory'],['desktopChats','#chat-desktop'],['sync','#sync-heading']]) {
-    await click('#open-user-guide');
+    await openTool('#open-user-guide');
     await evaluate(`{ const select = document.querySelector("#guide-topic");select.value=${JSON.stringify(topic)};select.dispatchEvent(new Event("change")); }`);
     await click('#guide-go');
     await waitFor(`document.activeElement.matches(${JSON.stringify(target)}) && document.activeElement.checkVisibility()`);

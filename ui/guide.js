@@ -108,10 +108,11 @@ function pointToGuideControl(control) {
     }
     else if (previousScreen === 'sync-center') openSyncCenter();
     else if (previousScreen === 'cli-help') openCliGuide();
+    else if (previousScreen === 'app-menu') backToAppMenu($('#open-user-guide'));
     else showPage(page);
     const source = document.getElementById(previousScreen);
     const trigger = previousTrigger && source?.querySelector(`[data-open-guide="${previousTrigger}"]`);
-    (trigger || $('#open-user-guide')).focus({preventScroll:true});
+    (trigger || (previousScreen === 'app-menu' ? $('#open-user-guide') : $('#open-app-menu'))).focus({preventScroll:true});
   });
 
   const needsAccount = () => topic !== 'account' && topic !== 'launchers' && topic !== 'sync' && !signIn.confirmed(getAccount());
@@ -135,7 +136,7 @@ function pointToGuideControl(control) {
     const target = topic === 'workspace' ? $('#workspace-directory') : $('#content h1');
     if (target) pointToGuideControl(target);
   });
-  window.CusageGuide = {updateAction};
+  window.CusageGuide = {updateAction, translate};
 
   topicSelect.addEventListener('change', () => {
     if (!available(topicSelect.value)) return;

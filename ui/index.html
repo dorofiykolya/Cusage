@@ -37,48 +37,72 @@
       <div class="rail-heading"><h2 data-i18n="accounts">Акаунти</h2><button id="add" data-tr-title="add" data-tr-aria-label="add" class="square plus" type="button" title="Додати акаунт" aria-label="Додати акаунт"><span class="plus-mark" aria-hidden="true"></span></button></div>
       <label class="search"><span class="magnify" aria-hidden="true"></span><input id="search" data-tr-aria-label="search" data-tr-placeholder="search" type="search" placeholder="Пошук акаунта" aria-label="Пошук акаунта" autocomplete="off"></label>
       <nav id="accounts" data-tr-aria-label="accountList" aria-label="Акаунти Claude"></nav>
-      <button id="open-sync" type="button" class="rail-help" aria-controls="sync-center"><svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 9A8.5 8.5 0 0 1 18 5.8l2 2.2M20.5 15A8.5 8.5 0 0 1 6 18.2L4 16M20 3.5V8h-4.5M4 20.5V16h4.5"/></svg><span data-i18n="syncMenu">Синхронізація</span></button>
-      <button id="open-launchers" type="button" class="rail-help" aria-controls="launchers" hidden><svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg><span data-i18n="launcherTitle"></span></button>
-      <button id="open-user-guide" type="button" class="rail-help" aria-controls="user-guide"><svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6.5C9 4.5 6 4.3 2.5 5v13c3.5-.7 6.5-.5 9.5 1.5 3-2 6-2.2 9.5-1.5V5c-3.5-.7-6.5-.5-9.5 1.5Zm0 0v13"/></svg><span data-i18n="guideTitle">Як користуватися</span></button>
-      <button id="open-cli-help" type="button" class="rail-help" aria-controls="cli-help"><svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg><span id="cli-link-label">Довідка CLI</span></button>
-      <button id="open-updates" type="button" class="rail-help" aria-haspopup="dialog" aria-controls="updates-panel"><svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 10a8 8 0 1 0-1.5 7M20 4v6h-6"/></svg><span id="updates-link-label">Оновлення</span><i class="update-dot" hidden></i></button>
-      <label class="theme-control language-control" for="language-choice" data-tr-title="language" title="Мова">
-        <svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
-        <select id="language-choice" data-tr-aria-label="language" aria-label="Мова">
-          <option lang="en" value="en">English</option><option lang="es" value="es">Español</option>
-          <option lang="pt" value="pt">Português</option><option lang="it" value="it">Italiano</option>
-          <option lang="de" value="de">Deutsch</option><option lang="uk" value="uk">Українська</option>
-          <option lang="fr" value="fr">Français</option>
-        </select>
-      </label>
-      <label class="theme-control" for="theme-choice" data-tr-title="theme" title="Тема">
-        <svg class="preference-icon theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <g class="icon-system"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></g>
-          <g class="icon-light"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
-          <path class="icon-dark" d="M20 14.8A8.5 8.5 0 0 1 9.2 4a8.5 8.5 0 1 0 10.8 10.8z"/>
-        </svg>
-        <select id="theme-choice" data-tr-aria-label="theme" aria-label="Тема оформлення">
-          <option data-i18n="system" value="system">Системна</option>
-          <option data-i18n="light" value="light">Світла</option>
-          <option data-i18n="dark" value="dark">Темна</option>
-        </select>
-      </label>
-      <label class="theme-control zoom-control" for="zoom-choice" data-tr-title="interfaceZoom" title="Масштаб інтерфейсу">
-        <svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg>
-        <select id="zoom-choice" data-zoom-choice data-tr-aria-label="interfaceZoom" aria-label="Масштаб інтерфейсу"><option value="100" selected>100%</option></select>
-      </label>
-      <p class="rail-foot"><span class="disk" aria-hidden="true"></span><span data-i18n="database">Локальна база</span></p>
+      <div class="rail-footer">
+        <button id="open-sync" type="button" class="rail-help" aria-controls="sync-center"><svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 9A8.5 8.5 0 0 1 18 5.8l2 2.2M20.5 15A8.5 8.5 0 0 1 6 18.2L4 16M20 3.5V8h-4.5M4 20.5V16h4.5"/></svg><span data-i18n="syncMenu">Синхронізація</span></button>
+        <button id="open-app-menu" type="button" class="rail-help app-menu-toggle" aria-controls="app-menu" data-tr-title="appMenu" data-tr-aria-label="appMenu" title="Меню застосунку" aria-label="Меню застосунку">
+          <svg class="preference-icon" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" focusable="false"><circle cx="4.5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19.5" cy="12" r="1.8"/></svg>
+          <i class="update-dot" aria-hidden="true" hidden></i>
+        </button>
+      </div>
     </aside>
     <main id="workspace" tabindex="-1">
       <div id="trail" class="trail"><span data-i18n="accounts">Акаунти</span></div>
       <div id="error" class="error" role="alert" hidden></div>
       <div id="content"><p class="muted" data-i18n="loading">Завантаження акаунтів…</p></div>
+      <section id="app-menu" aria-labelledby="app-menu-heading" hidden>
+        <header class="utility-head"><h1 id="app-menu-heading" tabindex="-1" data-i18n="appMenu">Меню застосунку</h1>
+          <button type="button" class="btn" id="app-menu-back"><span aria-hidden="true">←</span><span data-i18n="guideBack">Назад</span></button></header>
+        <section class="app-menu-group" aria-labelledby="app-menu-utilities">
+          <h2 id="app-menu-utilities" data-i18n="toolsAndHelp">Інструменти й довідка</h2>
+          <div class="app-menu-links">
+            <button id="open-launchers" type="button" class="app-link" aria-controls="launchers" hidden><svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg><span data-i18n="launcherTitle"></span></button>
+            <button id="open-user-guide" type="button" class="app-link" aria-controls="user-guide"><svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6.5C9 4.5 6 4.3 2.5 5v13c3.5-.7 6.5-.5 9.5 1.5 3-2 6-2.2 9.5-1.5V5c-3.5-.7-6.5-.5-9.5 1.5Zm0 0v13"/></svg><span data-i18n="guideTitle">Як користуватися</span></button>
+            <button id="open-cli-help" type="button" class="app-link" aria-controls="cli-help"><svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg><span id="cli-link-label">Довідка CLI</span></button>
+            <button id="open-updates" type="button" class="app-link" aria-haspopup="dialog" aria-controls="updates-panel"><svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 10a8 8 0 1 0-1.5 7M20 4v6h-6"/></svg><span id="updates-link-label">Оновлення</span><i class="update-dot" hidden></i></button>
+          </div>
+        </section>
+        <section class="app-menu-group" aria-labelledby="app-menu-preferences">
+          <h2 id="app-menu-preferences" data-i18n="appearance">Оформлення</h2>
+          <div class="app-menu-preferences">
+            <label class="theme-control language-control" for="language-choice" data-tr-title="language" title="Мова">
+              <svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+              <span data-i18n="language">Мова</span>
+              <select id="language-choice" data-tr-aria-label="language" aria-label="Мова">
+                <option lang="en" value="en">English</option><option lang="es" value="es">Español</option>
+                <option lang="pt" value="pt">Português</option><option lang="it" value="it">Italiano</option>
+                <option lang="de" value="de">Deutsch</option><option lang="uk" value="uk">Українська</option>
+                <option lang="fr" value="fr">Français</option>
+              </select>
+            </label>
+            <label class="theme-control" for="theme-choice" data-tr-title="theme" title="Тема">
+              <svg class="preference-icon theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <g class="icon-system"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></g>
+                <g class="icon-light"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+                <path class="icon-dark" d="M20 14.8A8.5 8.5 0 0 1 9.2 4a8.5 8.5 0 1 0 10.8 10.8z"/>
+              </svg>
+              <span data-i18n="theme">Тема</span>
+              <select id="theme-choice" data-tr-aria-label="theme" aria-label="Тема оформлення">
+                <option data-i18n="system" value="system">Системна</option>
+                <option data-i18n="light" value="light">Світла</option>
+                <option data-i18n="dark" value="dark">Темна</option>
+              </select>
+            </label>
+            <label class="theme-control zoom-control" for="zoom-choice" data-tr-title="interfaceZoom" title="Масштаб інтерфейсу">
+              <svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg>
+              <span data-i18n="interfaceZoom">Масштаб інтерфейсу</span>
+              <select id="zoom-choice" data-zoom-choice data-tr-aria-label="interfaceZoom" aria-label="Масштаб інтерфейсу"><option value="100" selected>100%</option></select>
+            </label>
+          </div>
+        </section>
+        <p class="app-menu-storage"><span class="disk" aria-hidden="true"></span><span data-i18n="database">Локальна база</span></p>
+      </section>
       <section id="sync-center" aria-labelledby="sync-heading" hidden>
         <h1 id="sync-heading" data-i18n="syncTitle" tabindex="-1"></h1>
         <div id="chat-sync-panel"></div>
       </section>
       <section id="launchers" aria-labelledby="launcher-title" hidden>
-        <h1 id="launcher-title" data-i18n="launcherTitle" tabindex="-1"></h1>
+        <header class="utility-head"><h1 id="launcher-title" data-i18n="launcherTitle" tabindex="-1"></h1>
+          <button type="button" class="btn" data-back-to-menu="launchers"><span aria-hidden="true">←</span><span data-i18n="guideBack">Назад</span></button></header>
         <p class="lead" data-i18n="launcherIntro"></p>
         <button type="button" class="guide-link" data-open-guide="launchers" aria-controls="user-guide" data-i18n="guideOpen"></button>
         <div class="launcher-tools"><button type="button" class="btn primary" data-launcher-action="add" data-i18n="launcherAdd"></button><button type="button" class="btn" data-launcher-action="list" data-i18n="chatRefresh"></button></div>
@@ -106,7 +130,8 @@
         <button type="button" id="guide-go" class="btn primary"></button>
       </section>
       <section id="cli-help" aria-labelledby="cli-title" hidden>
-        <h1 id="cli-title" tabindex="-1">Довідка CLI</h1>
+        <header class="utility-head"><h1 id="cli-title" tabindex="-1">Довідка CLI</h1>
+          <button type="button" class="btn" data-back-to-menu="cli-help"><span aria-hidden="true">←</span><span data-i18n="guideBack">Назад</span></button></header>
         <p class="cli-intro">Команда <code>cusage</code> входить до застосунку. Вона працює з тими самими акаунтами й лімітами навіть після закриття графічного вікна.</p>
         <div id="cli-guide"></div>
         <p id="cli-feedback" class="cli-feedback" role="status"></p>
