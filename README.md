@@ -93,7 +93,9 @@ Select the account in the sidebar and open **Overview → Workspace**.
 
 **First Desktop sign-in with other windows open.** Enter the address in the new Claude window and choose **Continue with email**. Open the link in Claude’s email on your phone. Enter the code shown on the phone on the computer screen where you requested the email. If Claude opened a browser for sign-in, complete the steps there, then check the email address in the intended Desktop window. Use your organization’s sign-in if it requires SSO. [Claude’s sign-in instructions](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account)
 
-On macOS, a browser may return to a different open Claude window. If the intended profile still asks for sign-in, you can keep working in the other windows. When convenient, finish any active sessions, quit the other Claude instances normally and retry with only the intended profile open. Reopen the other profiles after sign-in. [Multi-desktop sign-in notes](https://github.com/jackson-cmd/claude-multi-desktop#signing-in)
+**Already signed in to another Cusage window on macOS?** Open **Code** in the window where sign-in succeeded. In Cusage, select the account you signed in to and choose **Link an open Desktop window…**. Review the two account names, then choose **Link window**. From then on, **Open Claude** for that account opens the verified window. The other account uses the selected account’s former Desktop profile. Each profile keeps its files and session. Cusage checks the account and organization before offering the switch.
+
+The terminal equivalent is `cusage desktop bind-window <account>`. It shows the matching windows and asks for confirmation. For scripts, `--json` previews the choices. Pass the selected receipt back with `--confirm <receipt>`.
 
 Chat and Claude Code have separate sign-ins. Complete Chat sign-in once per account in each app you use. On later launches the same profile keeps its Chat session until Claude asks you to sign in again.
 
