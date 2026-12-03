@@ -1082,6 +1082,23 @@ printf '%s\n' "$CLAUDE_CONFIG_DIR" "$CLAUDE_USER_DATA_DIR" "$1" "${ANTHROPIC_API
         fn extra_electron_arguments_preserve_exact_profile_routing_and_quit() -> Result<()> {
             use std::os::unix::process::{CommandExt, ExitStatusExt};
             struct Child(std::process::Child);
+            impl Child {
+                fn expect_sigterm(&mut self) -> Result<()> {
+                    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                    loop {
+                        if let Some(status) = self.0.try_wait()? {
+                            assert_eq!(status.signal(), Some(libc::SIGTERM));
+                            return Ok(());
+                        }
+                        ensure!(
+                            std::time::Instant::now() < deadline,
+                            "Fixture process {} did not exit after quit",
+                            self.0.id()
+                        );
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
+                }
+            }
             impl Drop for Child {
                 fn drop(&mut self) {
                     let _ = self.0.kill();
@@ -1173,24 +1190,15 @@ printf '%s\n' "$CLAUDE_CONFIG_DIR" "$CLAUDE_USER_DATA_DIR" "$1" "${ANTHROPIC_API
             store.run(&Action::Quit {
                 name: "Work".into(),
             })?;
-            assert_eq!(
-                first.0.try_wait()?.and_then(|s| s.signal()),
-                Some(libc::SIGTERM)
-            );
+            first.expect_sigterm()?;
             assert!(second.0.try_wait()?.is_none());
             assert!(ordinary.0.try_wait()?.is_none());
             let rows = store.list()?;
             assert!(rows.iter().any(|r| r.name == "Work" && !r.running));
             assert!(rows.iter().any(|r| r.name == "Work A" && r.running));
             store.run(&Action::QuitAll)?;
-            assert_eq!(
-                second.0.try_wait()?.and_then(|s| s.signal()),
-                Some(libc::SIGTERM)
-            );
-            assert_eq!(
-                ordinary.0.try_wait()?.and_then(|s| s.signal()),
-                Some(libc::SIGTERM)
-            );
+            second.expect_sigterm()?;
+            ordinary.expect_sigterm()?;
             for untouched in [
                 &mut private,
                 &mut renderer,

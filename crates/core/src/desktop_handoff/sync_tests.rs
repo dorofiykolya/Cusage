@@ -219,7 +219,12 @@ fn returned_turns_belong_to_the_published_card_and_namespace() -> Result<()> {
         1
     );
     let result = desktop_sessions::sidebar::reconcile(&b, &desktop, &index, true, || Ok(()))?;
-    assert_eq!((result.ready, result.changed), (1, 1));
+    assert_eq!(
+        (result.ready, result.changed),
+        (1, 1),
+        "skipped publication: {:?}",
+        result.skipped.iter().map(|s| s.reason).collect::<Vec<_>>()
+    );
     let card = index.join(format!("local_{id}.json"));
     let saved = fs::read(&card)?;
     let text = turn("First turn") + &turn("New reply in the sidebar");

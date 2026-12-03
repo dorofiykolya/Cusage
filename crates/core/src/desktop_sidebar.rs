@@ -445,7 +445,13 @@ impl Batch<'_> {
                 for dir in [account.parent().context(INVALID)?, account, self.org] {
                     chats::make_directory(dir)?;
                 }
-                let mut tmp = NamedTempFile::new_in(self.org)?;
+                // The native Windows move used by tempfile needs verbatim paths for
+                // deeply nested account/organization records beyond MAX_PATH.
+                #[cfg(windows)]
+                let publish_dir = self.org.canonicalize()?;
+                #[cfg(not(windows))]
+                let publish_dir = self.org;
+                let mut tmp = NamedTempFile::new_in(&publish_dir)?;
                 serde_json::to_writer(&mut tmp, &row)?;
                 tmp.flush()?;
                 tmp.as_file().sync_all()?;
@@ -458,7 +464,7 @@ impl Batch<'_> {
                     ),
                     chats::CHANGED
                 );
-                tmp.persist_noclobber(self.org.join(format!("{local}.json")))?;
+                tmp.persist_noclobber(publish_dir.join(format!("{local}.json")))?;
             }
         }
         if !self.apply && !changed && !self.previous.contains_key(&entry.id) {
