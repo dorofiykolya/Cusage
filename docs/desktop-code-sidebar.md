@@ -63,4 +63,10 @@ We also started a new conversation in a Cusage-managed Desktop window. After a s
 
 Desktop may ask whether you trust the project folder the first time you continue a conversation in another profile. Check the path in that prompt. Each account uses its own subscription quota when you send a message. In this test an exhausted destination could still display the synchronized conversation and its history.
 
+We then sent a new message in that different account. Desktop saved the user turn and displayed its weekly limit. After syncing back and reloading Finder, clicking the original sidebar title displayed that same user message. We verified the original native card and a single copy of the turn with its original UUID. During this round trip Desktop appended local accounting records as it quit. Cusage retained those records and the new conversation turn.
+
+In the separately launched managed window with available quota, Claude also generated a new reply in this conversation. A subsequent sync proposed a Finder reload for the updated conversation. An unrelated test conversation whose only change was an accounting record did not add to the pending count.
+
+Finally, a normal launch of `/Applications/Claude.app` with a legacy managed window still running focused that legacy window. We confirmed a one-time restart of that profile in Cusage. Its process changed and the four other Desktop processes kept their PIDs. Starting from the newly migrated window, opening the same application from its normal macOS path now focused the ordinary Finder profile. The synchronized message was visible when we selected the original conversation there.
+
 The live check used an isolated Cusage database and restricted transfers to test conversations. It did not enroll existing user accounts into a persistent sync group.
