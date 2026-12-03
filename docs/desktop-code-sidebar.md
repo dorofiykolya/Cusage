@@ -59,6 +59,8 @@ Cusage keeps a private copy of the official macOS application for managed window
 
 In Claude Desktop 18.19841.1 on Apple Silicon, we opened a new Code conversation from Finder in an empty test folder and received a reply. After a scheduled sync and a confirmed restart of the destination profile, we selected the conversation by title in the native Code sidebar of a different signed-in account. Its original prompt and reply were visible. The other running profile stayed open.
 
+We also started a new conversation in a Cusage-managed Desktop window. After a sync and a restart of the ordinary Desktop window, its Code sidebar contained the new title. Selecting that title displayed the original assistant reply. The Finder profile contained one native card and one transcript for that conversation. This second managed window and Finder were signed in to the same subscription.
+
 Desktop may ask whether you trust the project folder the first time you continue a conversation in another profile. Check the path in that prompt. Each account uses its own subscription quota when you send a message. In this test an exhausted destination could still display the synchronized conversation and its history.
 
 The live check used an isolated Cusage database and restricted transfers to test conversations. It did not enroll existing user accounts into a persistent sync group.
