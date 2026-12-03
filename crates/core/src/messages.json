@@ -1411,5 +1411,275 @@
     "Das gewählte Desktop-Profil verknüpft diese Sitzung bereits mit einem anderen Verlauf",
     "У цільовому профілі Desktop ця сесія вже пов’язана з іншою історією",
     "Le profil Desktop de destination associe déjà cette session à un autre historique"
+  ],
+  "Shared Claude Desktop launchers require macOS": [
+    "Shared Claude Desktop launchers require macOS",
+    "Los lanzadores compartidos de Claude Desktop requieren macOS",
+    "Os lançadores compartilhados do Claude Desktop exigem macOS",
+    "I programmi di avvio condivisi di Claude Desktop richiedono macOS",
+    "Claude-Desktop-Starter mit gemeinsamer Konfiguration erfordern macOS",
+    "Ярлики Claude Desktop зі спільними налаштуваннями доступні на macOS",
+    "Les lanceurs Claude Desktop à configuration partagée nécessitent macOS"
+  ],
+  "Desktop launchers require macOS": [
+    "Desktop launchers require macOS",
+    "Los lanzadores de Desktop requieren macOS",
+    "Os lançadores do Desktop exigem macOS",
+    "I programmi di avvio Desktop richiedono macOS",
+    "Desktop-Starter erfordern macOS",
+    "Ярлики Desktop доступні на macOS",
+    "Les lanceurs Desktop nécessitent macOS"
+  ],
+  "The launcher or its profile contains an unsafe path": [
+    "The launcher or its profile contains an unsafe path",
+    "El lanzador o su perfil contiene una ruta que no se puede usar de forma segura",
+    "O lançador ou seu perfil contém um caminho que não pode ser usado com segurança",
+    "Il programma di avvio o il suo profilo contiene un percorso non sicuro",
+    "Der Starter oder sein Profil enthält einen unsicheren Pfad",
+    "Ярлик або його профіль містить небезпечний шлях",
+    "Le lanceur ou son profil contient un chemin non sûr"
+  ],
+  "Select a managed Claude Desktop launcher": [
+    "Select a managed Claude Desktop launcher",
+    "Selecciona un lanzador administrado de Claude Desktop",
+    "Selecione um lançador gerenciado do Claude Desktop",
+    "Seleziona un programma di avvio Claude Desktop gestito",
+    "Einen verwalteten Claude-Desktop-Starter auswählen",
+    "Виберіть ярлик Claude Desktop зі списку керованих",
+    "Sélectionnez un lanceur Claude Desktop géré"
+  ],
+  "Use a launcher name of 1–30 letters (A–Z), digits, spaces, hyphens or underscores. Start with a letter or digit and avoid a final space or 3p": [
+    "Use a launcher name of 1–30 letters (A–Z), digits, spaces, hyphens or underscores. Start with a letter or digit and avoid a final space or 3p",
+    "Usa entre 1 y 30 letras latinas, números, espacios, guiones o guiones bajos. Empieza por una letra o un número y evita terminar en espacio o 3p",
+    "Use de 1 a 30 letras latinas, números, espaços, hífens ou sublinhados. Comece com letra ou número e evite terminar com espaço ou 3p",
+    "Usa da 1 a 30 lettere latine, cifre, spazi, trattini o trattini bassi. Inizia con una lettera o una cifra ed evita uno spazio o 3p alla fine",
+    "Verwende 1 bis 30 lateinische Buchstaben, Ziffern, Leerzeichen, Binde- oder Unterstriche. Beginne mit einem Buchstaben oder einer Ziffer und vermeide Leerzeichen oder 3p am Ende",
+    "Назва ярлика може містити від 1 до 30 латинських літер, цифр, пробілів, дефісів чи підкреслень. Почніть із літери або цифри. У кінці не можна ставити пробіл або 3p",
+    "Utilisez 1 à 30 lettres latines, chiffres, espaces, tirets ou traits de soulignement. Commencez par une lettre ou un chiffre et évitez un espace ou 3p à la fin"
+  ],
+  "Choose a six-digit hex colour": [
+    "Choose a six-digit hex colour",
+    "Elige un color hexadecimal de seis dígitos",
+    "Escolha uma cor hexadecimal de seis dígitos",
+    "Scegli un colore esadecimale a sei cifre",
+    "Eine sechsstellige Hex-Farbe auswählen",
+    "Виберіть колір із шести шістнадцяткових цифр",
+    "Choisissez une couleur hexadécimale à six chiffres"
+  ],
+  "Select a local picture file or a built-in icon": [
+    "Select a local picture file or a built-in icon",
+    "Selecciona una imagen local o un icono integrado",
+    "Selecione uma imagem local ou um ícone integrado",
+    "Scegli un’immagine locale o un’icona integrata",
+    "Eine lokale Bilddatei oder ein integriertes Symbol auswählen",
+    "Виберіть локальне зображення або вбудовану іконку",
+    "Choisissez une image locale ou une icône intégrée"
+  ],
+  "Cannot locate the user home folder": [
+    "Cannot locate the user home folder",
+    "No se encuentra la carpeta personal del usuario",
+    "Não foi possível localizar a pasta pessoal",
+    "Impossibile trovare la cartella personale",
+    "Der persönliche Ordner wurde nicht gefunden",
+    "Не вдалося знайти домашню теку користувача",
+    "Impossible de trouver le dossier personnel"
+  ],
+  "Could not run the Desktop launcher manager": [
+    "Could not run the Desktop launcher manager",
+    "No se pudo iniciar el gestor de lanzadores de Desktop",
+    "Não foi possível iniciar o gerenciador de lançadores do Desktop",
+    "Impossibile avviare il gestore dei programmi di avvio Desktop",
+    "Die Desktop-Starterverwaltung konnte nicht gestartet werden",
+    "Не вдалося запустити засіб керування ярликами Desktop",
+    "Impossible de démarrer le gestionnaire de lanceurs Desktop"
+  ],
+  "Desktop launcher operation failed": [
+    "Desktop launcher operation failed",
+    "La operación del lanzador de Desktop ha fallado",
+    "Falha na operação do lançador do Desktop",
+    "Operazione sul programma di avvio Desktop non riuscita",
+    "Der Vorgang für den Desktop-Starter ist fehlgeschlagen",
+    "Не вдалося виконати дію з ярликом Desktop",
+    "L’opération sur le lanceur Desktop a échoué"
+  ],
+  "The launcher list changed. Refresh it and try again": [
+    "The launcher list changed. Refresh it and try again",
+    "La lista de lanzadores cambió. Actualízala y vuelve a intentarlo",
+    "A lista de lançadores mudou. Atualize-a e tente novamente",
+    "L’elenco dei programmi di avvio è cambiato. Aggiornalo e riprova",
+    "Die Starterliste hat sich geändert. Aktualisiere sie und versuche es erneut",
+    "Список ярликів змінився. Оновіть його та повторіть спробу",
+    "La liste des lanceurs a changé. Actualisez-la et réessayez"
+  ],
+  "A launcher with this name already exists": [
+    "A launcher with this name already exists",
+    "Ya existe un lanzador con ese nombre",
+    "Já existe um lançador com esse nome",
+    "Esiste già un programma di avvio con questo nome",
+    "Ein Starter mit diesem Namen ist bereits vorhanden",
+    "Ярлик із такою назвою вже існує",
+    "Un lanceur porte déjà ce nom"
+  ],
+  "Choose an icon or a colour": [
+    "Choose an icon or a colour",
+    "Elige un icono o un color",
+    "Escolha um ícone ou uma cor",
+    "Scegli un’icona o un colore",
+    "Ein Symbol oder eine Farbe auswählen",
+    "Виберіть іконку або колір",
+    "Choisissez une icône ou une couleur"
+  ],
+  "Choose a different launcher name": [
+    "Choose a different launcher name",
+    "Elige otro nombre para el lanzador",
+    "Escolha outro nome para o lançador",
+    "Scegli un altro nome per il programma di avvio",
+    "Einen anderen Starternamen auswählen",
+    "Виберіть іншу назву ярлика",
+    "Choisissez un autre nom pour le lanceur"
+  ],
+  "Select a launcher": [
+    "Select a launcher",
+    "Selecciona un lanzador",
+    "Selecione um lançador",
+    "Seleziona un programma di avvio",
+    "Einen Starter auswählen",
+    "Виберіть ярлик",
+    "Sélectionnez un lanceur"
+  ],
+  "Choose a Desktop launcher": [
+    "Choose a Desktop launcher",
+    "Elige un lanzador de Desktop",
+    "Escolha um lançador do Desktop",
+    "Scegli un programma di avvio Desktop",
+    "Einen Desktop-Starter auswählen",
+    "Виберіть ярлик Desktop",
+    "Choisissez un lanceur Desktop"
+  ],
+  "Repair or inspect the damaged launchers before removing profile data": [
+    "Repair or inspect the damaged launchers before removing profile data",
+    "Repara o revisa los lanzadores dañados antes de eliminar los datos del perfil",
+    "Repare ou verifique os lançadores danificados antes de remover os dados do perfil",
+    "Ripara o verifica i programmi di avvio danneggiati prima di rimuovere i dati del profilo",
+    "Beschädigte Starter prüfen oder reparieren, bevor Profildaten entfernt werden",
+    "Перш ніж видаляти дані профілю, перевірте або відновіть пошкоджені ярлики",
+    "Réparez ou vérifiez les lanceurs endommagés avant de retirer les données du profil"
+  ],
+  "Type the launcher name exactly to move its data to Trash": [
+    "Type the launcher name exactly to move its data to Trash",
+    "Escribe el nombre exacto del lanzador para enviar sus datos a la Papelera",
+    "Digite o nome exato do lançador para mover seus dados para o Lixo",
+    "Digita il nome esatto del programma di avvio per spostare i dati nel Cestino",
+    "Den genauen Starternamen eingeben, um seine Daten in den Papierkorb zu verschieben",
+    "Щоб перемістити дані до Смітника, введіть точну назву ярлика",
+    "Saisissez le nom exact du lanceur pour placer ses données dans la corbeille"
+  ],
+  "The default Desktop profile cannot be removed": [
+    "The default Desktop profile cannot be removed",
+    "No se puede eliminar el perfil predeterminado de Desktop",
+    "O perfil padrão do Desktop não pode ser removido",
+    "Il profilo Desktop predefinito non può essere rimosso",
+    "Das reguläre Desktop-Profil lässt sich nicht entfernen",
+    "Звичайний профіль Desktop видалити неможливо",
+    "Le profil Desktop par défaut ne peut pas être supprimé"
+  ],
+  "Another launcher uses this profile": [
+    "Another launcher uses this profile",
+    "Otro lanzador utiliza este perfil",
+    "Outro lançador usa este perfil",
+    "Un altro programma di avvio utilizza questo profilo",
+    "Ein anderer Starter verwendet dieses Profil",
+    "Цей профіль використовує інший ярлик",
+    "Un autre lanceur utilise ce profil"
+  ],
+  "Quit this Desktop profile before moving its data to Trash": [
+    "Quit this Desktop profile before moving its data to Trash",
+    "Cierra este perfil de Desktop antes de enviar sus datos a la Papelera",
+    "Feche este perfil do Desktop antes de mover os dados para o Lixo",
+    "Chiudi questo profilo Desktop prima di spostare i dati nel Cestino",
+    "Dieses Desktop-Profil schließen, bevor seine Daten in den Papierkorb verschoben werden",
+    "Закрийте цей профіль Desktop перед переміщенням його даних до Смітника",
+    "Fermez ce profil Desktop avant de placer ses données dans la corbeille"
+  ],
+  "Could not restore the launcher from Trash": [
+    "Could not restore the launcher from Trash",
+    "No se pudo restaurar el lanzador desde la Papelera",
+    "Não foi possível restaurar o lançador do Lixo",
+    "Impossibile ripristinare il programma di avvio dal Cestino",
+    "Der Starter konnte nicht aus dem Papierkorb wiederhergestellt werden",
+    "Не вдалося відновити ярлик зі Смітника",
+    "Impossible de restaurer le lanceur depuis la corbeille"
+  ],
+  "Could not move the Desktop profile to Trash": [
+    "Could not move the Desktop profile to Trash",
+    "No se pudo enviar el perfil de Desktop a la Papelera",
+    "Não foi possível mover o perfil do Desktop para o Lixo",
+    "Impossibile spostare il profilo Desktop nel Cestino",
+    "Das Desktop-Profil konnte nicht in den Papierkorb verschoben werden",
+    "Не вдалося перемістити профіль Desktop до Смітника",
+    "Impossible de placer le profil Desktop dans la corbeille"
+  ],
+  "Moved the launcher and its local Desktop data to Trash": [
+    "Moved the launcher and its local Desktop data to Trash",
+    "El lanzador y sus datos locales de Desktop se han movido a la Papelera",
+    "O lançador e seus dados locais do Desktop foram movidos para o Lixo",
+    "Il programma di avvio e i dati locali di Desktop sono stati spostati nel Cestino",
+    "Der Starter und seine lokalen Desktop-Daten wurden in den Papierkorb verschoben",
+    "Ярлик і його локальні дані Desktop переміщено до Смітника",
+    "Le lanceur et ses données Desktop locales ont été placés dans la corbeille"
+  ],
+  "Moved the launcher to Trash and kept its Desktop profile": [
+    "Moved the launcher to Trash and kept its Desktop profile",
+    "El lanzador se ha movido a la Papelera y se ha conservado su perfil de Desktop",
+    "O lançador foi movido para o Lixo e o perfil do Desktop foi preservado",
+    "Il programma di avvio è stato spostato nel Cestino e il profilo Desktop è stato conservato",
+    "Der Starter wurde in den Papierkorb verschoben. Sein Desktop-Profil bleibt erhalten",
+    "Ярлик переміщено до Смітника. Профіль Desktop збережено",
+    "Le lanceur a été placé dans la corbeille. Son profil Desktop est conservé"
+  ],
+  "Could not read the list of running Claude Code sessions": [
+    "Could not read the list of running Claude Code sessions",
+    "No se pudo leer la lista de sesiones activas de Claude Code",
+    "Não foi possível ler a lista de sessões ativas do Claude Code",
+    "Impossibile leggere l’elenco delle sessioni Claude Code attive",
+    "Die Liste der laufenden Claude-Code-Sitzungen konnte nicht gelesen werden",
+    "Не вдалося прочитати список активних сесій Claude Code",
+    "Impossible de lire la liste des sessions Claude Code actives"
+  ],
+  "No Claude Code sessions are running.": [
+    "No Claude Code sessions are running.",
+    "No hay sesiones de Claude Code en ejecución.",
+    "Nenhuma sessão do Claude Code está em execução.",
+    "Nessuna sessione Claude Code in esecuzione.",
+    "Keine Claude-Code-Sitzungen aktiv.",
+    "Немає активних сесій Claude Code.",
+    "Aucune session Claude Code en cours."
+  ],
+  "Choose the launcher picture again": [
+    "Choose the launcher picture again",
+    "Vuelve a elegir la imagen del lanzador",
+    "Escolha novamente a imagem do lançador",
+    "Scegli di nuovo l’immagine del programma di avvio",
+    "Das Bild des Starters erneut auswählen",
+    "Ще раз виберіть зображення для ярлика",
+    "Choisissez à nouveau l’image du lanceur"
+  ],
+  "Use the CLI to delete Desktop account data": [
+    "Use the CLI to delete Desktop account data",
+    "Usa la CLI para eliminar los datos de la cuenta de Desktop",
+    "Use a CLI para remover os dados da conta do Desktop",
+    "Usa la CLI per rimuovere i dati dell’account Desktop",
+    "Zum Entfernen von Desktop-Kontodaten die CLI verwenden",
+    "Для видалення даних акаунта Desktop скористайтеся CLI",
+    "Utilisez la CLI pour retirer les données du compte Desktop"
+  ],
+  "Unknown Desktop launcher action": [
+    "Unknown Desktop launcher action",
+    "Acción de lanzador de Desktop desconocida",
+    "Ação de lançador do Desktop desconhecida",
+    "Azione sconosciuta per il programma di avvio Desktop",
+    "Unbekannte Desktop-Starteraktion",
+    "Невідома дія з ярликом Desktop",
+    "Action de lanceur Desktop inconnue"
   ]
 }

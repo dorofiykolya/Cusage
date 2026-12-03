@@ -167,10 +167,30 @@ impl Picker {
                 Ok(Value::Null)
             }
             "code_chat_desktop_discover" => {
-                let items =
-                    self.desktop
-                        .discover(id, || desktop_sessions::discover(id), |s| &s.id)?;
-                Ok(json!({"items":items, "can_continue":cfg!(target_os = "macos")}))
+                let items = self.desktop.discover(
+                    id,
+                    || match p.get("launcher") {
+                        Some(name) => desktop_sessions::discover_from_launcher(
+                            id,
+                            name.as_str().context("Choose a Desktop launcher")?,
+                        ),
+                        None => desktop_sessions::discover(id),
+                    },
+                    |s| &s.id,
+                )?;
+                let launchers: Vec<_> = if core::multi_desktop::available() {
+                    core::multi_desktop::list()
+                        .unwrap_or_default()
+                        .into_iter()
+                        .filter(|l| !l.is_default)
+                        .map(|l| l.name)
+                        .collect()
+                } else {
+                    vec![]
+                };
+                Ok(
+                    json!({"items":items, "can_continue":cfg!(target_os = "macos"), "launchers":launchers}),
+                )
             }
             "code_chat_desktop_continue" => {
                 let chat = field("chat")?;

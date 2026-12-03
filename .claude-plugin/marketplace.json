@@ -1,0 +1,13 @@
+{
+  "name": "cusage",
+  "owner": { "name": "Cusage contributors" },
+  "plugins": [
+    {
+      "name": "account-handoff",
+      "source": "./plugins/account-handoff",
+      "description": "Send a user-selected message to a running local Claude Code session.",
+      "version": "0.4.0",
+      "license": "MIT"
+    }
+  ]
+}

@@ -11,6 +11,7 @@ pub use details::{AccountDetails, ExtraUsage};
 pub mod integration;
 pub mod language;
 pub mod launch;
+pub mod multi_desktop;
 pub mod workspace;
 
 use anyhow::{anyhow, bail, ensure, Context, Result};

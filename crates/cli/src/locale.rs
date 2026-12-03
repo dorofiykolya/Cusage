@@ -7,6 +7,7 @@ pub use cusage_core::language::SUPPORTED as LANGUAGES;
 
 pub struct Catalog {
     strings: BTreeMap<String, String>,
+    lang: String,
 }
 
 impl Catalog {
@@ -22,11 +23,16 @@ impl Catalog {
         };
         Self {
             strings: serde_json::from_str(data).expect("valid embedded CLI catalog"),
+            lang: lang.to_owned(),
         }
     }
 
     pub fn text(&self, key: &str) -> &str {
         self.strings.get(key).expect("complete CLI catalog")
+    }
+
+    pub fn native_message<'a>(&self, text: &'a str) -> &'a str {
+        cusage_core::language::message(text, &self.lang)
     }
 
     pub fn command(&self, cmd: Command, key: &str) -> Command {

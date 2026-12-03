@@ -29,6 +29,8 @@ pub struct Session {
     pub modified_at: i64,
     pub bytes: u64,
     pub source: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub launcher: Option<String>,
     pub unavailable: Option<&'static str>,
     #[serde(skip)]
     origin: Origin,
@@ -493,6 +495,7 @@ fn read_row(
         modified_at,
         bytes: transcript.as_ref().map_or(0, |(_, m)| m.len()),
         source: origin.source,
+        launcher: None,
         unavailable,
         origin: origin.clone(),
         record_path: file.to_owned(),
@@ -549,6 +552,32 @@ fn scan(origin: &Origin, only: Option<&Session>) -> Result<Vec<Session>> {
 
 pub fn discover(account: &str) -> Result<Vec<Session>> {
     discover_origins(origins(account)?)
+}
+
+fn launcher_origin(account: &str, name: &str) -> Result<Origin> {
+    crate::get_account(account)?;
+    let desktop = crate::multi_desktop::profile_for(name)?;
+    let base =
+        directories::BaseDirs::new().context("Cannot locate the local Claude Code profile")?;
+    let home = base.home_dir();
+    ensure!(desktop.parent() == Some(base.data_dir()), UNSUPPORTED);
+    Ok(Origin {
+        desktop,
+        config: home.join(".claude"),
+        desktop_anchor: home.to_owned(),
+        config_anchor: home.to_owned(),
+        source: "launcher",
+    })
+}
+
+/// Scan only the shared launcher the user chose. Its Desktop index identifies
+/// conversations even though other launchers use the same Code projects store.
+pub fn discover_from_launcher(account: &str, name: &str) -> Result<Vec<Session>> {
+    let mut sessions = discover_origins(vec![launcher_origin(account, name)?])?;
+    for session in &mut sessions {
+        session.launcher = Some(name.to_owned());
+    }
+    Ok(sessions)
 }
 
 fn discover_origins(origins: Vec<Origin>) -> Result<Vec<Session>> {
@@ -692,10 +721,16 @@ fn has_external_result(content: &Value) -> bool {
 /// active session list before returning a private, immutable transfer snapshot.
 pub fn resolve_checked(source_account: &str, selected: &Session) -> Result<Resolved> {
     ensure!(selected.unavailable.is_none(), UNSUPPORTED);
-    let origin = origins(source_account)?
-        .into_iter()
-        .find(|o| o == &selected.origin)
-        .context(STALE)?;
+    let origin = if let Some(name) = &selected.launcher {
+        let current = launcher_origin(source_account, name)?;
+        ensure!(current == selected.origin, STALE);
+        current
+    } else {
+        origins(source_account)?
+            .into_iter()
+            .find(|o| o == &selected.origin)
+            .context(STALE)?
+    };
     snapshot_selected(&origin, selected, crate::code::require_inactive_session)
 }
 

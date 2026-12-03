@@ -84,6 +84,7 @@ const CusageChats = (() => {
     list.innerHTML = shown.map(row => {
       const details = [];
       if (desktop && row.source === 'default') details.push(t('chatDesktopDefault'));
+      if (desktop && row.source === 'launcher') details.push(t('chatLauncher',{name:row.launcher}));
       if (desktop && row.source === 'profile') details.push(t('chatDesktopProfile',{account:accountLabel(s.account)}));
       details.push(row.project);
       if (validTime(row.modified_at)) details.push(stamp(row.modified_at));
@@ -174,6 +175,9 @@ const CusageChats = (() => {
       <h2 id="chat-heading" class="section-title chat-heading">${html(heading)}</h2>
       ${!showList ? `<p class="chat-intro muted">${t('chatNoCode')}</p><div class="actions" data-ws-section="${html(s.id)}">${discoveryButtons(disabled)}${CusageWorkspaces.loginButton()}</div>` : `
       ${code && s.preview ? `<p class="chat-intro muted">${html(desktop ? t(s.preview.canContinue ? 'chatDesktopInfo' : 'chatDesktopMacOnly') : t('chatDeviceInfo',{account:source}))}</p>` : ''}
+      ${desktop && s.preview.launchers.length ? `<div><label for="chat-launcher-source">${t('chatLauncherSource')}</label>
+        <select id="chat-launcher-source" ${disabled}><option value="">${t('chatLauncherUsual')}</option>
+        ${s.preview.launchers.map(name => `<option value="${html(name)}"${s.preview.launcher === name ? ' selected' : ''}>${html(t('chatLauncher',{name}))}</option>`).join('')}</select></div>` : ''}
       ${!s.preview ? `<p class="chat-intro muted">${t(code ? 'chatCodeInfo' : 'chatImportInfo')}</p>
         ${code ? `<div class="actions">${!s.archived ? discoveryButtons(disabled) : ''}${btn('archived',t(s.archived ? 'chatSessions' : 'chatArchived'),disabled)}</div>` : `<div class="chat-cloud-links">${btn('pick',t('chatPick'),disabled)}${btn('export',t('chatOpenExport'),disabled)}${btn('history',t('chatOpenHistory'),disabled)}</div>`}` : ''}
       ${rows(s).length ? `<div><input class="chat-filter" id="chat-filter" type="search" autocomplete="off" placeholder="${html(filterLabel)}" aria-label="${html(filterLabel)}" value="${html(s.filter)}" ${disabled}></div>` : ''}
@@ -198,15 +202,17 @@ const CusageChats = (() => {
     if (confirmation?.s === s) drawConfirmation();
   }
 
-  async function discover(s, desktop) {
-    const result = await dispatch(desktop ? 'code_chat_desktop_discover' : 'code_chat_discover',{id:s.id});
+  async function discover(s, desktop, launcher = '') {
+    const params = launcher ? {id:s.id,launcher} : {id:s.id};
+    const result = await dispatch(desktop ? 'code_chat_desktop_discover' : 'code_chat_discover',params);
     if (s !== view) return;
     const items = desktop ? result?.items : result;
     if (!Array.isArray(items) || (desktop && typeof result.can_continue !== 'boolean')) throw new Error(t('badResponse'));
     const previousTarget = desktopPreview(s) ? s.preview.previousTarget : s.target;
     const target = desktopPreview(s) ? s.target : '';
     resetList(s);
-    s.preview = desktop ? {items,kind:'desktop',canContinue:result.can_continue,previousTarget} : {items};
+    const launchers = Array.isArray(result?.launchers) ? result.launchers : [];
+    s.preview = desktop ? {items,kind:'desktop',canContinue:result.can_continue,previousTarget,launcher,launchers} : {items};
     if (desktop) s.target = targets(s).some(a => a.id === target) ? target : '';
   }
 
@@ -358,6 +364,13 @@ const CusageChats = (() => {
   document.addEventListener('change', event => {
     const s = view, el = event.target;
     if (!s || s.busy || !el.closest('#chat-library')) return;
+    if (el.id === 'chat-launcher-source' && desktopPreview(s)) {
+      const name = el.value;
+      clearDesktopFeedback(s);
+      s.selected.clear();
+      void run(s, () => discover(s,true,name));
+      return;
+    }
     if (desktopPreview(s) && (el.id === 'chat-target' || el.dataset.chatId)) clearDesktopFeedback(s);
     if (el.id === 'chat-target') s.target = el.value;
     else if (el.id === 'chat-select-shown') {
@@ -390,7 +403,7 @@ const CusageChats = (() => {
       } else if (action === 'refresh') {
         if (desktopPreview(s)) {
           delete s.preview.verification;
-          await discover(s,true);
+          await discover(s,true,s.preview.launcher);
         }
         else await load(s);
       }

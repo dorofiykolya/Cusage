@@ -133,6 +133,41 @@ with tempfile.TemporaryDirectory(prefix="cusage-smoke-") as folder:
         blocked = subprocess.run([cli, "chats", "code", "desktop", "continue", work, personal, desktop_rows[0]["id"]],
                                  env=scoped, stdin=subprocess.DEVNULL, capture_output=True)
         assert blocked.returncode and not (desktop.parent.parent / hashlib.sha256(personal.encode()).hexdigest()).exists()
+        if sys.platform == "darwin":
+            # A renamed upstream shortcut keeps its original Desktop folder. Only
+            # this folder's index selects conversations from the shared Code store.
+            wrapper = fake_home / "Applications/Claude Studio.app/Contents/MacOS/launcher"
+            wrapper.parent.mkdir(parents=True)
+            wrapper.write_text(
+                '#!/bin/bash\n# claude-multi-desktop launcher (https://github.com/jackson-cmd/claude-multi-desktop)\n'
+                'exec open -n -a "/Applications/Claude.app" --args --user-data-dir="$HOME/Library/Application Support/Claude-Old"\n',
+                encoding="utf-8")
+            wrapper.chmod(0o755)
+            shared_desktop = fake_home / "Library/Application Support/Claude-Old"
+            shared_org = shared_desktop / org.relative_to(desktop)
+            shared_org.mkdir(parents=True)
+            (shared_org / (desktop_id + ".json")).write_text(json.dumps({
+                "sessionId": desktop_id, "cliSessionId": session_id, "title": "Renamed launcher", "cwd": str(project),
+            }), encoding="utf-8")
+            shared_bucket = fake_home / ".claude/projects/shared"
+            shared_bucket.mkdir(parents=True)
+            (shared_bucket / (session_id + ".jsonl")).write_bytes((bucket / (session_id + ".jsonl")).read_bytes())
+            shared_rows = json.loads(subprocess.check_output(
+                [cli, "chats", "code", "desktop", "list", work, "--launcher", "Studio", "--json"], env=scoped))
+            assert [(r["title"], r["source"], r["launcher"], r["unavailable"]) for r in shared_rows] == [
+                ("Renamed launcher", "launcher", "Studio", None)]
+            assert shared_rows[0]["id"] != desktop_rows[0]["id"]
+            registry = fake_home / ".claude" / "sessions"
+            registry.mkdir(parents=True)
+            (registry / f"{os.getpid()}.json").write_text(json.dumps({
+                "hostSessionId": desktop_id, "status": "idle", "name": "Fixture review",
+            }), encoding="utf-8")
+            peers = json.loads(subprocess.check_output([cli, "desktop", "peers", "--json"], env=scoped))
+            assert peers == [{"account": "Studio", "status": "idle", "session": "Fixture review"}]
+            displayed = subprocess.check_output([cli, "--lang", "uk", "desktop", "peers"], env=scoped).decode()
+            assert "Studio\tВільна\tFixture review" in displayed
+            rows = json.loads(subprocess.check_output([cli, "chats", "code", "desktop", "list", work, "--json"], env=scoped))
+            assert rows == desktop_rows
         # Exercise the real CLI without a Claude installation or credentials.
         fake = Path(folder) / "bin" / "claude"
         fake.parent.mkdir()

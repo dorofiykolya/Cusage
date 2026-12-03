@@ -8,6 +8,7 @@
   <script src="./theme.js"></script>
   <script src="./locales.js"></script>
   <script src="./chat-locales.js"></script>
+  <script src="./launcher-locales.js"></script>
   <script src="./language.js"></script>
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./workspace.css">
@@ -16,6 +17,7 @@
   <script defer src="./account-details.js"></script>
   <script defer src="./chats.js"></script>
   <script defer src="./app.js"></script>
+  <script defer src="./launchers.js"></script>
   <script defer src="./help-locales.js"></script>
   <script defer src="./cli-help.js"></script>
   <script defer src="./update-locales.js"></script>
@@ -28,6 +30,7 @@
       <div class="rail-heading"><h2 data-i18n="accounts">Акаунти</h2><button id="add" data-tr-title="add" data-tr-aria-label="add" class="square plus" type="button" title="Додати акаунт" aria-label="Додати акаунт"><span class="plus-mark" aria-hidden="true"></span></button></div>
       <label class="search"><span class="magnify" aria-hidden="true"></span><input id="search" data-tr-aria-label="search" data-tr-placeholder="search" type="search" placeholder="Пошук акаунта" aria-label="Пошук акаунта" autocomplete="off"></label>
       <nav id="accounts" data-tr-aria-label="accountList" aria-label="Акаунти Claude"></nav>
+      <button id="open-launchers" type="button" class="rail-help" aria-controls="launchers" hidden><svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg><span data-i18n="launcherTitle"></span></button>
       <button id="open-cli-help" type="button" class="rail-help" aria-controls="cli-help"><span aria-hidden="true" class="terminal-mark">›_</span><span id="cli-link-label">Довідка CLI</span></button>
       <button id="open-updates" type="button" class="rail-help" aria-haspopup="dialog"><span aria-hidden="true" class="update-mark">↻</span><span id="updates-link-label">Оновлення</span><i class="update-dot" hidden></i></button>
       <label class="theme-control language-control" for="language-choice" data-tr-title="language" title="Мова">
@@ -57,6 +60,24 @@
       <div id="trail" class="trail"><span data-i18n="accounts">Акаунти</span></div>
       <div id="error" class="error" role="alert" hidden></div>
       <div id="content"><p class="muted" data-i18n="loading">Завантаження акаунтів…</p></div>
+      <section id="launchers" aria-labelledby="launcher-title" hidden>
+        <h1 id="launcher-title" data-i18n="launcherTitle" tabindex="-1"></h1>
+        <p class="lead" data-i18n="launcherIntro"></p>
+        <div class="launcher-tools"><button type="button" class="btn primary" data-launcher-action="add" data-i18n="launcherAdd"></button><button type="button" class="btn" data-launcher-action="list" data-i18n="chatRefresh"></button></div>
+        <div id="launcher-list" aria-labelledby="launcher-title"></div>
+        <div class="section launcher-sessions">
+          <h2 data-i18n="launcherPeers"></h2><p class="muted" data-i18n="launcherPeersHelp"></p>
+          <button type="button" class="btn" data-launcher-action="peers" data-i18n="launcherReadPeers"></button>
+          <div id="launcher-peers" hidden></div>
+        </div>
+        <details class="cli-group" id="launcher-maintenance"><summary data-i18n="launcherTools"></summary><div class="cli-group-body">
+          <div class="launcher-tools"><button type="button" class="btn" data-launcher-action="doctor" data-i18n="launcherDoctor"></button>
+            <button type="button" class="btn" data-launcher-action="repair" data-i18n="launcherRepair"></button>
+            <button type="button" class="btn" data-launcher-action="quit_all" data-i18n="launcherQuitAll"></button></div>
+          <pre id="launcher-doctor" class="launcher-output" hidden></pre>
+        </div></details>
+        <p id="launcher-feedback" class="muted" role="status"></p><p id="launcher-error" class="error" role="alert" hidden></p>
+      </section>
       <section id="cli-help" aria-labelledby="cli-title" hidden>
         <h1 id="cli-title" tabindex="-1">Довідка CLI</h1>
         <p class="cli-intro">Команда <code>cusage</code> входить до застосунку. Вона працює з тими самими акаунтами й лімітами навіть після закриття графічного вікна.</p>
@@ -65,6 +86,13 @@
       </section>
     </main>
   </div>
+  <dialog id="launcher-dialog" aria-labelledby="launcher-dialog-title">
+    <form id="launcher-form"><h2 id="launcher-dialog-title"></h2>
+      <p id="launcher-dialog-help" class="muted" hidden></p>
+      <div id="launcher-fields"></div><p class="error" id="launcher-dialog-error" role="alert" hidden></p>
+      <div class="actions"><button type="button" class="btn" id="launcher-cancel" data-i18n="cancel" autofocus></button><button type="submit" class="btn primary" id="launcher-submit"></button></div>
+    </form>
+  </dialog>
   <dialog id="chat-confirm" aria-labelledby="chat-confirm-title" aria-describedby="chat-confirm-help">
     <h2 id="chat-confirm-title"></h2>
     <p class="muted" id="chat-confirm-help"></p>

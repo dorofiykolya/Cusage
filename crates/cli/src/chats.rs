@@ -110,19 +110,36 @@ pub enum DesktopCommand {
         id: String,
         #[arg(long)]
         json: bool,
+        #[arg(long, value_name = "NAME")]
+        launcher: Option<String>,
     },
     Continue {
         id: String,
         target: String,
         chat: String,
+        #[arg(long, value_name = "NAME")]
+        launcher: Option<String>,
     },
 }
 
 fn desktop_source(row: &desktop_sessions::Session, account: &str, l: &Catalog) -> String {
+    if let Some(name) = &row.launcher {
+        return l.text("desktop_launcher_source").replace("{name}", name);
+    }
     if row.source == "default" {
         l.text("desktop_default").to_owned()
     } else {
         l.text("desktop_profile").replace("{account}", account)
+    }
+}
+
+fn desktop_sessions_for(
+    account: &str,
+    launcher: Option<&str>,
+) -> Result<Vec<desktop_sessions::Session>> {
+    match launcher {
+        Some(name) => desktop_sessions::discover_from_launcher(account, name),
+        None => desktop_sessions::discover(account),
     }
 }
 
@@ -139,8 +156,8 @@ fn desktop_issue<'a>(code: &str, l: &'a Catalog) -> &'a str {
 
 fn desktop(command: DesktopCommand, l: &Catalog) -> Result<()> {
     match command {
-        DesktopCommand::List { id, json } => {
-            let rows = desktop_sessions::discover(&id)?;
+        DesktopCommand::List { id, json, launcher } => {
+            let rows = desktop_sessions_for(&id, launcher.as_deref())?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&rows)?);
             } else if rows.is_empty() {
@@ -161,13 +178,18 @@ fn desktop(command: DesktopCommand, l: &Catalog) -> Result<()> {
                 }
             }
         }
-        DesktopCommand::Continue { id, target, chat } => {
+        DesktopCommand::Continue {
+            id,
+            target,
+            chat,
+            launcher,
+        } => {
             ensure!(
                 io::stdin().is_terminal() && io::stderr().is_terminal(),
                 "{}",
                 l.text("desktop_terminal")
             );
-            let selected = desktop_sessions::discover(&id)?
+            let selected = desktop_sessions_for(&id, launcher.as_deref())?
                 .into_iter()
                 .find(|s| s.id == chat)
                 .with_context(|| l.text("desktop_find_again").to_owned())?;

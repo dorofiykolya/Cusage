@@ -89,6 +89,34 @@ Select the account in the sidebar and open **Overview → Workspace**.
 
 Chat and Claude Code have separate sign-ins. Complete Chat sign-in once per account in each app you use. On later launches the same profile keeps its Chat session until Claude asks you to sign in again.
 
+### Shared Desktop launchers on macOS
+
+Open **Desktop launchers** in the sidebar and create a launcher named `Work`. Choose a coloured letter, a Claude icon with a badge, or your own picture. Choose the default Desktop account for a shortcut to your ordinary Claude sign-in. For a new profile, open the launcher and sign in there. Both windows can stay open. Finder and Spotlight show the launchers in `~/Applications`. Drag a launcher to the Dock for quick access. A running Claude window uses Claude’s own icon.
+
+Each launcher opens its own Desktop account folder. The **Code** tabs share the local `~/.claude` setup, including settings, skills, hooks, memory, local transcript storage and the running session list. Choose this mode for accounts between which you want to share that data. The existing **Open Claude** action on an individual Cusage account uses its isolated profile. A launcher’s name is a label you choose. Check the signed-in address in its window.
+
+```sh
+cusage desktop add Work --icon claude --color 2E9D6A
+cusage desktop add Personal --default
+cusage desktop open Work
+cusage desktop list
+cusage desktop peers
+```
+
+In **Desktop launchers**, you can change an icon, rename a launcher, quit a window, remove its shortcut, and diagnose or repair launchers. Renaming preserves the original profile folder. Removing a shortcut keeps the Desktop data. The CLI’s `quit --all` closes the managed launcher windows and the ordinary Desktop window. Before updating Claude, also close any isolated Cusage windows you opened. Use `remove NAME --delete-data` to move a closed, nondefault profile to Trash after typing its name. The shared Code directory survives either operation. See `cusage desktop --help`.
+
+**Send a message to a running session.** Open a Code session in each launcher. Use `cusage desktop peers` to find the recipient. Ask Claude in the source Code tab to send a specific message to that session. Delivery uses Claude Code’s native session tools where available. To use the optional handoff command, install the plugin in the shared Claude Code setup.
+
+```text
+/plugin marketplace add dorofiykolya/Cusage
+/plugin install account-handoff@cusage
+/account-handoff:handoff Work Ask the release session which tests passed.
+```
+
+**Find a saved conversation.** Open the source Cusage account’s **Chats → Claude Code → Find sessions in Claude Desktop…** view. Choose its launcher under **Search in**. To continue in a dedicated Cusage account, select the conversation and verify the destination window. The CLI accepts the same source with `cusage chats code desktop list work --launcher Work` and `cusage chats code desktop continue work personal DESKTOP_SESSION --launcher Work`.
+
+This macOS feature adapts claude-multi-desktop 0.1.3 under the MIT license. The launcher helper ships inside Cusage. It looks for Claude.app in `/Applications` and `~/Applications` and manages shortcuts in `~/Applications`. [Upstream revision](https://github.com/jackson-cmd/claude-multi-desktop/tree/9e0d41915bf616caeb60208ee8725140deee10d8) · [License](third_party/claude-multi-desktop/LICENSE)
+
 ### Use one project with two accounts
 
 Choose the same project folder in both accounts’ settings. Launch VS Code or Claude Code from the desired account. Both see the files and uncommitted changes in that folder. Each uses its own Claude Code configuration and sign-in. The terminal command `code run` uses the configured project or your current directory. [Claude Code settings](https://code.claude.com/docs/en/settings) · [VS Code command line](https://code.visualstudio.com/docs/configure/command-line)

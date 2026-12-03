@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Cusage",
   "identifier": "app.cusage.desktop",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "build": { "frontendDist": "../../ui" },
   "app": {
     "withGlobalTauri": true,
@@ -15,5 +15,6 @@
     "requireSignedVersion": true, "allowDowngrades": false, "windows": {"installMode":"passive"}
   }},
   "bundle": {"active": true, "icon": ["icons/icon.png","icons/icon.ico","icons/icon.icns"], "category": "Utility",
+    "resources": {"../../third_party/claude-multi-desktop/LICENSE":"licenses/claude-multi-desktop.txt"},
     "macOS": {"entitlements": "Entitlements.plist"}}
 }

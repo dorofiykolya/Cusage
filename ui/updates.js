@@ -33,8 +33,8 @@
 
   function dirty() {
     const inputs = document.querySelectorAll('#workspace form input:not([type=search]), [data-ws-directory]');
-    return CusageChats.busy || [...inputs].some((input) => input.value !== input.defaultValue)
-      || !!document.querySelector('#remove-account-dialog[open], #chat-confirm[open], [data-auth-busy], [data-ws-busy], [data-workspace-busy], #workspace form [type=submit]:disabled, #workspace [data-action]:disabled');
+    return window.CusageLaunchers?.busy || CusageChats.busy || [...inputs].some((input) => input.value !== input.defaultValue)
+      || !!document.querySelector('#remove-account-dialog[open], #chat-confirm[open], #launcher-dialog[open], [data-auth-busy], [data-ws-busy], [data-workspace-busy], #workspace form [type=submit]:disabled, #workspace [data-action]:disabled');
   }
 
   function text(element, value) {

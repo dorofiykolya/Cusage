@@ -1,5 +1,6 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod chats;
+mod multi_desktop;
 mod terminal;
 mod updates;
 mod workspace;
@@ -129,6 +130,9 @@ async fn dispatch(
         let result = (|| -> Result<Value> {
             let auth = app.state::<core::code::signin::SignIn>();
             let mut snapshot = match action.as_str() {
+                key if key.starts_with("desktop_launchers_") => {
+                    return app.state::<multi_desktop::Manager>().perform(key, &params)
+                }
                 key if key.starts_with("chat_") || key.starts_with("code_chat_") => {
                     return app.state::<chats::Picker>().perform(key, &params)
                 }
@@ -182,6 +186,7 @@ fn main() {
         )
         .manage(updates::UpdateState::default())
         .manage(chats::Picker::default())
+        .manage(multi_desktop::Manager::default())
         .manage(core::code::signin::SignIn::default())
         .setup(|_| {
             #[cfg(target_os = "linux")]

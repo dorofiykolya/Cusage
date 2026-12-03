@@ -132,6 +132,14 @@
       commandRow(t.help, cmd('chats --help')),
     ].join(''))}
     ${section(t.sources, sources)}
+    ${section(window.CusageI18n.t('launcherGuide'), [
+      `<p class="muted">${html(window.CusageI18n.t('launcherGuideInfo'))}</p>`,
+      commandRow(window.CusageI18n.t('launcherGuideList'),cmd('desktop list')),
+      commandRow(window.CusageI18n.t('launcherGuideAdd'),cmd('desktop add Work')),
+      commandRow(window.CusageI18n.t('launcherGuideOpen'),cmd('desktop open Work')),
+      commandRow(window.CusageI18n.t('launcherPeers'),cmd('desktop peers')),
+      commandRow(t.help,cmd('desktop --help')),
+    ].join(''))}
     ${section(t.more, [
       commandRow(t.path, data.path),
       commandRow(t.help, cmd('--help')),

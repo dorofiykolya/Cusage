@@ -30,7 +30,6 @@ let toastTimer;
 let panelSignature = '';
 let panelKey = '';
 let accountScroll = 0;
-let helpScroll = null;
 let nativeError = false;
 const codeResults = new Map();
 const usageChecks = new Map();
@@ -105,7 +104,7 @@ function renderAccounts() {
   const list = $('#accounts');
   const term = $('#search').value.trim().toLocaleLowerCase(lang());
   const rows = accounts.filter(a => a.name.toLocaleLowerCase(lang()).includes(term));
-  const markup = rows.map(account => sidebarAccount(account, $('#cli-help').hidden && page !== 'add' && account.id === selectedId)).join('')
+  const markup = rows.map(account => sidebarAccount(account, $('#content').hidden === false && page !== 'add' && account.id === selectedId)).join('')
     || `<p class="rail-note">${term ? t('noMatch') : t('emptyList')}</p>`;
   if (list._markup === markup) return;
   const focusedId = document.activeElement?.closest('[data-select]')?.dataset.select;
@@ -308,6 +307,10 @@ function codeResultHtml(result) {
 
 function render(force = false) {
   renderAccounts();
+  if (!$('#launchers').hidden) {
+    CusageChats.leave();
+    return;
+  }
   if (!$('#cli-help').hidden) {
     CusageChats.leave();
     window.CusageCliGuide?.refresh();
@@ -521,34 +524,43 @@ function pageStart(scroller) {
   return scroller === $('#workspace') ? 0 : scroller.scrollTop + $('#workspace').getBoundingClientRect().top;
 }
 
-function openCliGuide() {
-  const help = $('#cli-help');
-  if (!help.hidden) return;
-  CusageChats.leave();
+const utilityScroll = new Map();
+function openUtility(panelId) {
+  const panel = $(`#${panelId}`);
+  if (!panel.hidden) return false;
   const scroller = workspaceScroller();
-  accountScroll = scroller.scrollTop;
+  if ($('#content').hidden) closeUtility();
+  else accountScroll = scroller.scrollTop;
+  CusageChats.leave();
   $('#content').hidden = true;
   $('#workspace').classList.add('showing-help');
-  help.hidden = false;
-  $('#open-cli-help').setAttribute('aria-current', 'page');
+  panel.hidden = false;
+  $(panelId === 'cli-help' ? '#open-cli-help' : '#open-launchers').setAttribute('aria-current', 'page');
   renderAccounts();
-  window.CusageCliGuide.open();
-  scroller.scrollTop = helpScroll ?? pageStart(scroller);
+  scroller.scrollTop = utilityScroll.get(panelId) ?? pageStart(scroller);
+  return true;
+}
+
+function closeUtility() {
+  const panel = ['cli-help', 'launchers'].map(id => document.getElementById(id)).find(p => !p.hidden);
+  if (!panel) return false;
+  utilityScroll.set(panel.id, workspaceScroller().scrollTop);
+  panel.hidden = true;
+  $(panel.id === 'cli-help' ? '#open-cli-help' : '#open-launchers').removeAttribute('aria-current');
+  $('#content').hidden = false;
+  $('#workspace').classList.remove('showing-help');
+  return true;
+}
+
+function openCliGuide() {
+  if (openUtility('cli-help')) window.CusageCliGuide.open();
 }
 
 function showPage(next, focusInput = false) {
   clearError();
-  const help = $('#cli-help');
-  const fromHelp = !help.hidden;
+  const fromHelp = closeUtility();
   const scroller = workspaceScroller();
   const returning = fromHelp && next === page && panelKey === `${page}/${page === 'add' ? '' : selectedId}`;
-  if (fromHelp) {
-    helpScroll = scroller.scrollTop;
-    help.hidden = true;
-    $('#content').hidden = false;
-    $('#workspace').classList.remove('showing-help');
-    $('#open-cli-help').removeAttribute('aria-current');
-  }
   // A second unconnected row must never look like the owner of a pending browser login.
   const activeTarget = signIn.activeTarget;
   if (activeTarget !== undefined && (next === 'add' || !signIn.confirmed(getAccount()))) {
@@ -568,7 +580,7 @@ $('#search').addEventListener('input', renderAccounts);
 $('#accounts').addEventListener('click', (event) => {
   const item = event.target.closest('[data-select]');
   if (!item) return;
-  const resumeSettings = !$('#cli-help').hidden && item.dataset.select === selectedId && page === 'settings';
+  const resumeSettings = $('#content').hidden && item.dataset.select === selectedId && page === 'settings';
   const resumeChats = page === 'chats' && signIn.confirmed(accounts.find(a => a.id === item.dataset.select));
   remember(item.dataset.select);
   showPage(resumeSettings ? 'settings' : resumeChats ? 'chats' : 'overview');

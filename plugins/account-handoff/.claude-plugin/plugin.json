@@ -1,0 +1,8 @@
+{
+  "name": "account-handoff",
+  "version": "0.4.0",
+  "description": "Find local sessions opened with shared Desktop launchers and hand off a selected task in Claude Code.",
+  "author": { "name": "Cusage contributors" },
+  "repository": "https://github.com/dorofiykolya/Cusage",
+  "license": "MIT"
+}

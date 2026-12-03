@@ -39,6 +39,8 @@ elif args.platform == "macos":
     dest.mkdir(parents=True, exist_ok=True)
     resources = contents / "Resources"
     resources.mkdir(exist_ok=True)
+    (resources / "licenses").mkdir(exist_ok=True)
+    shutil.copy2(root / "third_party/claude-multi-desktop/LICENSE", resources / "licenses/claude-multi-desktop.txt")
     shutil.copy2(root / "crates/desktop/icons/icon.icns", resources / "icon.icns")
     usage = plistlib.loads((root / "crates/desktop/Info.plist").read_bytes())
     with (contents / "Info.plist").open("wb") as fp:
@@ -66,6 +68,8 @@ if args.platform == "macos" and not args.app_bundle:
 shutil.copy2(root / "README.md", stage / "README.md")
 if (root / "LICENSE").exists():
     shutil.copy2(root / "LICENSE", stage / "LICENSE")
+(stage / "licenses").mkdir(exist_ok=True)
+shutil.copy2(root / "third_party/claude-multi-desktop/LICENSE", stage / "licenses/claude-multi-desktop.txt")
 if args.platform == "linux":
     archive = output / (name + ".tar.gz")
     with tarfile.open(archive, "w:gz") as fp:

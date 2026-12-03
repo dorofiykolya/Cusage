@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {openPage} from "./chromium.mjs";
 
-function installFixture(empty) {
+function installFixture(empty, launcherSupport) {
   window.fixtureErrors = [];
   window.addEventListener("error",event => window.fixtureErrors.push(event.message));
   const timestamp = Math.floor(Date.now() / 1000);
@@ -30,6 +30,23 @@ function installFixture(empty) {
   window.__TAURI__ = {core:{invoke:async (command, {action,params} = {}) => {
     if (command !== "dispatch") return {mode:"portable", stage:"idle", current:"test"};
     fixture.calls.push({action,params});
+    if (action === "desktop_launchers_available") return launcherSupport;
+    if (action === "desktop_launchers_list") return structuredClone(fixture.launchers || []);
+    if (action === "desktop_launchers_pick_icon") return "/fixture/river & sea.png";
+    if (action === "desktop_launchers_action") {
+      const {operation,name} = params;
+      const rows = fixture.launchers ||= [];
+      const row = rows.find(r => r.name === name);
+      if (operation === "add") rows.push({name,is_default:params.default,running:false,broken:false});
+      if (operation === "rename") row.name = params.new_name;
+      if (operation === "open") row.running = true;
+      if (operation === "quit") row.running = false;
+      if (operation === "quit_all") rows.forEach(r => { r.running = false; });
+      if (operation === "remove") rows.splice(rows.indexOf(row),1);
+      if (operation === "repair") rows.forEach(r => { r.broken = false; });
+      return {ok:true, output:"<report from " + operation + ">", rows:operation === "peers"
+        ? [{account:"Work",status:"busy",session:"<example task>"}] : undefined};
+    }
     if (action === "auth_start") return fixture.auth = {state:fixture.noCli ? "missing_cli" : "pending",...params};
     if (action === "auth_status") return fixture.auth;
     if (action === "auth_cancel") return fixture.auth = {state:"idle"};
@@ -100,7 +117,7 @@ function readSidebar() {
     overflow:document.documentElement.scrollWidth - window.innerWidth};
 }
 
-async function openDashboard(t, empty = false) {
+async function openDashboard(t, empty = false, launcherSupport = false) {
   const {send,evaluate} = await openPage(t);
   const waitFor = async predicate => {
     for (let attempt = 0; attempt < 100; attempt++) {
@@ -111,7 +128,7 @@ async function openDashboard(t, empty = false) {
     assert.fail("Dashboard did not reach " + predicate + ": " + JSON.stringify(details));
   };
   await send("Page.enable");
-  await send("Page.addScriptToEvaluateOnNewDocument",{source:`(${installFixture})(${empty})`});
+  await send("Page.addScriptToEvaluateOnNewDocument",{source:`(${installFixture})(${empty}, ${launcherSupport})`});
   await send("Page.navigate",{url:new URL("../ui/index.html",import.meta.url).href});
   await send("Page.bringToFront");
   await waitFor(empty ? `!!document.querySelector('[data-auth="start"]')` :
@@ -598,7 +615,9 @@ async function openChats(t) {
       if (action === "chat_continue") return fixture.handoff || null;
       if (action === "code_chat_desktop_discover") {
         if (fixture.holdDesktop) await new Promise(resolve => {fixture.finishDesktop = resolve;});
-        return {items:structuredClone(fixture.desktop),can_continue:!fixture.desktopReadOnly};
+        const shared = (fixture.launcherSessions || {})[params.launcher];
+        return {items:structuredClone(shared || fixture.desktop),can_continue:!fixture.desktopReadOnly,
+          launchers:Object.keys(fixture.launcherSessions || {})};
       }
       if (action === "code_chat_desktop_continue") {
         if (fixture.desktopError) throw new Error(fixture.desktopError);
@@ -968,4 +987,103 @@ test("Desktop source discovery stays scoped through account changes and reports 
   assert.equal(await evaluate('document.querySelector("#chat-target")'),null);
   assert.equal(await last("code_chat_desktop_continue"),undefined);
   assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
+test("Desktop launcher commands use the chosen shared profile and explicit confirmations", {timeout:45000}, async t => {
+  const {evaluate,waitFor,send} = await openDashboard(t, false, true);
+  const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const op = (cmd, name) => `[data-launcher-action="${cmd}"]${name ? `[data-name="${name}"]` : ''}`;
+  const last = operation => evaluate(`fixture.calls.filter(c => c.action === "desktop_launchers_action" && c.params.operation === ${JSON.stringify(operation)}).at(-1)?.params || null`);
+  const rowNames = () => evaluate('fixture.launchers.map(r => r.name)');
+  const submit = async () => {
+    await click('#launcher-submit');
+    await waitFor('!document.querySelector("#launcher-dialog").open && !CusageLaunchers.busy');
+  };
+  await evaluate(`fixture.launchers = [{name:"Work",running:true,is_default:false,broken:false},
+    {name:"Main",running:false,is_default:true,broken:false},{name:"Old",running:false,is_default:false,broken:true}]`);
+  await click('#open-launchers');
+  await waitFor('document.querySelectorAll(".launcher-row").length === 3');
+  assert.equal(await evaluate('document.querySelector("#content").hidden && !document.querySelector("#accounts [aria-current]")'),true);
+  assert.equal(await evaluate(`document.querySelector('${op('open','Old')}').disabled`),true);
+  await click(op('add'));
+  await evaluate(`document.querySelector('#launcher-name').value = 'Test Work'; document.querySelector('#launcher-default').checked = true;
+    document.querySelector('#launcher-style').value = 'image'; document.querySelector('#launcher-style').dispatchEvent(new Event('change',{bubbles:true}));`);
+  await click('#launcher-picture');
+  await waitFor("document.querySelector('#launcher-file').textContent === 'river & sea.png'");
+  await evaluate("fixture.poll()");
+  assert.equal(await evaluate("document.querySelector('#launcher-name').value"),"Test Work");
+  await submit();
+  assert.deepEqual(await last('add'),{operation:'add',name:'Test Work',default:true,icon:'/fixture/river & sea.png'});
+  await click(op('rename','Test Work'));
+  await evaluate("document.querySelector('#launcher-name').value = 'Personal'");
+  await submit();
+  assert.ok((await rowNames()).includes("Personal"));
+  await click(op('icon','Personal'));
+  await evaluate("document.querySelector('#launcher-style').value = 'claude'; document.querySelector('#launcher-custom-color').click(); document.querySelector('#launcher-color').value = '#112233'");
+  await submit();
+  assert.deepEqual(await last('icon'),{operation:'icon',name:'Personal',icon:'claude',color:'112233'});
+  await click(op('open','Personal'));
+  await waitFor("fixture.launchers.find(r=>r.name === 'Personal').running && !CusageLaunchers.busy");
+  await click(op('quit','Personal'));
+  await click('#launcher-cancel');
+  assert.equal(await last('quit'),null);
+  await click(op('quit','Personal'));
+  await submit();
+  assert.deepEqual(await last('quit'),{operation:'quit',name:'Personal'});
+  await click(op('peers'));
+  await waitFor("document.querySelector('#launcher-peers td')?.textContent === '<example task>'");
+  await click('#launcher-maintenance summary');
+  await click(op('doctor'));
+  await waitFor("document.querySelector('#launcher-doctor').textContent === '<report from doctor>'");
+  await click(op('repair'));
+  await submit();
+  assert.equal(await evaluate('fixture.launchers.some(r=>r.broken)'),false);
+  await click(op('quit_all'));
+  await click('#launcher-cancel');
+  assert.equal(await last('quit_all'),null);
+  await click(op('quit_all'));
+  await submit();
+  assert.equal(await evaluate('fixture.launchers.some(r=>r.running)'),false);
+  await click(op('remove','Personal'));
+  await waitFor("document.querySelector('#launcher-dialog-help').textContent.includes('Personal')");
+  await click('#launcher-cancel');
+  assert.ok((await rowNames()).includes("Personal"));
+  await click(op('remove','Personal'));
+  await submit();
+  assert.deepEqual(await last('remove'),{operation:'remove',name:'Personal'});
+  assert.equal((await rowNames()).includes("Personal"),false);
+  await send('Emulation.setDeviceMetricsOverride',{width:320,height:840,deviceScaleFactor:1,mobile:false});
+  for (const language of ['en','es','pt','it','de','uk','fr']) {
+    await evaluate(`{ const l=document.querySelector('#language-choice'); l.value=${JSON.stringify(language)}; l.dispatchEvent(new Event('change')); }`);
+    await waitFor(`document.documentElement.lang === ${JSON.stringify(language)}`);
+    assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"),true, language);
+    assert.equal(await evaluate("document.querySelector('#launcher-title').textContent === CusageI18n.t('launcherTitle')"),true);
+  }
+  await click('#open-cli-help');
+  await waitFor(`document.querySelector('#cli-help').checkVisibility() && !![...document.querySelectorAll('#cli-help code')].find(n => n.textContent==='cusage desktop peers')`);
+  await click('[data-select="medium"]');
+  await waitFor('!document.querySelector("#content").hidden');
+  assert.deepEqual(await evaluate('fixtureErrors'),[]);
+});
+
+test("Desktop launcher navigation is hidden on unsupported platforms", async t => {
+  const {evaluate} = await openDashboard(t);
+  assert.equal(await evaluate('document.querySelector("#open-launchers").checkVisibility()'), false);
+  assert.equal(await evaluate('fixture.calls.some(c=>c.action==="desktop_launchers_list")'),false);
+});
+
+test("changing the Desktop launcher source clears previous chat selections and scopes refresh", async t => {
+  const {evaluate,waitFor,click,last} = await openChats(t);
+  await evaluate('fixture.launcherSessions = {Studio:[{id:"studio-chat",title:"Studio conversation",project:"/fixture",source:"launcher",launcher:"Studio"}]}');
+  await click('#chat-desktop');
+  await waitFor('!!document.querySelector("#chat-launcher-source")');
+  await click('[data-chat-id="desktop-one"]');
+  await evaluate('const source = document.querySelector("#chat-launcher-source"); source.value="Studio"; source.dispatchEvent(new Event("change",{bubbles:true}))');
+  await waitFor('!!document.querySelector("[data-chat-id=studio-chat]")');
+  assert.deepEqual(await last("code_chat_desktop_discover"), {id:"medium",launcher:"Studio"});
+  assert.equal(await evaluate('!!document.querySelector("[data-chat-id=desktop-one], [data-chat-id]:checked")'),false);
+  assert.match(await evaluate('document.querySelector("#chat-rows").textContent'),/Studio/);
+  await click('#chat-refresh');
+  await waitFor('!document.querySelector("#chat-refresh").disabled');
+  assert.deepEqual(await last("code_chat_desktop_discover"), {id:"medium",launcher:"Studio"});
 });

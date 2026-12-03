@@ -5,6 +5,7 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 mod account_info;
 mod chats;
 mod locale;
+mod multi_desktop;
 use cusage_core::{self as core, Account};
 use locale::{Catalog, LANGUAGES};
 use std::io::{self, IsTerminal, Write};
@@ -63,6 +64,10 @@ enum Cmd {
     Chats {
         #[command(subcommand)]
         command: chats::ChatCommand,
+    },
+    Desktop {
+        #[command(subcommand)]
+        command: multi_desktop::DesktopCommand,
     },
     Browser {
         #[command(subcommand)]
@@ -375,6 +380,7 @@ fn run(command: Cmd, l: &Catalog) -> Result<()> {
             }
         }
         Cmd::Chats { command } => chats::run(command, l)?,
+        Cmd::Desktop { command } => multi_desktop::run(command, l)?,
         Cmd::Browser { command } => match command {
             BrowserCmd::Setup => {
                 let dir = core::integration::export_extension()?;
