@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::fs::File;
-use std::io::{BufRead, BufReader, Read, Seek, Write};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use uuid::Uuid;
 
 #[derive(Deserialize)]
@@ -119,10 +119,53 @@ fn read(reader: &mut impl BufRead, session: &str) -> Result<Option<Line>> {
     }))
 }
 
+/// A literal JSONL append can be checked without rereading a long history.
+/// If a last-prompt references a graph node, verify it in the shared prefix.
+pub(super) fn shutdown_extension(file: &mut File, id: &str, offset: u64) -> Result<bool> {
+    fn check(file: &mut File, id: &str, offset: u64) -> Result<bool> {
+        if offset == 0 {
+            return Ok(false);
+        }
+        file.seek(SeekFrom::Start(offset - 1))?;
+        let mut end = [0];
+        file.read_exact(&mut end)?;
+        if end[0] != b'\n' {
+            return Ok(false);
+        }
+        let mut tail = BufReader::new(&mut *file);
+        let mut leaves = HashSet::new();
+        while let Some(line) = read(&mut tail, id)? {
+            if !line.bound || !line.shutdown {
+                return Ok(false);
+            }
+            leaves.extend(line.leaf);
+        }
+        if !leaves.is_empty() {
+            file.rewind()?;
+            let mut prefix = BufReader::new(file.take(offset));
+            while let Some(line) = read(&mut prefix, id)? {
+                if let Some(node) = line.graph_node {
+                    leaves.remove(&node);
+                    if leaves.is_empty() {
+                        break;
+                    }
+                }
+            }
+        }
+        Ok(leaves.is_empty())
+    }
+    // Legacy or unrecognized records still follow the normal update path.
+    match check(file, id, offset) {
+        Err(e) if e.to_string() == CONFLICT => Ok(false),
+        result => result,
+    }
+}
+
 pub(super) struct Matches {
     pub left: bool,
     pub right: bool,
     pub right_adds_turn: bool,
+    pub left_adds_non_shutdown: bool,
 }
 
 /// Common records (including unknown types) must be byte-identical. Only the
@@ -144,6 +187,7 @@ pub(super) fn join(
         left: true,
         right: true,
         right_adds_turn: false,
+        left_adds_non_shutdown: false,
     };
     let mut nodes = HashSet::new();
     let mut shared_turn = false;
@@ -177,6 +221,7 @@ pub(super) fn join(
             matches.right_adds_turn |= line.turn && !take_x && take_y;
         }
         output.write_all(&line.bytes)?;
+        matches.left_adds_non_shutdown |= take_x && !take_y && !line.shutdown;
         matches.left &= take_x;
         matches.right &= take_y;
         if take_x {
@@ -227,6 +272,31 @@ mod tests {
         let mut out = Vec::new();
         let matches = join(SESSION, &mut a, &mut b, &mut out)?;
         Ok((String::from_utf8(out)?, matches))
+    }
+
+    #[test]
+    fn only_proven_bookkeeping_is_silent_after_a_literal_prefix() -> Result<()> {
+        let prefix = turn(SESSION, FIRST, "shared")
+            + &row(json!({"type":"system","uuid":TIP,"sessionId":SESSION}));
+        let check = |tail: &str| -> Result<bool> {
+            let mut file = tempfile::tempfile()?;
+            file.write_all(prefix.as_bytes())?;
+            file.write_all(tail.as_bytes())?;
+            shutdown_extension(&mut file, SESSION, prefix.len() as u64)
+        };
+        let known = shutdown();
+        assert!(check(&known)?);
+        for changed in [
+            known.replace(TIP, NEXT),
+            known.replace(SESSION, PARENT),
+            known.trim_end().into(),
+            row(json!({"type":"future-state","sessionId":SESSION})),
+            row(json!({"type":"cost-state","sessionId":SESSION,"totalCostUSD":"malformed"})),
+            known + &turn(SESSION, NEXT, "next"),
+        ] {
+            assert!(!check(&changed)?);
+        }
+        Ok(())
     }
 
     #[test]

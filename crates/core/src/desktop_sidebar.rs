@@ -422,7 +422,9 @@ impl Batch<'_> {
         });
         let expected = target.map(chats::Entry::metadata).transpose()?;
         let stage = match target {
-            Some(target) => needs_transcript(&dest, &mut chat, target, owner.is_some())?,
+            Some(target) => {
+                needs_transcript(&dest, &mut chat, target, owner.is_some(), !self.apply)?
+            }
             None => {
                 ensure!(owner.is_none(), CONFLICT);
                 true
@@ -558,6 +560,7 @@ fn needs_transcript(
     source: &mut Resolved,
     target: &chats::Entry,
     owned: bool,
+    preview: bool,
 ) -> Result<bool> {
     ensure!(
         target.bucket == source.bucket && !has_sidecars(target)?,
@@ -591,7 +594,7 @@ fn needs_transcript(
         if !matches.left && !matches.right {
             source.transcript = merged;
         }
-        return Ok(!matches.right);
+        return Ok(!matches.right && (!preview || matches.left_adds_non_shutdown));
     }
     if meta.len() > 0 && meta.len() < source_len {
         let mut boundary = [0u8; 2];
@@ -601,6 +604,17 @@ fn needs_transcript(
             .seek(SeekFrom::Start(meta.len() - 1))?;
         source.transcript.as_file_mut().read_exact(&mut boundary)?;
         ensure!(boundary.contains(&b'\n'), CONFLICT);
+        if preview
+            && owned
+            && chats::shutdown_merge::shutdown_extension(
+                source.transcript.as_file_mut(),
+                &source.transcript_id,
+                meta.len(),
+            )?
+        {
+            ensure!(chats::unchanged(&meta, &target.metadata()?), chats::CHANGED);
+            return Ok(false);
+        }
     }
     ensure!(chats::unchanged(&meta, &target.metadata()?), chats::CHANGED);
     Ok(meta.len() < source_len)

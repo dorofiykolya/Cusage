@@ -158,6 +158,79 @@ fn publishes_only_eligible_histories_and_fast_forwards_without_replacing_native_
 }
 
 #[test]
+fn shutdown_cost_records_do_not_trigger_a_restart_but_follow_new_messages() -> Result<()> {
+    for cost_at_end in [true, false] {
+        let f = Fixture::new()?;
+        let id = Uuid::new_v4().to_string();
+        let item = || chats::sync::Item {
+            id: id.clone(),
+            title: "Local chat".into(),
+            state: "current".into(),
+            source: "A".into(),
+            target: "B".into(),
+            at: 0,
+        };
+        let turn = |uuid: Uuid, parent: Option<Uuid>, role: &str, text: &str| {
+            format!(
+                "{}\n",
+                json!({"type":role,"uuid":uuid.to_string(),"parentUuid":parent.map(|p| p.to_string()),
+                    "sessionId":id,"cwd":f.root.path(),"message":{"role":role,"content":text}})
+            )
+        };
+        let first_id = Uuid::new_v4();
+        let reply_id = Uuid::new_v4();
+        let first = turn(first_id, None, "user", "First question");
+        let reply = turn(reply_id, Some(first_id), "assistant", "First reply");
+        let cost = format!(
+            "{}\n",
+            json!({"type":"cost-state","sessionId":id,"totalCostUSD":0.12,"samples":[1,2]})
+        );
+        let native = f.chat(&id, false);
+        fs::create_dir_all(native.parent().unwrap())?;
+        let existing = format!("{first}{reply}");
+        fs::write(&native, &existing)?;
+        let card = f.put_card(&f.org, &item(), json!({"customTitle":"My title"}))?;
+        let card_bytes = fs::read(&card)?;
+        let receipt = HashMap::from([(id.clone(), local_stem(&card).unwrap().to_owned())]);
+        let run = |apply| {
+            f.batch(&receipt, apply)
+                .run([item()].into_iter(), |_| Ok(true), |_, _| Ok(()))
+        };
+        let managed = f.chat(&id, true);
+        let with_cost = if cost_at_end {
+            format!("{first}{reply}{cost}")
+        } else {
+            format!("{first}{cost}{reply}")
+        };
+        fs::write(&managed, &with_cost)?;
+        let native_meta = fs::metadata(&native)?;
+        for _ in 0..2 {
+            let plan = run(false)?;
+            assert_eq!((plan.ready, plan.changed, plan.skipped.len()), (1, 0, 0));
+            assert_eq!(fs::read_to_string(&native)?, existing);
+            assert!(chats::unchanged(&native_meta, &fs::metadata(&native)?));
+            assert_eq!(fs::read(&card)?, card_bytes);
+        }
+
+        let follow_up = turn(Uuid::new_v4(), Some(reply_id), "user", "Follow-up");
+        let canonical = format!("{with_cost}{follow_up}");
+        fs::write(&managed, &canonical)?;
+        let plan = run(false)?;
+        assert_eq!((plan.ready, plan.changed, plan.skipped.len()), (1, 1, 0));
+        assert_eq!(fs::read_to_string(&native)?, existing);
+        let applied = run(true)?;
+        assert_eq!(
+            (applied.ready, applied.changed, applied.skipped.len()),
+            (1, 1, 0)
+        );
+        assert_eq!(fs::read_to_string(&native)?, canonical);
+        assert_eq!(fs::read(&card)?, card_bytes);
+        assert_eq!(run(false)?.changed, 0);
+    }
+    Ok(())
+}
+
+#[test]
 fn preserves_hidden_foreign_and_ambiguous_records_and_remembers_existing_native_ids() -> Result<()>
 {
     let f = Fixture::new()?;
