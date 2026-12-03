@@ -2,6 +2,7 @@
 (() => {
   const guides = {
     en: {
+      guideZoomKeys: 'Hold {key} and press + to enlarge the interface, − to make it smaller, or 0 to reset it.',
       guideTitle: 'How to use Cusage',
       guideOpen: 'How to use this',
       guideChoose: 'What would you like to do?',
@@ -59,6 +60,7 @@
       guideWorkspaceAlt: 'Workspace settings with the project path and controls to choose and save the folder.',
     },
     es: {
+      guideZoomKeys: 'Mantén pulsada la tecla {key} y pulsa + para ampliar la interfaz, − para reducirla o 0 para volver al tamaño original.',
       guideTitle: 'Cómo usar Cusage',
       guideOpen: 'Cómo se usa',
       guideChoose: '¿Qué quieres hacer?',
@@ -116,6 +118,7 @@
       guideWorkspaceAlt: 'Configuración del espacio de trabajo con la ruta del proyecto y los botones para elegir y guardar la carpeta.',
     },
     pt: {
+      guideZoomKeys: 'Mantenha {key} premida e prima + para ampliar a interface, − para a reduzir ou 0 para voltar ao tamanho original.',
       guideTitle: 'Como usar o Cusage',
       guideOpen: 'Como utilizar',
       guideChoose: 'O que pretende fazer?',
@@ -173,6 +176,7 @@
       guideWorkspaceAlt: 'Definições do espaço de trabalho com o caminho do projeto e os botões para escolher e guardar a pasta.',
     },
     it: {
+      guideZoomKeys: 'Tieni premuto {key} e premi + per ingrandire l’interfaccia, − per ridurla o 0 per tornare alle dimensioni originali.',
       guideTitle: 'Come usare Cusage',
       guideOpen: 'Come si usa',
       guideChoose: 'Cosa vuoi fare?',
@@ -230,6 +234,7 @@
       guideWorkspaceAlt: 'Impostazioni dell’area di lavoro con il percorso del progetto e i pulsanti per scegliere e salvare la cartella.',
     },
     de: {
+      guideZoomKeys: 'Halte {key} gedrückt und drücke + zum Vergrößern, − zum Verkleinern oder 0 für die ursprüngliche Größe.',
       guideTitle: 'Cusage verwenden',
       guideOpen: 'Anleitung anzeigen',
       guideChoose: 'Was möchtest du tun?',
@@ -287,6 +292,7 @@
       guideWorkspaceAlt: 'Arbeitsbereichseinstellungen mit Projektpfad und Schaltflächen zum Auswählen und Speichern des Ordners.',
     },
     uk: {
+      guideZoomKeys: 'Утримуйте {key} і натисніть +, щоб збільшити інтерфейс, −, щоб зменшити, або 0, щоб повернути звичайний розмір.',
       guideTitle: 'Як користуватися',
       guideOpen: 'Показати інструкцію',
       guideChoose: 'Що ви хочете зробити?',
@@ -344,6 +350,7 @@
       guideWorkspaceAlt: 'Налаштування робочого простору зі шляхом до проєкту й кнопками вибору та збереження папки.',
     },
     fr: {
+      guideZoomKeys: 'Maintenez {key} et appuyez sur + pour agrandir l’interface, sur − pour la réduire ou sur 0 pour revenir à la taille initiale.',
       guideTitle: 'Utiliser Cusage',
       guideOpen: 'Mode d’emploi',
       guideChoose: 'Que souhaitez-vous faire ?',

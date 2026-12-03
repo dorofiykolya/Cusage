@@ -20,6 +20,8 @@ The GUI and CLI come together. Select **CLI guide** in the left menu. The guide 
 
 For a visual walkthrough, open **How to use Cusage** in the sidebar or **How to use this** beside a control. Pick a task to see its steps with screenshots in your language. Click a picture to enlarge it and press Escape to close it. **Back** returns to the screen you were on. The guide works offline, including before you connect your first account. On macOS it also shows how to open two Desktop accounts and continue a saved Code chat under another subscription.
 
+To make the whole interface easier to read, hold **⌘** on macOS or **Ctrl** on Windows and Linux. Press **+** to zoom in, **−** to zoom out or **0** to return to the original size.
+
 **Homebrew on macOS**
 
 ```sh

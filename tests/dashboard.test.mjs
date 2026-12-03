@@ -3,6 +3,22 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {openPage} from "./chromium.mjs";
 
+function assertContrast(foreground, background, minimum, label) {
+  // Computed opaque sRGB colors from the rendered page. Convert to linear light.
+  function luminance(color) {
+    const [, ...channels] = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(color) || [];
+    assert.equal(channels.length,3,label + " expected an opaque sRGB color: " + color);
+    const [r,g,b] = channels.map(value => {
+      const channel = Number(value) / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  const a = luminance(foreground), b = luminance(background);
+  const ratio = (Math.max(a,b) + 0.05) / (Math.min(a,b) + 0.05);
+  assert.ok(ratio >= minimum,`${label}: ${ratio.toFixed(2)}:1, expected at least ${minimum}:1`);
+}
+
 function installFixture(empty, launcherSupport) {
   window.fixtureErrors = [];
   window.addEventListener("error",event => window.fixtureErrors.push(event.message));
@@ -170,12 +186,13 @@ test("dark quota bars follow the sidebar thresholds on a darker workspace", asyn
   await waitFor(`document.documentElement.dataset.theme === "dark" && document.querySelectorAll(".meter").length === 4`);
   const samples = await evaluate(`Array.from(document.querySelectorAll(".meter progress"), bar => {
     const ring = document.querySelector('.quota-ring[data-level="' + bar.dataset.level + '"]');
-    return [bar.value,bar.dataset.level,getComputedStyle(bar).color,getComputedStyle(ring,"::before").backgroundImage];
+    return [bar.value,bar.dataset.level,getComputedStyle(bar).color,getComputedStyle(ring,"::before").backgroundImage,getComputedStyle(bar).backgroundColor];
   })`);
   assert.deepEqual(samples.map(([value,level]) => [value,level]), [[46,"high"],[45,"medium"],[15,"low"]]);
   assert.equal(new Set(samples.map(sample => sample[2])).size,3);
-  for (const [,level,fill,ring] of samples) {
+  for (const [,level,fill,ring,track] of samples) {
     assert.ok(ring.includes(fill),level + " fill must match its ring");
+    assertContrast(fill,track,3,level + " quota fill against its track");
     const channels = fill.match(/\d+/g).map(Number);
     assert.ok(Math.max(...channels) > Math.min(...channels),level + " fill must have color");
   }
@@ -191,6 +208,45 @@ test("dark quota bars follow the sidebar thresholds on a darker workspace", asyn
   const light = await evaluate(`Array.from(document.querySelectorAll(".meter progress"),bar => getComputedStyle(bar).color)`);
   assert.notEqual(light[0],light[1]);
   assert.equal(light[1],light[2],"light theme retains its weekly color for model windows");
+});
+
+test("dark text, keyboard focus and primary actions remain legible", async t => {
+  const {send,evaluate,waitFor} = await openDashboard(t,false,true);
+  await send("Emulation.setEmulatedMedia",{features:[
+    {name:"prefers-color-scheme",value:"dark"}, {name:"forced-colors",value:"none"}
+  ]});
+  await evaluate('document.querySelector(\'[data-select="medium"]\').click()');
+  await waitFor('document.documentElement.dataset.theme === "dark" && document.querySelector(".meter .timestamp")?.checkVisibility()');
+
+  async function colors(selector, background, property = "color", pseudo = null) {
+    return evaluate(`(() => {
+      const node = document.querySelector(${JSON.stringify(selector)});
+      if (!node?.checkVisibility()) throw Error("Missing visible contrast sample " + ${JSON.stringify(selector)});
+      let surface = document.querySelector(${JSON.stringify(background)});
+      while (getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)") surface = surface.parentElement;
+      return [getComputedStyle(node, ${JSON.stringify(pseudo)})[${JSON.stringify(property)}], getComputedStyle(surface).backgroundColor];
+    })()`);
+  }
+  const selected = ".account[aria-current=page]";
+  for (const [selector,surface] of [
+    [selected + " .quota-reading",selected], [selected + " .quota-reading b",selected],
+    [".meter .timestamp",".meter"], [".meter .source",".meter"]
+  ]) {
+    assertContrast(...await colors(selector,surface),7,selector);
+  }
+  assertContrast(...await colors(selected,".rail","borderTopColor"),3,"selected account border");
+  assertContrast(...await colors("#search",".search","color","::placeholder"),4.5,"search placeholder");
+  await evaluate('document.querySelector("#search").focus()');
+  assert.notEqual(await evaluate('getComputedStyle(document.querySelector(".search")).outlineStyle'),"none");
+  assertContrast(...await colors(".search",".rail","outlineColor"),3,"focused search outline");
+
+  await evaluate('document.querySelector("#open-launchers").click()');
+  const action = '#launchers [data-launcher-action="add"]';
+  await waitFor('document.querySelector("#open-launchers").getAttribute("aria-current") === "page" && !CusageLaunchers.busy');
+  assertContrast(...await colors("#open-launchers","#open-launchers"),4.5,"selected navigation");
+  const [text,fill] = await colors(action,action);
+  assertContrast(text,fill,4.5,"primary action");
+  assert.ok(new Set(fill.match(/\d+/g)).size > 1,"primary action has a colored fill");
 });
 
 test("sidebar rings, narrow translated layouts, and keyboard state across polls", {timeout:45000}, async t => {

@@ -15,10 +15,10 @@ function pointToGuideControl(control) {
   const article = $('#guide-article');
   const dialog = $('#guide-image-dialog');
   const images = {
-    signin: ['Account', 1068, 372], quota: ['Quota', 1068, 618],
-    'launcher-setup': ['LauncherSetup', 848, 700], launchers: ['Launchers', 1068, 470],
-    chats: ['DesktopChats', 1068, 330], verify: ['Verify', 1068, 510],
-    workspace: ['Workspace', 1016, 320]
+    signin: ['Account', 1068, 378], quota: ['Quota', 1068, 630],
+    'launcher-setup': ['LauncherSetup', 848, 752], launchers: ['Launchers', 1068, 480],
+    chats: ['DesktopChats', 1068, 332], verify: ['Verify', 1068, 524],
+    workspace: ['Workspace', 1016, 322]
   };
   // Each key places the illustration directly after the step that it demonstrates.
   const topics = {
@@ -72,6 +72,7 @@ function pointToGuideControl(control) {
 
   function translate() {
     if (panel.hidden) return;
+    $('#guide-zoom-keys').textContent = t('guideZoomKeys', {key:navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'});
     if (!available(topic)) topic = 'account';
     topicSelect.replaceChildren(...Object.keys(topics).filter(available).map(id =>
       new Option(label(topics[id].prefix, 'Title'), id)));

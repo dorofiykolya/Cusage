@@ -30,7 +30,7 @@
 .ws-path {
   max-block-size: 6lh;
   overflow: auto;
-  font-size: 13px;
+  font-size: var(--text-control);
   line-height: 1.45;
   color: var(--muted);
   overflow-wrap: anywhere;
