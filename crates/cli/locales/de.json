@@ -261,5 +261,15 @@
   "sync_event_count": "Änderungen",
   "sync_need_accounts": "Verbinde ein Claude-Code-Konto, bevor du die Synchronisierung einrichtest.",
   "sync_missing": "In diesem Profil nicht gefunden",
-  "sync_deleted": "In diesem Profil gelöscht"
+  "sync_deleted": "In diesem Profil gelöscht",
+  "desktop.bind-window": "Offenes Desktop-Fenster verknüpfen",
+  "arg.confirm": "Fenster mit der aktuellen Bestätigung aus --json verknüpfen",
+  "bind_empty": "Kein anderes geöffnetes Cusage-Fenster passt zu {account} und dessen Organisation. Öffne nach der Anmeldung Code in diesem Fenster und versuche es erneut.",
+  "bind_done": "Desktop-Fenster mit {account} verknüpft.",
+  "bind_detail": "In diesem Fenster ist {account} angemeldet. Cusage verwendet es künftig für {account} und weist dessen bisheriges Desktop-Profil {owner} zu. Beide Fenster behalten ihre Chats und Anmeldungen.",
+  "bind_owner": "Aktuelle Fensterzuordnung",
+  "bind_choose": "Fensternummer eingeben (Eingabetaste zum Abbrechen).",
+  "bind_question": "Dieses Fenster verknüpfen? [j/N]",
+  "bind_script": "Passende Fenster mit --json anzeigen und die Bestätigung des gewählten Fensters an --confirm übergeben.",
+  "bind_invalid": "Wähle eine Nummer aus der Liste."
 }

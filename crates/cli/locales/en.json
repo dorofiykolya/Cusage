@@ -261,5 +261,15 @@
   "sync_event_count": "Changes",
   "sync_need_accounts": "Connect a Claude Code account before setting up sync.",
   "sync_missing": "Missing from this profile",
-  "sync_deleted": "Deleted in this profile"
+  "sync_deleted": "Deleted in this profile",
+  "desktop.bind-window": "Link an open Desktop window",
+  "arg.confirm": "Link the window using its current receipt from --json",
+  "bind_empty": "No other open Cusage window matches {account} and its organization. If you just signed in, open Code in that window and try again.",
+  "bind_done": "Desktop window linked to {account}.",
+  "bind_detail": "This window is signed in as {account}. Cusage will use it for {account} and assign that account’s previous Desktop profile to {owner}. Both windows keep their chats and sign-ins.",
+  "bind_owner": "Window currently assigned to",
+  "bind_choose": "Enter the window number (Enter to cancel).",
+  "bind_question": "Link this window? [y/N]",
+  "bind_script": "Preview matching windows with --json, then pass a receipt using --confirm.",
+  "bind_invalid": "Choose a number from the list."
 }

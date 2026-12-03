@@ -1906,5 +1906,23 @@
     "Unbekannte Desktop-Starteraktion",
     "Невідома дія з ярликом Desktop",
     "Action de lanceur Desktop inconnue"
+  ],
+  "The selected Desktop window changed. Find its window again": [
+    "The selected Desktop window changed. Find its window again",
+    "La ventana de Desktop seleccionada ha cambiado. Vuelve a buscarla.",
+    "A janela do Desktop selecionada mudou. Procure-a novamente.",
+    "La finestra Desktop selezionata è cambiata. Cercala di nuovo.",
+    "Das ausgewählte Desktop-Fenster hat sich geändert. Suche es erneut.",
+    "Вибране вікно Desktop змінилося. Знайдіть його ще раз.",
+    "La fenêtre Desktop choisie a changé. Relancez la recherche."
+  ],
+  "Binding a signed-in Desktop window is available on macOS only": [
+    "Binding a signed-in Desktop window is available on macOS only",
+    "La vinculación de una ventana de Desktop con sesión iniciada está disponible solo en macOS.",
+    "A vinculação de uma janela do Desktop com sessão iniciada está disponível apenas no macOS.",
+    "Il collegamento di una finestra Desktop autenticata è disponibile solo su macOS.",
+    "Die Verknüpfung eines angemeldeten Desktop-Fensters ist nur unter macOS verfügbar.",
+    "Прив’язка авторизованого вікна Desktop доступна лише на macOS.",
+    "L’association d’une fenêtre Desktop connectée est disponible uniquement sur macOS."
   ]
 }

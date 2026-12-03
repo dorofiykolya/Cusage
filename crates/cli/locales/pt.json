@@ -261,5 +261,15 @@
   "sync_event_count": "Alterações",
   "sync_need_accounts": "Ligue uma conta do Claude Code antes de configurar a sincronização.",
   "sync_missing": "Ausente neste perfil",
-  "sync_deleted": "Excluída deste perfil"
+  "sync_deleted": "Excluída deste perfil",
+  "desktop.bind-window": "Vincular uma janela aberta do Desktop",
+  "arg.confirm": "Vincular a janela com o comprovativo atual de --json",
+  "bind_empty": "Nenhuma outra janela aberta pelo Cusage corresponde a {account} e à sua organização. Se acabou de iniciar sessão, abra Code nessa janela e tente novamente.",
+  "bind_done": "Janela do Desktop vinculada a {account}.",
+  "bind_detail": "Esta janela tem sessão iniciada como {account}. O Cusage vai usá-la para {account} e atribuir o perfil Desktop anterior dessa conta a {owner}. Cada janela mantém as conversas e a sessão.",
+  "bind_owner": "Janela atualmente atribuída a",
+  "bind_choose": "Introduza o número da janela (Enter para cancelar).",
+  "bind_question": "Vincular esta janela? [s/N]",
+  "bind_script": "Consulte as janelas com --json e passe o comprovativo da janela escolhida com --confirm.",
+  "bind_invalid": "Escolha um número da lista."
 }

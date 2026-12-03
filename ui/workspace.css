@@ -22,6 +22,17 @@
   gap: 12px;
   overflow-wrap: anywhere;
 }
+html:not([data-desktop-launchers]) .ws-binding-action {
+  display: none;
+}
+#binding-picker:not([hidden]) {
+  display: grid;
+  gap: 6px;
+  margin-block-start: 12px;
+}
+#binding-window {
+  max-width: 100%;
+}
 .ws-signin-help {
   font-size: var(--text-control);
   line-height: 1.5;

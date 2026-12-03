@@ -78,11 +78,44 @@
     toast(`${label(result.target === 'web' ? 'web' : 'desktop')} · ${account.verified_email || account.name}`);
     window.dispatchEvent(new Event('cusage-desktop-opened'));
   }
+  async function linkWindow(account, section) {
+    const id = account.id;
+    const rows = await dispatch('workspace_binding_candidates', {id});
+    if (!Array.isArray(rows) || rows.some(row => !row?.owner_id || !row.owner_name || !row.receipt)) {
+      throw new Error(t('badResponse'));
+    }
+    if (!visibleSection(section)) return;
+    const dialog = document.getElementById('desktop-binding');
+    const picker = document.getElementById('binding-window');
+    const name = account.verified_email || account.name;
+    picker.replaceChildren(...rows.map((row,index) => new Option(`${row.owner_name} (${row.owner_id})`, String(index))));
+    document.getElementById('binding-picker').hidden = rows.length < 2;
+    document.getElementById('binding-apply').hidden = rows.length === 0;
+    const detail = () => {
+      const row = rows[picker.selectedIndex];
+      document.getElementById('binding-detail').textContent = row
+        ? t('bindDetail', {account:name,owner:row.owner_name})
+        : t('bindEmpty', {account:name});
+    };
+    picker.onchange = detail;
+    detail();
+    dialog.returnValue = '';
+    dialog.showModal();
+    await new Promise(resolve => dialog.addEventListener('close', resolve, {once:true}));
+    picker.onchange = null;
+    const choice = rows[picker.selectedIndex];
+    if (dialog.returnValue !== 'bind' || !choice || !visibleSection(section)) return;
+    await dispatch('workspace_bind_window', {id, receipt:choice.receipt});
+    setSwitchOutcome(account, section, {});
+    toast(t('bindDone', {account:name}));
+    window.dispatchEvent(new Event('cusage-desktop-opened'));
+  }
   function chatActions(account) {
     const expected = account.verified_email || account.name;
     const note = label('session').replace('{account}', () => expected);
     return `<div class="ws-launch"><p class="muted">${html(note)}</p>
       <div class="actions">${button('open', 'open', true)}${button('web', 'openWeb')}</div>${switchNote(account)}
+      ${account.code_paired ? `<button type="button" class="btn ws-binding-action" data-ws-action="bind-window" aria-haspopup="dialog" aria-controls="desktop-binding">${html(t('bindWindow'))}</button>` : ''}
       <details class="ws-signin-help" id="ws-signin-help" data-keep-open><summary id="ws-signin-summary">${html(label('emailHelp'))}</summary>
         <p>${html(label('emailSteps'))}</p><p>${html(label('emailReturn'))}</p>
       </details></div>`;
@@ -152,6 +185,8 @@
         toast(label(path ? 'saved' : 'cleared'));
       } else if (action === 'open') {
         if (account) await openAccount(account, section);
+      } else if (action === 'bind-window') {
+        if (account) await linkWindow(account, section);
       } else if (action === 'web') {
         await dispatch('workspace_open_web', {id});
         toast(`${label('web')} · ${account?.verified_email || account?.name || id}`);

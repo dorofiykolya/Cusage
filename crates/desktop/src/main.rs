@@ -69,6 +69,13 @@ fn perform(action: &str, p: &Value) -> Result<Value> {
             .with_context(|| format!("Бракує параметра {key}"))
     };
     match action {
+        "workspace_binding_candidates" => {
+            Ok(json!(core::desktop_binding::candidates(field("id")?)?))
+        }
+        "workspace_bind_window" => {
+            core::desktop_binding::bind(field("id")?, field("receipt")?)?;
+            Ok(Value::Null)
+        }
         "workspace_pick"
         | "workspace_save"
         | "workspace_open_default"

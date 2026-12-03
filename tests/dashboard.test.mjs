@@ -49,6 +49,8 @@ function installFixture(empty, launcherSupport) {
     if (action === "code_chat_sync_status") return {accounts:[],automatic:false,include_device:false,last_run:null,items:[],errors:[]};
     if (action === "code_chat_sync_history") return {runs:[],next_before:null};
     if (action === "desktop_launchers_available") return launcherSupport;
+    if (action === "workspace_binding_candidates") return structuredClone(fixture.bindingChoices || []);
+    if (action === "workspace_bind_window") return null;
     if (action === "desktop_launchers_list") return structuredClone(fixture.launchers || []);
     if (action === "desktop_launchers_pick_icon") return "/fixture/river & sea.png";
     if (action === "desktop_launchers_action") {
@@ -195,6 +197,7 @@ test("chat, browser and editor launch for the selected account", {timeout:45000}
     verified_email:"second@example.test"}); fixture.poll()`);
   await evaluate(`document.querySelector('[data-select="medium"]').click()`);
   await waitFor(`document.querySelector('.ws-panel')?.textContent.includes('second@example.test')`);
+  assert.equal(await evaluate(`document.querySelector('[data-ws-action="bind-window"]').checkVisibility()`),false);
   assert.equal(await evaluate("document.querySelector('#ws-signin-help').open"),false);
   await evaluate(`document.querySelector('#ws-signin-summary').click()`);
   assert.ok(await evaluate(`document.querySelector('#ws-signin-help').open &&
@@ -241,6 +244,38 @@ test("Desktop restart requires consent for each fresh receipt and reports skippe
   await waitFor(`!${modal}.open && document.querySelector('[data-switch-note]').textContent.includes('2')`);
   assert.deepEqual(await evaluate(calls), [{id:'medium'},{id:'medium'},
     {id:'medium',receipt:'old'},{id:'medium',receipt:'new'}]);
+  assert.deepEqual(await evaluate('fixtureErrors'),[]);
+});
+
+test("linking an open Desktop window previews the profile exchange and binds only the confirmed selection", async t => {
+  const {evaluate,waitFor,clickVisible} = await openDashboard(t,false,true);
+  await evaluate(`Object.assign(fixture.records[1], {verified_email:"second@example.test",authenticated:true,code_paired:true});
+    fixture.poll()`);
+  await clickVisible('[data-select="medium"]');
+  const action = '[data-ws-action="bind-window"]';
+  const dialog = 'document.getElementById("desktop-binding")';
+  const calls = 'fixture.calls.filter(c=>c.action==="workspace_bind_window").map(c=>c.params)';
+  await clickVisible(action);
+  await waitFor(`${dialog}.open && document.querySelector("#binding-apply").hidden && ${dialog}.textContent.includes("second@example.test")`);
+  await clickVisible('#desktop-binding [value="cancel"]');
+  await waitFor(`!${dialog}.open && !('wsBusy' in document.body.dataset)`);
+  await evaluate(`fixture.bindingChoices = [
+    {owner_id:"work",owner_name:"Work",receipt:"one"},
+    {owner_id:"travel",owner_name:"Travel <Desk>",receipt:"two"}
+  ]`);
+  await clickVisible(action);
+  await waitFor(`${dialog}.open && document.querySelector("#binding-detail").textContent.includes("Work")`);
+  assert.equal(await evaluate('document.activeElement.value'),'cancel');
+  await clickVisible('#desktop-binding [value="cancel"]');
+  await waitFor(`!${dialog}.open && !('wsBusy' in document.body.dataset)`);
+  assert.deepEqual(await evaluate(calls),[]);
+  await clickVisible(action);
+  await waitFor(`${dialog}.open`);
+  await evaluate(`const pick=document.querySelector("#binding-window");pick.selectedIndex=1;pick.dispatchEvent(new Event("change"))`);
+  assert.match(await evaluate('document.querySelector("#binding-detail").textContent'),/Travel <Desk>/);
+  await clickVisible('#binding-apply');
+  await waitFor(`!${dialog}.open && ${calls}.length===1`);
+  assert.deepEqual(await evaluate(calls),[{id:'medium',receipt:'two'}]);
   assert.deepEqual(await evaluate('fixtureErrors'),[]);
 });
 

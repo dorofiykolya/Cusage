@@ -24,6 +24,13 @@ pub enum DesktopCommand {
     Open {
         name: String,
     },
+    BindWindow {
+        id: String,
+        #[arg(long, conflicts_with = "confirm")]
+        json: bool,
+        #[arg(long, value_name = "RECEIPT")]
+        confirm: Option<String>,
+    },
     Icon {
         name: String,
         #[arg(long, required_unless_present = "color")]
@@ -110,6 +117,86 @@ fn confirm_purge(name: &str, l: &Catalog) -> Result<String> {
     Ok(entered.to_owned())
 }
 
+fn bind_window(id: &str, json: bool, confirm: Option<String>, l: &Catalog) -> Result<()> {
+    use cusage_core::desktop_binding;
+
+    ensure!(
+        cfg!(target_os = "macos"),
+        "{}",
+        l.native_message("Binding a signed-in Desktop window is available on macOS only")
+    );
+    let account = cusage_core::get_account(id)?;
+    let name = account
+        .verified_email
+        .unwrap_or(account.name)
+        .replace(char::is_control, " ");
+    let receipt = if let Some(receipt) = confirm {
+        receipt
+    } else {
+        let rows = desktop_binding::candidates(id)?;
+        if json {
+            println!("{}", serde_json::to_string_pretty(&rows)?);
+            return Ok(());
+        }
+        if rows.is_empty() {
+            println!("{}", l.text("bind_empty").replace("{account}", &name));
+            return Ok(());
+        }
+        ensure!(
+            io::stdin().is_terminal() && io::stderr().is_terminal(),
+            "{}",
+            l.text("bind_script")
+        );
+        let mut input = String::new();
+        let index = if rows.len() == 1 {
+            0
+        } else {
+            for (i, row) in rows.iter().enumerate() {
+                eprintln!(
+                    "{} · {} {} ({})",
+                    i + 1,
+                    l.text("bind_owner"),
+                    row.owner_name.replace(char::is_control, " "),
+                    row.owner_id.replace(char::is_control, " ")
+                );
+            }
+            eprint!("{} ", l.text("bind_choose"));
+            io::stderr().flush()?;
+            io::stdin().read_line(&mut input)?;
+            if input.trim().is_empty() {
+                return Ok(());
+            }
+            input
+                .trim()
+                .parse::<usize>()
+                .ok()
+                .and_then(|n| n.checked_sub(1))
+                .filter(|&i| i < rows.len())
+                .context(l.text("bind_invalid").to_owned())?
+        };
+        let choice = &rows[index];
+        let owner = choice.owner_name.replace(char::is_control, " ");
+        eprintln!(
+            "{}",
+            l.text("bind_detail")
+                .replace("{account}", &name)
+                .replace("{owner}", &owner)
+        );
+        eprint!("{} ", l.text("bind_question"));
+        io::stderr().flush()?;
+        input.clear();
+        io::stdin().read_line(&mut input)?;
+        let answer = input.trim().to_lowercase();
+        if !l.text("remove_yes").split('|').any(|word| word == answer) {
+            return Ok(());
+        }
+        choice.receipt.clone()
+    };
+    desktop_binding::bind(id, &receipt)?;
+    println!("{}", l.text("bind_done").replace("{account}", &name));
+    Ok(())
+}
+
 fn show_peers(json: bool, l: &Catalog) -> Result<()> {
     let report = multi_desktop::run(&Action::Peers)?;
     let rows = report
@@ -147,7 +234,11 @@ fn show_peers(json: bool, l: &Catalog) -> Result<()> {
 
 pub fn run(command: DesktopCommand, l: &Catalog) -> Result<()> {
     ensure!(
-        multi_desktop::available() || matches!(command, DesktopCommand::License),
+        multi_desktop::available()
+            || matches!(
+                command,
+                DesktopCommand::License | DesktopCommand::BindWindow { .. }
+            ),
         "{}",
         l.text("launcher_platform")
     );
@@ -165,6 +256,9 @@ pub fn run(command: DesktopCommand, l: &Catalog) -> Result<()> {
         },
         DesktopCommand::List { names, json } => return print_launchers(names, json, l),
         DesktopCommand::Open { name } => Action::Open { name },
+        DesktopCommand::BindWindow { id, json, confirm } => {
+            return bind_window(&id, json, confirm, l)
+        }
         DesktopCommand::Icon { name, icon, color } => Action::Icon { name, icon, color },
         DesktopCommand::Rename { name, new_name } => Action::Rename { name, new_name },
         DesktopCommand::Quit { all: true, .. } => Action::QuitAll,
@@ -214,6 +308,14 @@ mod tests {
             vec!["desktop", "list", "--names", "--json"],
             vec!["desktop", "quit"],
             vec!["desktop", "quit", "--all", "Personal"],
+            vec![
+                "desktop",
+                "bind-window",
+                "work",
+                "--json",
+                "--confirm",
+                "receipt",
+            ],
             vec!["desktop", "icon", "Client A"],
             vec!["desktop", "remove", "Client A", "--delete-data", "--yes"],
         ] {
@@ -230,6 +332,8 @@ mod tests {
             vec!["desktop", "doctor", "--fix"],
             vec!["desktop", "peers", "--json"],
             vec!["desktop", "license"],
+            vec!["desktop", "bind-window", "work", "--json"],
+            vec!["desktop", "bind-window", "work", "--confirm", "receipt"],
             vec![
                 "chats",
                 "code",

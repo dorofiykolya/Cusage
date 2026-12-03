@@ -261,5 +261,15 @@
   "sync_event_count": "Changements",
   "sync_need_accounts": "Connectez un compte Claude Code avant de configurer la synchronisation.",
   "sync_missing": "Introuvable dans ce profil",
-  "sync_deleted": "Supprimée de ce profil"
+  "sync_deleted": "Supprimée de ce profil",
+  "desktop.bind-window": "Associer une fenêtre Desktop ouverte",
+  "arg.confirm": "Associer la fenêtre avec sa confirmation actuelle obtenue via --json",
+  "bind_empty": "Aucune autre fenêtre ouverte par Cusage ne correspond à {account} et à son organisation. Si vous venez de vous connecter, ouvrez Code dans cette fenêtre et réessayez.",
+  "bind_done": "Fenêtre Desktop associée à {account}.",
+  "bind_detail": "Cette fenêtre est connectée avec {account}. Cusage l’utilisera pour {account} et attribuera l’ancien profil Desktop de ce compte à {owner}. Chaque fenêtre conservera ses discussions et sa connexion.",
+  "bind_owner": "Fenêtre actuellement attribuée à",
+  "bind_choose": "Saisissez le numéro de la fenêtre (Entrée pour annuler).",
+  "bind_question": "Associer cette fenêtre ? [o/N]",
+  "bind_script": "Consultez les fenêtres avec --json puis passez la confirmation de la fenêtre choisie avec --confirm.",
+  "bind_invalid": "Choisissez un numéro dans la liste."
 }
