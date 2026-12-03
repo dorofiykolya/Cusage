@@ -70,3 +70,9 @@ In the separately launched managed window with available quota, Claude also gene
 Finally, a normal launch of `/Applications/Claude.app` with a legacy managed window still running focused that legacy window. We confirmed a one-time restart of that profile in Cusage. Its process changed and the four other Desktop processes kept their PIDs. Starting from the newly migrated window, opening the same application from its normal macOS path now focused the ordinary Finder profile. The synchronized message was visible when we selected the original conversation there.
 
 The live check used an isolated Cusage database and restricted transfers to test conversations. It did not enroll existing user accounts into a persistent sync group.
+
+### Linking an already signed-in window in Cusage 0.9.1
+
+On the same Mac, a user completed sign-in in a managed window assigned to a different Cusage account. After linking that window to the matching account, **Open Claude** brought the existing signed-in window to the front. The link took effect while both windows were running.
+
+We opened a conversation originally created in Finder from the linked window’s Code sidebar and sent a new message. The subscription had reached its weekly limit. After syncing and confirming a restart of the ordinary Desktop profile, we opened the original conversation from its sidebar. Its single entry contained the new message and the **Weekly limit reached** notice. Both profiles held the same IDs for the message and the service response. A generated reply from this subscription could not be tested while its limit was in effect.
