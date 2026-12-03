@@ -298,7 +298,7 @@ code.path { word-break:break-all; user-select:all; }
   .theme-control { grid-template-columns:18px minmax(0,1fr); gap:6px 12px; }
   .theme-control select { grid-column:2; }
 }
-:is(#updates-panel, #remove-account-dialog, #chat-confirm, #launcher-dialog) {
+:is(#updates-panel, #remove-account-dialog, #chat-confirm, #desktop-restart, #launcher-dialog) {
   --dialog-inset:clamp(16px, 3vw, 26px);
   --dialog-height:min(680px, calc(100vh - 32px));
   box-sizing:border-box; width:min(690px, calc(100% - 32px)); max-width:none;
@@ -306,24 +306,25 @@ code.path { word-break:break-all; user-select:all; }
   color:var(--ink); background:var(--dialog-surface); border:1px solid var(--control-border);
   border-radius:14px; box-shadow:0 18px 65px var(--dialog-shadow);
 }
-:is(#remove-account-dialog, #chat-confirm, #launcher-dialog) {
+:is(#remove-account-dialog, #chat-confirm, #desktop-restart, #launcher-dialog) {
   width:min(440px, calc(100% - 32px)); padding:var(--dialog-inset); overflow:auto;
 }
-:is(#remove-account-dialog, #chat-confirm, #launcher-dialog) h2 { font-size:clamp(20px, 3vw, 24px); line-height:1.3; overflow-wrap:anywhere; }
-:is(#remove-account-dialog, #chat-confirm, #launcher-dialog) p { margin-top:12px; }
-:is(#remove-account-dialog, #chat-confirm, #launcher-dialog) .actions { justify-content:flex-end; }
+:is(#remove-account-dialog, #chat-confirm, #desktop-restart, #launcher-dialog) h2 { font-size:clamp(20px, 3vw, 24px); line-height:1.3; overflow-wrap:anywhere; }
+:is(#remove-account-dialog, #chat-confirm, #desktop-restart, #launcher-dialog) p { margin-top:12px; }
+#desktop-restart-detail { overflow-wrap:anywhere; }
+:is(#remove-account-dialog, #chat-confirm, #desktop-restart, #launcher-dialog) .actions { justify-content:flex-end; }
 @supports (height:100dvh) {
   #updates-panel { --dialog-height:min(680px, calc(100dvh - 32px)); }
 }
 #updates-panel[open] { display:flex; flex-direction:column; }
-:is(#updates-panel, #remove-account-dialog, #chat-confirm, #launcher-dialog)::backdrop { background-color:rgba(21,24,40,.29); }
-:where(:root[data-theme="dark"]) :is(#updates-panel, #remove-account-dialog, #chat-confirm, #launcher-dialog)::backdrop { background-color:rgba(0,0,0,.40); }
-body:is(.updates-open, :has(#remove-account-dialog[open], #chat-confirm[open], #launcher-dialog[open])) > :is(.shell, #toast) { filter:blur(2px); }
+:is(#updates-panel, #remove-account-dialog, #chat-confirm, #desktop-restart, #launcher-dialog)::backdrop { background-color:rgba(21,24,40,.29); }
+:where(:root[data-theme="dark"]) :is(#updates-panel, #remove-account-dialog, #chat-confirm, #desktop-restart, #launcher-dialog)::backdrop { background-color:rgba(0,0,0,.40); }
+body:is(.updates-open, :has(#remove-account-dialog[open], #chat-confirm[open], #desktop-restart[open], #launcher-dialog[open])) > :is(.shell, #toast) { filter:blur(2px); }
 @media (prefers-reduced-transparency:reduce), (forced-colors:active) {
-  body:is(.updates-open, :has(#remove-account-dialog[open], #chat-confirm[open], #launcher-dialog[open])) > :is(.shell, #toast) { filter:none; }
+  body:is(.updates-open, :has(#remove-account-dialog[open], #chat-confirm[open], #desktop-restart[open], #launcher-dialog[open])) > :is(.shell, #toast) { filter:none; }
 }
 @media (forced-colors:active) {
-  :is(#updates-panel, #remove-account-dialog, #chat-confirm, #launcher-dialog)::backdrop { background-color:transparent; }
+  :is(#updates-panel, #remove-account-dialog, #chat-confirm, #desktop-restart, #launcher-dialog)::backdrop { background-color:transparent; }
 }
 .cli-head { flex:none; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px var(--dialog-inset); border-bottom:1px solid var(--line); }
 .cli-head h2 { min-width:0; overflow-wrap:anywhere; font-size:clamp(21px, 3vw, 25px); line-height:1.25; }
@@ -534,8 +535,7 @@ button.sync-run-summary:hover { background:var(--hover); }
 #sync-desktop summary { cursor:pointer; font-size:var(--text-control); font-weight:650; }
 #sync-desktop > p, #sync-desktop > label { display:block; margin:8px 0; font-size:var(--text-control); }
 #sync-desktop select { width:min(100%,30em); padding:6px 8px; background:var(--input); border:1px solid var(--control-border); border-radius:6px; color:var(--ink); }
-#sync-desktop .sync-skipped { margin-top:6px; }
-#sync-desktop .sync-skipped ul { margin:5px 0; padding-inline-start:20px; overflow-wrap:anywhere; }
+#sync-desktop-launch { margin-top:10px; }
 @container (max-width:34rem) {
   .sync-run-summary { grid-template-columns:minmax(0,1fr) .75rem; gap:2px 8px; }
   .sync-run-counts { grid-column:1; }

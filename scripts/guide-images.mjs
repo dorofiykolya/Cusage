@@ -1,4 +1,4 @@
-// Regenerate the offline guide screenshots with: node scripts/guide-images.mjs
+// Regenerate offline guide screenshots with: node scripts/guide-images.mjs [figure-name]
 // The Chromium fixture starts with an empty browser profile and all account data is synthetic.
 import {mkdir, writeFile} from 'node:fs/promises';
 import {openPage} from '../tests/chromium.mjs';
@@ -51,9 +51,9 @@ function installFixture(titles) {
         {seq:2,at:time,id:'atlas-notes',title:titles[lang],source:'work',target:'personal',state:'copied',detail:null},
         {seq:1,at:time,id:'atlas-readme',title:'Atlas README',source:'work',target:'work',state:'deleted',detail:null}
       ] : [],next_before:null};
-      case 'code_chat_sync_desktop_library': return params.receipt
-        ? {mode:'prepared', ready:1, skipped:[]}
-        : {mode:'verify',email:profiles.find(p=>p.id === params.id).verified_email,receipt:'example'};
+      case 'workspace_open_default': return {
+        target:'desktop',mode:'restart_required',pending_count:1,receipt:'example'
+      };
       case 'code_chat_sync_configure': return Object.assign(sync,params,{background:params.automatic ? 'installed' : 'off'});
       case 'code_chat_sync_run':
         sync.last_run = time;
@@ -91,6 +91,7 @@ const select = (selector, value) => evaluate(`{
 
 const shots = [];
 async function capture(lang, name, column, first, last, padding = 0) {
+  if (process.argv[2] && process.argv[2] !== name) return;
   const clip = await evaluate(`(() => {
     document.activeElement?.blur();
     const column = ${$(column)}.getBoundingClientRect();
@@ -169,12 +170,9 @@ try {
     await capture(lang, 'sync-results', '#sync-results-view', '#sync-history-tab', '.sync-results');
     await click('#sync-desktop summary');
     await select('#sync-desktop-account','personal');
-    await click('#sync-desktop-prepare');
-    await until(`${$('#sync-desktop-help')}.textContent.includes('personal@example.test')`);
-    await click('#sync-desktop-prepare');
-    await until(`${$('#sync-desktop')}.textContent.includes('/resume') && ${$('#sync-desktop [role="status"]')}`);
-    await evaluate(`${$('#sync-desktop')}.scrollIntoView({block:'center'})`);
-    await capture(lang, 'sync-desktop', '#sync-desktop', '#sync-desktop', '#sync-desktop');
+    await click('#sync-desktop [data-ws-action="open"]');
+    await until(`${$('#desktop-restart')}.open && ${$('#desktop-restart-detail')}.textContent.includes('personal@example.test')`);
+    await capture(lang, 'sync-desktop', '#desktop-restart', '#desktop-restart', '#desktop-restart');
   }
   // Give every translation the same frame for a given figure. Preserve the original pixels
   // and add a margin around the crop so buttons and labels are readable even on a narrow page.

@@ -597,7 +597,7 @@ dependencies = [
 
 [[package]]
 name = "cusage"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -608,7 +608,7 @@ dependencies = [
 
 [[package]]
 name = "cusage-core"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -617,6 +617,7 @@ dependencies = [
  "core-foundation-sys",
  "directories",
  "libc",
+ "objc2-app-kit",
  "rusqlite",
  "serde",
  "serde_json",
@@ -631,7 +632,7 @@ dependencies = [
 
 [[package]]
 name = "cusage-desktop"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "cusage-core",
@@ -2318,6 +2319,7 @@ checksum = "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c"
 dependencies = [
  "bitflags",
  "block2",
+ "libc",
  "objc2",
  "objc2-core-foundation",
  "objc2-foundation",

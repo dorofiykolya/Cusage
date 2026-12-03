@@ -7,8 +7,22 @@ pub(super) fn publish_sync_snapshot(
     entry: &Entry,
     root: &Path,
     bucket: &Path,
+    stage: NamedTempFile,
+    expected: Option<&Metadata>,
+) -> Result<()> {
+    let existing = find(root, &entry.id)?;
+    publish_observed(entry, root, bucket, stage, expected, existing.as_ref())
+}
+
+/// A closed destination can be inventoried once for a batch. Its caller checks
+/// that other buckets have not claimed this UUID before publishing this file.
+pub(super) fn publish_observed(
+    entry: &Entry,
+    root: &Path,
+    bucket: &Path,
     mut stage: NamedTempFile,
     expected: Option<&Metadata>,
+    existing: Option<&Entry>,
 ) -> Result<()> {
     ensure!(
         entry.root == root
@@ -25,9 +39,9 @@ pub(super) fn publish_sync_snapshot(
         CHANGED
     );
     let Some(expected) = expected else {
-        return publish_snapshot(entry, root, bucket, stage, CONFLICT);
+        return publish_at(entry, root, bucket, stage, CONFLICT, existing);
     };
-    let actual = find(root, &entry.id)?.context(CHANGED)?;
+    let actual = existing.context(CHANGED)?;
     ensure!(actual.path() == entry.path(), CONFLICT);
     let (mut former, before) = entry.open()?;
     ensure!(unchanged(expected, &before), CHANGED);

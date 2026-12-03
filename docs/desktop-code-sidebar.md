@@ -1,6 +1,6 @@
 # Account switching and the Claude Desktop Code sidebar
 
-Cusage 0.6.2 can bring new messages back from an individually opened, synced chat. Switching accounts in Cusage does not automatically add all synced chats to the Code sidebar in Claude Desktop. Desktop keeps its own recent-session list. Anthropic documents opening individual CLI sessions in Desktop. [Claude Desktop documentation](https://code.claude.com/docs/en/desktop#coming-from-the-cli)
+In Cusage 0.7.0, select a synced account and click **Open Claude**. In the **Code** tab of its signed-in Claude Desktop profile, click any ready conversation in the left sidebar to continue. The same flow is available with `cusage open <account>`. If that profile is already open and its list has changes to load, Cusage asks before restarting it. The CLI accepts `--restart-if-needed` for this confirmation.
 
 ## What we verified on macOS
 
@@ -24,10 +24,16 @@ We repeated the check in an initialized, signed-in Cusage Desktop profile on the
 | Add a third fixture to the running destination and switch away and back through Cusage | The first two chats remained visible. The third was present on disk and absent from the list. |
 | Quit and reopen that destination profile | All three chats appeared. Opening the first link displayed the two expected transcript messages. |
 
-![Three synthetic local sessions in the native Claude Desktop Code sidebar](images/macos-code-sidebar-verification.png)
+### Account switching with Cusage 0.7.0
 
-The experiment confirms a way to populate an initialized profile **before its next launch**. Bringing an already running profile to the foreground did not refresh its list on 18.19841.1. Cusage 0.6.2 does not write these private index records during normal account switching. We removed all fixture records and transcripts after the check. Archived, deleted, active, split and conflicting conversations were outside this UI experiment. [Account switching report](https://github.com/anthropics/claude-code/issues/74662) · [macOS migration and restart behavior](https://github.com/jeremy9682/ccd-session-sync/tree/c4868abc96d869acd38f6f1f442b2e3d41b6826c)
+We used an isolated Cusage SQLite database, synthetic sync results and an initialized, signed-in Desktop profile on the same Mac. The test build redirected the database path so the real sync group was unaffected. Opening the closed destination put two test conversations into the Code sidebar. With the destination running, a new synchronized conversation and an appended message caused Cusage to offer a restart. Leaving the request unconfirmed kept the same window open. Confirming restarted that profile, displayed all three conversations and preserved the appended message in the Desktop transcript. Clicking the first sidebar entry displayed that message in the conversation. Opening the up-to-date profile again reused its process. The other running profiles kept their original process IDs.
 
-## Using Cusage today
+![Three test conversations in the native Code sidebar after confirming a restart](images/macos-code-sidebar-verification.png)
 
-For one synced chat on Mac, choose its title in **Sync results**, select **Continue in Desktop**, and confirm the account shown in the Desktop window. After continuing the conversation, close the session and sync again to send the new messages back to the other selected accounts. To choose among several chats inside Desktop, prepare them together in **Sync → Chats in Claude Desktop**, then use `/resume` in a local Code session.
+Claude Desktop 18.19841.1 loaded the local list at startup. Returning to a running window preserved its previous list. The test records and transcripts were removed after verification. Anthropic documents opening an individual CLI conversation in Desktop. The native list uses a private on-disk format, so compatibility can change with Desktop updates. [Claude Desktop documentation](https://code.claude.com/docs/en/desktop#coming-from-the-cli)
+
+## Which conversations appear
+
+Choose the accounts under **Sync** and run a sync once. Cusage matches the last initialized Desktop account, Code identity and organization against the subscription saved in Cusage. On a new Desktop profile, sign in and visit Code once, then open that account again from Cusage. A profile that is already up to date opens normally.
+
+Cusage checks the main local transcripts in the sync results. Active sessions, conflicts, unsupported histories and conversations archived or removed in Desktop can be skipped. Finish active sessions and sync again to pick up new messages. Canceling a restart leaves the window available for work. Existing workflows for opening an individual session are also available. Windows and Linux keep their usual account-opening behavior.

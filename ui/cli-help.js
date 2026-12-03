@@ -94,6 +94,7 @@
       commandRow(t.show, cmd(`show ${id}`)),
       commandRow(t.refreshUsage, cmd(`refresh ${id}`)),
       commandRow(t.openAccount, cmd(`open ${id}`)),
+      commandRow(window.CusageI18n.t('switchRestartOption'), cmd(`open ${id} --restart-if-needed`)),
       commandRow(t.openWeb, cmd(`open ${id} --web`)),
       commandRow(t.openEditor, cmd(`open ${id} --vscode`)),
       commandRow(t.watch, cmd(`watch ${id} --interval 5`)),

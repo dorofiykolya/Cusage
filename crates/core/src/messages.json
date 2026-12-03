@@ -926,6 +926,150 @@
     "Не вдалося відкрити Claude Desktop для цього акаунта",
     "Impossible d’ouvrir Claude Desktop pour ce compte"
   ],
+  "The selected Claude Desktop window closed. Try opening the account again": [
+    "The selected Claude Desktop window closed. Try opening the account again",
+    "La ventana de Claude Desktop se ha cerrado. Vuelve a abrir la cuenta.",
+    "A janela do Claude Desktop foi fechada. Volte a abrir a conta.",
+    "La finestra di Claude Desktop si è chiusa. Riapri l’account.",
+    "Das Claude-Desktop-Fenster wurde geschlossen. Öffne das Konto erneut.",
+    "Вікно Claude Desktop закрилося. Відкрийте акаунт ще раз.",
+    "La fenêtre Claude Desktop s’est fermée. Rouvrez le compte."
+  ],
+  "The selected Claude Desktop process changed. Try opening the account again": [
+    "The selected Claude Desktop process changed. Try opening the account again",
+    "El proceso de este perfil de Desktop ha cambiado. Vuelve a abrir la cuenta.",
+    "O processo deste perfil do Desktop mudou. Volte a abrir a conta.",
+    "Il processo di questo profilo Desktop è cambiato. Riapri l’account.",
+    "Der Prozess dieses Desktop-Profils hat sich geändert. Öffne das Konto erneut.",
+    "Процес цього профілю Desktop змінився. Відкрийте акаунт ще раз.",
+    "Le processus de ce profil Desktop a changé. Rouvrez le compte."
+  ],
+  "The selected Desktop process changed. Open this account again": [
+    "The selected Desktop process changed. Open this account again",
+    "El proceso de este perfil de Desktop ha cambiado. Vuelve a abrir la cuenta.",
+    "O processo deste perfil do Desktop mudou. Volte a abrir a conta.",
+    "Il processo di questo profilo Desktop è cambiato. Riapri l’account.",
+    "Der Prozess dieses Desktop-Profils hat sich geändert. Öffne das Konto erneut.",
+    "Процес цього профілю Desktop змінився. Відкрийте акаунт ще раз.",
+    "Le processus de ce profil Desktop a changé. Rouvrez le compte."
+  ],
+  "Claude Desktop declined the quit request. Close this profile and try again": [
+    "Claude Desktop declined the quit request. Close this profile and try again",
+    "Claude Desktop ha rechazado la solicitud de cierre. Cierra este perfil y vuelve a intentarlo.",
+    "O Claude Desktop recusou o pedido de encerramento. Feche este perfil e tente novamente.",
+    "Claude Desktop ha rifiutato la richiesta di uscita. Chiudi questo profilo e riprova.",
+    "Claude Desktop hat das Beenden abgelehnt. Schließe dieses Profil und versuche es erneut.",
+    "Claude Desktop відхилив запит на вихід. Закрийте цей профіль і спробуйте ще раз.",
+    "Claude Desktop a refusé de quitter. Fermez ce profil et réessayez."
+  ],
+  "This Desktop profile has an active Claude Code session. Finish it before restarting": [
+    "This Desktop profile has an active Claude Code session. Finish it before restarting",
+    "Finaliza la sesión activa de Code en este perfil de Desktop antes de reiniciarlo.",
+    "Termine a sessão ativa do Code neste perfil do Desktop antes de o reiniciar.",
+    "Termina la sessione Code attiva in questo profilo Desktop prima di riavviarlo.",
+    "Beende die aktive Code-Sitzung in diesem Desktop-Profil, bevor du es neu startest.",
+    "Завершіть активну сесію Code у цьому профілі Desktop перед його перезапуском.",
+    "Terminez la session Code active dans ce profil Desktop avant de le redémarrer."
+  ],
+  "Finish the active Code session in this Claude Desktop profile before restarting it": [
+    "Finish the active Code session in this Claude Desktop profile before restarting it",
+    "Finaliza la sesión activa de Code en este perfil de Desktop antes de reiniciarlo.",
+    "Termine a sessão ativa do Code neste perfil do Desktop antes de o reiniciar.",
+    "Termina la sessione Code attiva in questo profilo Desktop prima di riavviarlo.",
+    "Beende die aktive Code-Sitzung in diesem Desktop-Profil, bevor du es neu startest.",
+    "Завершіть активну сесію Code у цьому профілі Desktop перед його перезапуском.",
+    "Terminez la session Code active dans ce profil Desktop avant de le redémarrer."
+  ],
+  "Claude Desktop is still open. Finish closing this profile, then open it again in Cusage": [
+    "Claude Desktop is still open. Finish closing this profile, then open it again in Cusage",
+    "Claude Desktop sigue abierto. Termina de cerrar este perfil y vuelve a abrirlo desde Cusage.",
+    "O Claude Desktop continua aberto. Termine de fechar este perfil e volte a abri-lo pelo Cusage.",
+    "Claude Desktop è ancora aperto. Completa la chiusura di questo profilo, poi riaprilo da Cusage.",
+    "Claude Desktop ist noch geöffnet. Schließe dieses Profil vollständig und öffne es erneut in Cusage.",
+    "Claude Desktop досі відкритий. Завершіть закриття цього профілю й знову відкрийте його із Cusage.",
+    "Claude Desktop est toujours ouvert. Terminez la fermeture de ce profil, puis rouvrez-le depuis Cusage."
+  ],
+  "The selected Desktop profile opened during synchronization. Open it again in Cusage": [
+    "The selected Desktop profile opened during synchronization. Open it again in Cusage",
+    "El perfil de Desktop se abrió durante la sincronización. Vuelve a abrirlo desde Cusage.",
+    "O perfil do Desktop foi aberto durante a sincronização. Volte a abri-lo pelo Cusage.",
+    "Il profilo Desktop si è aperto durante la sincronizzazione. Riaprilo da Cusage.",
+    "Das Desktop-Profil wurde während der Synchronisierung geöffnet. Öffne es erneut in Cusage.",
+    "Профіль Desktop відкрився під час синхронізації. Відкрийте його ще раз із Cusage.",
+    "Le profil Desktop s’est ouvert pendant la synchronisation. Rouvrez-le depuis Cusage."
+  ],
+  "The selected Desktop profile is in use. Close it and try again": [
+    "The selected Desktop profile is in use. Close it and try again",
+    "Este perfil de Desktop está en uso. Ciérralo y vuelve a intentarlo.",
+    "Este perfil do Desktop está em uso. Feche-o e tente novamente.",
+    "Questo profilo Desktop è in uso. Chiudilo e riprova.",
+    "Dieses Desktop-Profil wird verwendet. Schließe es und versuche es erneut.",
+    "Профіль Desktop використовується. Закрийте його й спробуйте ще раз.",
+    "Ce profil Desktop est en cours d’utilisation. Fermez-le et réessayez."
+  ],
+  "The Claude Desktop account changed. Open the account from Cusage again": [
+    "The Claude Desktop account changed. Open the account from Cusage again",
+    "La cuenta de Claude Desktop ha cambiado. Vuelve a abrir la cuenta desde Cusage.",
+    "A conta do Claude Desktop mudou. Volte a abrir a conta pelo Cusage.",
+    "L’account di Claude Desktop è cambiato. Riapri l’account da Cusage.",
+    "Das Claude-Desktop-Konto hat sich geändert. Öffne das Konto erneut in Cusage.",
+    "Акаунт Claude Desktop змінився. Відкрийте акаунт ще раз із Cusage.",
+    "Le compte Claude Desktop a changé. Rouvrez le compte depuis Cusage."
+  ],
+  "The Desktop Code session index could not be verified": [
+    "The Desktop Code session index could not be verified",
+    "No se pudo verificar la lista de sesiones de Code en Desktop.",
+    "Não foi possível verificar a lista de sessões do Code no Desktop.",
+    "Impossibile verificare l’elenco delle sessioni Code in Desktop.",
+    "Die Code-Sitzungsliste in Desktop konnte nicht überprüft werden.",
+    "Не вдалося перевірити список сесій Code у Desktop.",
+    "Impossible de vérifier la liste des sessions Code dans Desktop."
+  ],
+  "Expected a regular profile identity file": [
+    "Expected a regular profile identity file",
+    "Se esperaba un archivo de identidad del perfil normal.",
+    "Era esperado um ficheiro de identidade normal para o perfil.",
+    "Era previsto un file di identità del profilo normale.",
+    "Eine reguläre Datei mit der Profilidentität wurde erwartet.",
+    "Потрібен звичайний файл із даними про власника профілю.",
+    "Un fichier ordinaire d’identité du profil était attendu."
+  ],
+  "Expected a private account directory": [
+    "Expected a private account directory",
+    "No se encontró la carpeta privada de este perfil.",
+    "Não foi encontrada a pasta privada deste perfil.",
+    "La cartella privata di questo profilo non è stata trovata.",
+    "Der private Ordner dieses Profils wurde nicht gefunden.",
+    "Не знайдено приватної папки цього профілю.",
+    "Le dossier privé de ce profil est introuvable."
+  ],
+  "Missing managed profile directory": [
+    "Missing managed profile directory",
+    "No se encontró la carpeta privada de este perfil.",
+    "Não foi encontrada a pasta privada deste perfil.",
+    "La cartella privata di questo profilo non è stata trovata.",
+    "Der private Ordner dieses Profils wurde nicht gefunden.",
+    "Не знайдено приватної папки цього профілю.",
+    "Le dossier privé de ce profil est introuvable."
+  ],
+  "Another Claude Desktop installation is using this profile. Close its window and try again": [
+    "Another Claude Desktop installation is using this profile. Close its window and try again",
+    "Otra instalación de Claude Desktop está usando este perfil. Cierra su ventana y vuelve a intentarlo.",
+    "Outra instalação do Claude Desktop está a usar este perfil. Feche a respetiva janela e tente novamente.",
+    "Un’altra installazione di Claude Desktop usa questo profilo. Chiudi la sua finestra e riprova.",
+    "Eine andere Installation von Claude Desktop verwendet dieses Profil. Schließe ihr Fenster und versuche es erneut.",
+    "Інша встановлена копія Claude Desktop використовує цей профіль. Закрийте її вікно й спробуйте ще раз.",
+    "Une autre installation de Claude Desktop utilise ce profil. Fermez sa fenêtre et réessayez."
+  ],
+  "A Desktop window uses another path to this profile. Close that window and try again": [
+    "A Desktop window uses another path to this profile. Close that window and try again",
+    "Una ventana de Desktop usa otra ruta para este perfil. Cierra esa ventana y vuelve a intentarlo.",
+    "Uma janela do Desktop usa outro caminho para este perfil. Feche essa janela e tente novamente.",
+    "Una finestra Desktop usa un altro percorso per questo profilo. Chiudi quella finestra e riprova.",
+    "Ein Desktop-Fenster verwendet einen anderen Pfad für dieses Profil. Schließe dieses Fenster und versuche es erneut.",
+    "Вікно Desktop використовує інший шлях до цього профілю. Закрийте це вікно й спробуйте ще раз.",
+    "Une fenêtre Desktop utilise un autre chemin pour ce profil. Fermez cette fenêtre et réessayez."
+  ],
   "Could not bring this Claude Desktop window forward": [
     "Could not bring this Claude Desktop window forward",
     "No se pudo traer esta ventana de Claude Desktop al frente",

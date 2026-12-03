@@ -43,6 +43,8 @@ enum Cmd {
         web: bool,
         #[arg(long)]
         vscode: bool,
+        #[arg(long, conflicts_with_all = ["web", "vscode"])]
+        restart_if_needed: bool,
     },
     Watch {
         id: Option<String>,
@@ -290,32 +292,96 @@ fn details(a: &Account, l: &Catalog) -> String {
     lines.join("\n")
 }
 
+fn open_account(
+    id: &str,
+    web: bool,
+    vscode: bool,
+    restart_if_needed: bool,
+    l: &Catalog,
+) -> Result<()> {
+    let account = core::get_account(id)?;
+    let name = account.verified_email.as_deref().unwrap_or(&account.name);
+    let (target, first_launch) = if web || vscode {
+        let opened = if web {
+            core::launch::open_web(id)?
+        } else {
+            core::launch::open_editor(id)?
+        };
+        (opened.target, opened.first_launch)
+    } else {
+        let mut opened = core::desktop_switch::open(id, None)?;
+        if opened.mode == "restart_required" {
+            let detail = l
+                .text("switch_restart_detail")
+                .replace("{n}", &opened.pending_count.to_string())
+                .replace("{account}", name);
+            eprintln!("{detail}");
+            let hint = format!("cusage open {id} --restart-if-needed");
+            if !restart_if_needed {
+                ensure!(
+                    io::stdin().is_terminal() && io::stderr().is_terminal(),
+                    "{hint}"
+                );
+                eprint!("{} ", l.text("switch_restart_question"));
+                io::stderr().flush()?;
+                let mut input = String::new();
+                io::stdin().read_line(&mut input)?;
+                let answer = input.trim().to_lowercase();
+                if !l.text("remove_yes").split('|').any(|word| word == answer) {
+                    return Ok(());
+                }
+            }
+            let receipt = opened
+                .receipt
+                .as_deref()
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| anyhow::anyhow!("{}", l.text("switch_retry")))?;
+            opened = core::desktop_switch::open(id, Some(receipt))?;
+            ensure!(
+                opened.mode == "opened",
+                "{}\n{hint}",
+                l.text("switch_retry")
+            );
+        }
+        if opened.sidebar_status == "needs_identity" {
+            eprintln!("{}", l.text("switch_signin").replace("{account}", name));
+        }
+        if opened.skipped_count > 0 {
+            eprintln!(
+                "{}",
+                l.text("switch_skipped")
+                    .replace("{n}", &opened.skipped_count.to_string())
+            );
+        }
+        (
+            opened.target,
+            opened.first_launch && opened.sidebar_status != "needs_identity",
+        )
+    };
+    let target = match target {
+        "web" => l.text("open_web"),
+        "vscode" => "VS Code",
+        _ => "Claude Desktop",
+    };
+    println!("{target} · {name}");
+    if first_launch && !vscode {
+        println!("{}", l.text("first_chat_signin").replace("{account}", name));
+    }
+    Ok(())
+}
+
 fn run(command: Cmd, l: &Catalog) -> Result<()> {
     let exe = std::env::current_exe()?;
     if let Cmd::Refresh { id, .. } = &command {
         core::code::refresh_usage(id)?;
     }
     match command {
-        Cmd::Open { id, web, vscode } => {
-            let account = core::get_account(&id)?;
-            let opened = if web {
-                core::launch::open_web(&id)?
-            } else if vscode {
-                core::launch::open_editor(&id)?
-            } else {
-                core::launch::open(&id)?
-            };
-            let target = match opened.target {
-                "web" => l.text("open_web"),
-                "vscode" => "VS Code",
-                _ => "Claude Desktop",
-            };
-            let name = account.verified_email.as_deref().unwrap_or(&account.name);
-            println!("{target} · {name}");
-            if opened.first_launch && !vscode {
-                println!("{}", l.text("first_chat_signin").replace("{account}", name));
-            }
-        }
+        Cmd::Open {
+            id,
+            web,
+            vscode,
+            restart_if_needed,
+        } => open_account(&id, web, vscode, restart_if_needed, l)?,
         Cmd::List { json } => {
             let a = core::list_accounts()?;
             println!(

@@ -16,6 +16,9 @@ use tempfile::NamedTempFile;
 
 #[path = "desktop_library.rs"]
 pub mod library;
+#[cfg(any(target_os = "macos", test))]
+#[path = "desktop_sidebar.rs"]
+pub(crate) mod sidebar;
 
 const INDEX: &str = "claude-code-sessions";
 const RECORD_LIMIT: u64 = 10 * 1024 * 1024;
@@ -414,6 +417,24 @@ pub(crate) fn check_destination(
     Ok(Destination::Stage)
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) fn require_idle_window(desktop: &Path, index_dir: &Path) -> Result<()> {
+    if directory_below(desktop, index_dir)? {
+        let account_dir = index_dir.parent().context(UNSUPPORTED)?;
+        for item in fs::read_dir(index_dir)? {
+            let file = item?.path();
+            if let Some(local) = local_stem(&file) {
+                let (row, _, _) = descriptor(account_dir, index_dir, &file, local)?;
+                ensure!(
+                    row["isRunning"] != true && row["lifecycleState"] != "running",
+                    "Finish the active Code session in this Claude Desktop profile before restarting it"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 fn local_stem(file: &Path) -> Option<&str> {
     let local = file.file_stem()?.to_str()?;
     (file.extension()?.to_str()? == "json" && local.strip_prefix("local_").is_some_and(uuid))
@@ -450,6 +471,13 @@ fn descriptor(
     ))
 }
 
+struct PreparedScope<'a> {
+    ids: &'a HashSet<String>,
+    // Descriptor paths are relative to this enrolled account's Desktop root.
+    bindings: HashMap<String, HashSet<PathBuf>>,
+    foreign: HashSet<String>,
+}
+
 fn read_row(
     origin: &Origin,
     account_dir: &Path,
@@ -457,7 +485,7 @@ fn read_row(
     file: &Path,
     files: &HashMap<String, Vec<Entry>>,
     claimed: Option<&mut HashSet<PathBuf>>,
-    permitted: Option<&HashSet<String>>,
+    permitted: Option<&mut PreparedScope>,
 ) -> Result<Option<Session>> {
     let claim = |set: &mut HashSet<PathBuf>, id: &str| {
         if let Some(entries) = files.get(&id.to_ascii_lowercase()) {
@@ -478,10 +506,27 @@ fn read_row(
     let (row, descriptor_hash, meta) = descriptor(account_dir, org, file, local)?;
     // A prepared library only enrolls exact native transcript IDs previously
     // copied into this one Desktop profile. Do not open an unrelated history.
-    if let Some(ids) = permitted {
+    if let Some(scope) = permitted {
+        let relative = file.strip_prefix(&origin.desktop).context(STALE)?;
+        // Even an archived, split or remote descriptor can claim the same
+        // physical JSONL. Inspect every claim before filtering eligible rows.
+        for id in claimed_ids(&row).chain(local.strip_prefix("local_")).chain(
+            row["sessionId"]
+                .as_str()
+                .and_then(|s| s.strip_prefix("local_")),
+        ) {
+            let id = id.to_ascii_lowercase();
+            if scope
+                .bindings
+                .get(&id)
+                .is_some_and(|paths| !paths.contains(relative))
+            {
+                scope.foreign.insert(id);
+            }
+        }
         if !row["cliSessionId"]
             .as_str()
-            .is_some_and(|id| ids.contains(&id.to_ascii_lowercase()))
+            .is_some_and(|id| scope.ids.contains(&id.to_ascii_lowercase()))
         {
             return Ok(None);
         }
@@ -616,7 +661,7 @@ fn scan_index(
     only: Option<&Session>,
     files: &HashMap<String, Vec<Entry>>,
     mut claimed: Option<&mut HashSet<PathBuf>>,
-    permitted: Option<&HashSet<String>>,
+    mut permitted: Option<&mut PreparedScope>,
 ) -> Result<Vec<Session>> {
     let mut sessions = Vec::new();
     if let Some(selected) = only {
@@ -644,7 +689,7 @@ fn scan_index(
                     &file,
                     files,
                     claimed.as_deref_mut(),
-                    permitted,
+                    permitted.as_deref_mut(),
                 );
                 match row {
                     Ok(Some(row)) => sessions.push(row),
@@ -694,6 +739,7 @@ fn sync_origins(
 }
 
 pub(super) fn sync_prepared_inventory(
+    db: &rusqlite::Connection,
     account: &str,
     ids: &HashSet<String>,
 ) -> Result<SyncInventory> {
@@ -701,12 +747,34 @@ pub(super) fn sync_prepared_inventory(
         .into_iter()
         .filter(|r| r.source == "profile")
         .map(|r| (r, None));
-    sync_origins_scoped(roots, Some(ids))
+    // Legacy manual handoffs enrolled a profile and transcript UUID. Sidebar cards
+    // also have an exact native account, organization and local record identity.
+    let mut query = db.prepare_cached("SELECT session_id,namespace_account,namespace_org,native_id FROM code_sync_sidebar_cards WHERE account_id=?1")?;
+    let mut rows = query.query([account])?;
+    let mut bindings = HashMap::<String, HashSet<PathBuf>>::new();
+    while let Some(row) = rows.next()? {
+        let (id, person, org, local): (String, String, String, String) =
+            (row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?);
+        bindings.entry(id).or_default().insert(
+            PathBuf::from(INDEX)
+                .join(person)
+                .join(org)
+                .join(format!("{local}.json")),
+        );
+    }
+    let mut scope = PreparedScope {
+        ids,
+        bindings,
+        foreign: HashSet::new(),
+    };
+    let mut scan = sync_origins_scoped(roots, Some(&mut scope))?;
+    scan.rows.retain(|row| !scope.foreign.contains(&row.id));
+    Ok(scan)
 }
 
 fn sync_origins_scoped(
     roots: impl IntoIterator<Item = (Origin, Option<String>)>,
-    permitted: Option<&HashSet<String>>,
+    mut permitted: Option<&mut PreparedScope>,
 ) -> Result<SyncInventory> {
     let mut scan = SyncInventory {
         rows: Vec::new(),
@@ -722,8 +790,8 @@ fn sync_origins_scoped(
         let files = match configs.entry(origin.config.clone()) {
             std::collections::hash_map::Entry::Vacant(v) => {
                 let mut entries = transcript_entries(&origin, None)?;
-                if let Some(ids) = permitted {
-                    entries.retain(|id, _| ids.contains(id));
+                if let Some(scope) = permitted.as_ref() {
+                    entries.retain(|id, _| scope.ids.contains(id));
                 }
                 v.insert(entries)
             }
@@ -735,7 +803,7 @@ fn sync_origins_scoped(
             None,
             files,
             Some(&mut scan.claimed),
-            permitted,
+            permitted.as_deref_mut(),
         )? {
             row.launcher = launcher.clone();
             scan.rows.push(sync_source(row));

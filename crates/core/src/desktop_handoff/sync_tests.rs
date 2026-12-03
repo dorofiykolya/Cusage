@@ -176,3 +176,77 @@ fn individually_opened_chat_syncs_new_desktop_messages() -> Result<()> {
     assert_eq!(fs::read_to_string(chat(&config, ready))?, newer);
     Ok(())
 }
+
+#[test]
+fn returned_turns_belong_to_the_published_card_and_namespace() -> Result<()> {
+    // Keep fake profiles and the fake CLI environment out of other tests.
+    const CHILD: &str = "CUSAGE_TEST_SIDEBAR_SYNC_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let status = std::process::Command::new(std::env::current_exe()?)
+            .args(["--exact", "desktop_handoff::sync_tests::returned_turns_belong_to_the_published_card_and_namespace","--nocapture"])
+            .env(CHILD,"1").status()?;
+        assert!(status.success());
+        return Ok(());
+    }
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path();
+    let cli = chat_accounts::setup_cli(root)?;
+    let (a, pa) = chat_accounts::account("First", "first@example.test", &cli, root)?;
+    let (b, pb) = chat_accounts::account("Second", "second@example.test", &cli, root)?;
+    let uuid = Uuid::new_v4().to_string();
+    let id = uuid.as_str();
+    let turn = |text: &str| {
+        format!(
+            "{}\n",
+            json!({"type":"user","cwd":root,"sessionId":id,"message":{"role":"user","content":text}})
+        )
+    };
+    let transcript = |profile: &Path| profile.join("projects/project").join(format!("{id}.jsonl"));
+    fs::create_dir_all(transcript(&pa).parent().unwrap())?;
+    fs::write(transcript(&pa), turn("First turn"))?;
+    chats::sync::configure(&[a, b.clone()], false, false)?;
+    chats::sync::run(false)?;
+    let desktop = crate::launch::desktop_profile_path(&b)?;
+    let config = desktop.join("code");
+    fs::create_dir_all(&config)?;
+    fs::write(config.join("fixture-agents"), "[]")?;
+    let index = desktop
+        .join("claude-code-sessions")
+        .join(Uuid::new_v4().to_string())
+        .join(Uuid::new_v4().to_string());
+    assert_eq!(
+        desktop_sessions::sidebar::reconcile(&b, &desktop, &index, false, || Ok(()))?.changed,
+        1
+    );
+    let result = desktop_sessions::sidebar::reconcile(&b, &desktop, &index, true, || Ok(()))?;
+    assert_eq!((result.ready, result.changed), (1, 1));
+    let card = index.join(format!("local_{id}.json"));
+    let saved = fs::read(&card)?;
+    let text = turn("First turn") + &turn("New reply in the sidebar");
+    fs::write(transcript(&config), &text)?;
+    let roundtrip = chats::sync::run(false)?;
+    assert!(roundtrip.errors.is_empty());
+    assert_eq!(fs::read_to_string(transcript(&pa))?, text);
+    assert_eq!(fs::read_to_string(transcript(&pb))?, text);
+    assert_eq!(fs::read(&card)?, saved);
+    // Changing the observed record's account/organization cannot enroll a
+    // continuation from another native namespace that reused the same UUID.
+    let foreign = index.parent().unwrap().join(Uuid::new_v4().to_string());
+    fs::create_dir_all(&foreign)?;
+    fs::rename(&card, foreign.join(card.file_name().unwrap()))?;
+    fs::write(transcript(&config), text.clone() + &turn("Other identity"))?;
+    chats::sync::run(false)?;
+    assert_eq!(fs::read_to_string(transcript(&pa))?, text);
+    // A foreign record claiming this ID only as a prior/remote turn must
+    // also block importing a shared file through the originally enrolled card.
+    fs::write(&card, saved)?;
+    let remote = json!({"recordKind":"ccd", "sessionId":card.file_stem().unwrap().to_str(),
+        "cliSessionId":Uuid::new_v4().to_string(), "priorCliSessionIds":[id], "remoteTarget":"ssh"});
+    fs::write(
+        foreign.join(card.file_name().unwrap()),
+        serde_json::to_vec(&remote)?,
+    )?;
+    chats::sync::run(false)?;
+    assert_eq!(fs::read_to_string(transcript(&pa))?, text);
+    Ok(())
+}

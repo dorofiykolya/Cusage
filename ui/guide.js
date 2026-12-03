@@ -20,7 +20,7 @@ function pointToGuideControl(control) {
     chats: ['DesktopChats', 1068, 332], verify: ['Verify', 1068, 524],
     workspace: ['Workspace', 1016, 322],
     'sync-setup': ['SyncSetup', 1068, 836], 'sync-results': ['SyncResults', 1068, 554],
-    'sync-history': ['SyncHistory', 1068, 634], 'sync-desktop': ['SyncDesktop', 1068, 642]
+    'sync-history': ['SyncHistory', 1068, 634], 'sync-desktop': ['SyncDesktop', 944, 540]
   };
   // Each key places the illustration directly after the step that it demonstrates.
   const topics = {

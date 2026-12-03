@@ -203,7 +203,6 @@ const CusageChatSync = (() => {
   });
   document.addEventListener('toggle', event => {
     if (!event.target.isConnected) return;
-    if (view && event.target.matches('.sync-skipped')) view.desktop.skipped = event.target.open;
     if (view && event.target.id === 'sync-desktop') view.desktop.expanded = event.target.open;
     if (view && event.target.id === 'sync-settings') view.expanded = event.target.open;
     if (view && event.target.id === 'sync-schedule-details') view.showError = event.target.open;
@@ -225,19 +224,11 @@ const CusageChatSync = (() => {
       if (!v.draft.accounts.length) { v.draft.automatic = false; v.draft.include_device = false; }
       v.message = ''; draw(v);
     }
-    if (button.id === 'sync-desktop-prepare') void prepareDesktop(v);
     if (button.id === 'sync-retry') void refresh(v);
     if (button.id === 'sync-run' || button.id === 'sync-save') void update(v, button.id === 'sync-run');
     if (button.id === 'sync-more') { v.limit += pageSize; results(v); }
     if (button.dataset.syncSession) void CusageChats.showSyncedChat(button.dataset.syncTarget,button.dataset.syncSession);
   });
-  async function prepareDesktop(v) {
-    if (v.busy || !v.desktop.target) return;
-    v.busy = 'desktop'; mutations++; draw(v);
-    try { await CusageDesktopLibrary.prepare(v); }
-    finally { mutations--; v.busy = ''; draw(v); }
-  }
-
   window.addEventListener('cusage-desktop-support', () => { if (view) draw(view); });
   return {mount,leave,get busy() { return mutations > 0; }};
 })();

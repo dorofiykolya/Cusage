@@ -23,6 +23,11 @@ pub(super) fn open() -> Result<Connection> {
         CREATE TABLE IF NOT EXISTS code_sync_desktop_prepared (
             account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
             session_id TEXT NOT NULL, PRIMARY KEY(account_id,session_id));
+        CREATE TABLE IF NOT EXISTS code_sync_sidebar_cards (
+            account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+            namespace_account TEXT NOT NULL, namespace_org TEXT NOT NULL,
+            session_id TEXT NOT NULL, native_id TEXT NOT NULL,
+            PRIMARY KEY(account_id,namespace_account,namespace_org,session_id));
         CREATE TABLE IF NOT EXISTS code_sync_cache (
             source TEXT NOT NULL, id TEXT NOT NULL, stamp TEXT NOT NULL, hash BLOB NOT NULL, title TEXT NOT NULL,
             PRIMARY KEY(source,id));

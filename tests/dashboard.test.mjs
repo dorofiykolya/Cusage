@@ -70,7 +70,8 @@ function installFixture(empty, launcherSupport) {
     if (action === "auth_cancel") return fixture.auth = {state:"idle"};
     if (action === "browser_pairing") return fixture.receipt;
     if (action === "setup_browser") return {path:"/demo/extensions/Cusage"};
-    if (action === "workspace_open_default") return {target:"desktop", first_launch:true};
+    if (action === "workspace_open_default") return fixture.switchQueue?.shift() ||
+      {mode:"opened",target:"desktop",first_launch:true,sidebar_status:"not_enrolled",skipped_count:0};
     if (action === "workspace_open_web") return {target:"web", first_launch:true};
     if (action === "workspace_open_editor") return {target:"vscode", first_launch:true};
     if (action === "usage_refresh") {
@@ -203,6 +204,37 @@ test("chat, browser and editor launch for the selected account", {timeout:45000}
   await waitFor(`fixture.calls.some(c=>c.action==="workspace_open_default" && c.params.id==="low")`);
   assert.deepEqual(await evaluate('fixture.calls.filter(c=>c.action.startsWith("workspace_open")).map(c=>c.params.id)'),
     ["medium","medium","medium","low"]);
+  assert.deepEqual(await evaluate('fixtureErrors'),[]);
+});
+
+test("Desktop restart requires consent for each fresh receipt and reports skipped chats", async t => {
+  const {evaluate,send,waitFor,clickVisible} = await openDashboard(t);
+  const modal = 'document.getElementById("desktop-restart")';
+  const open = '[data-ws-action="open"]';
+  const calls = 'fixture.calls.filter(c=>c.action==="workspace_open_default").map(c=>c.params)';
+  await evaluate(`Object.assign(fixture.records[1], {verified_email:"second@example.test",authenticated:true,code_paired:true});
+    const proposal = receipt => ({mode:"restart_required",target:"desktop",pending_count:3,receipt});
+    fixture.switchQueue = [proposal("cancelled"),proposal("old"),proposal("new"),
+      {mode:"opened",target:"desktop",sidebar_status:"ready",skipped_count:2}]; fixture.poll()`);
+  await clickVisible('[data-select="medium"]');
+  assert.deepEqual(await evaluate(calls),[]);
+  await clickVisible(open);
+  await waitFor(`${modal}.open && ${modal}.textContent.includes('second@example.test') && ${modal}.textContent.includes('3')`);
+  assert.equal(await evaluate('document.activeElement.value'),'cancel');
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await waitFor(`!${modal}.open && !('wsBusy' in document.body.dataset)`);
+  assert.deepEqual(await evaluate(calls),[{id:'medium'}]);
+  assert.equal(await evaluate('document.activeElement.dataset.wsAction'),'open');
+  await clickVisible(open);
+  await waitFor(`${modal}.open`);
+  await clickVisible('#desktop-restart [value="restart"]');
+  await waitFor(`${modal}.open && ${calls}.length === 3`);
+  assert.equal(await evaluate('document.activeElement.value'),'cancel');
+  await clickVisible('#desktop-restart [value="restart"]');
+  await waitFor(`!${modal}.open && document.querySelector('[data-switch-note]').textContent.includes('2')`);
+  assert.deepEqual(await evaluate(calls), [{id:'medium'},{id:'medium'},
+    {id:'medium',receipt:'old'},{id:'medium',receipt:'new'}]);
   assert.deepEqual(await evaluate('fixtureErrors'),[]);
 });
 
@@ -993,9 +1025,6 @@ test("syncs all Code chats only between chosen accounts and shows a verified des
         {seq:3,at:1700000001,id:"s1",title:"<img> First",source:"medium",target:"low",state:"copied"},
         {seq:2,at:1700000000,id:"a",title:"Old notes",source:"low",target:"low",state:"archived"}
       ],next_before:2};
-      if (action === "code_chat_sync_desktop_library") return params.receipt
-        ? {mode:"prepared",ready:1,skipped:[{id:"different",title:"<img> Two branches",reason:"conflict"}]}
-        : {mode:"verify",receipt:"desktop-bulk",email:"target@example.test"};
       if (action === "code_chat_sync_configure") Object.assign(fixture.sync,params,{background:params.automatic ? "installed" : "off"});
       if (action === "code_chat_sync_run") {
         fixture.sync.last_run = 1700000000;
@@ -1038,13 +1067,11 @@ test("syncs all Code chats only between chosen accounts and shows a verified des
   assert.deepEqual(await last("code_chat_sync_history"),{limit:12,before:4});
   await click('#sync-desktop summary');
   await evaluate('const dest = document.querySelector("#sync-desktop-account"); dest.value="low"; dest.dispatchEvent(new Event("change",{bubbles:true}));');
-  await click('#sync-desktop-prepare');
-  await waitFor('document.querySelector("#sync-desktop-help").textContent.includes("target@example.test")');
-  assert.deepEqual(await last("code_chat_sync_desktop_library"),{id:"low"});
-  await click('#sync-desktop-prepare');
-  await waitFor('document.querySelector("#sync-desktop").textContent.includes("/resume")');
-  assert.deepEqual(await last("code_chat_sync_desktop_library"),{id:"low",receipt:"desktop-bulk"});
-  assert.equal(await evaluate('document.querySelectorAll("#sync-desktop img").length'),0);
+  await evaluate('fixture.switchQueue = [{mode:"opened",target:"desktop",sidebar_status:"needs_identity",skipped_count:0}]');
+  await click('#sync-desktop [data-ws-action="open"]');
+  await waitFor('document.querySelector("#sync-desktop [data-switch-note]").textContent.includes("target@example.test")');
+  assert.deepEqual(await last("workspace_open_default"),{id:"low"});
+  assert.equal(await last("code_chat_sync_desktop_library"),undefined);
   await click('#sync-results-tab');
   assert.equal(await evaluate('document.querySelectorAll(".sync-results img").length'),0);
   assert.match(await evaluate('document.querySelector("#chat-sync-panel").textContent'),/even after you close Cusage/);

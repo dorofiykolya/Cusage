@@ -30,6 +30,7 @@ pub(crate) fn claude_pids() -> Result<Vec<i32>> {
 pub(crate) struct Instance {
     pub pid: i32,
     pub profile: Option<PathBuf>,
+    pub program: PathBuf,
     started: (u64, u64),
 }
 
@@ -56,6 +57,18 @@ fn started(pid: i32) -> Option<(u64, u64)> {
 
 impl Instance {
     pub(crate) fn inspect(pid: i32, programs: &[PathBuf]) -> Option<Self> {
+        Self::read(pid, |p| programs.iter().any(|known| known == p))
+    }
+
+    // A second installation may own the directory after a bundle move or
+    // update. It can veto publication, but cannot receive a quit request.
+    pub(crate) fn desktop_candidate(pid: i32, programs: &[PathBuf]) -> Option<Self> {
+        Self::read(pid, |p| {
+            p.file_name() == Some(OsStr::new("Claude")) || programs.iter().any(|known| known == p)
+        })
+    }
+
+    fn read(pid: i32, accepts_program: impl FnOnce(&Path) -> bool) -> Option<Self> {
         if pid <= 0 {
             return None;
         }
@@ -64,11 +77,11 @@ impl Instance {
         let n = unsafe {
             libc::proc_pidpath(pid, executable.as_mut_ptr().cast(), executable.len() as u32)
         };
-        if n <= 0
-            || !programs
-                .iter()
-                .any(|p| p == Path::new(OsStr::from_bytes(&executable[..n as usize])))
-        {
+        if n <= 0 {
+            return None;
+        }
+        let program = Path::new(OsStr::from_bytes(&executable[..n as usize]));
+        if !accepts_program(program) {
             return None;
         }
         // KERN_PROCARGS2 stores argc, the executable path, NUL padding, then
@@ -94,12 +107,44 @@ impl Instance {
         Some(Self {
             pid,
             profile,
+            program: program.to_owned(),
             started,
         })
     }
 
     pub(crate) fn alive(&self) -> bool {
         started(self.pid) == Some(self.started)
+    }
+
+    // A dialog is authority to restart one launch of one isolated profile.
+    // An account switch, a reused PID or an app relaunch needs new consent.
+    pub(crate) fn restart_receipt(&self, path: &Path) -> String {
+        use sha2::{Digest, Sha256};
+        let mut hash = Sha256::new();
+        hash.update(self.pid.to_be_bytes());
+        hash.update(self.started.0.to_be_bytes());
+        hash.update(self.started.1.to_be_bytes());
+        hash.update(path.as_os_str().as_bytes());
+        hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    pub(crate) fn request_quit(&self, programs: &[PathBuf]) -> Result<()> {
+        // Keep AppKit's application *object* before revalidating the kernel
+        // identity. Its lifetime belongs to this launch even if a PID is reused.
+        let app =
+            objc2_app_kit::NSRunningApplication::runningApplicationWithProcessIdentifier(self.pid)
+                .context(
+                    "The selected Claude Desktop window closed. Try opening the account again",
+                )?;
+        ensure!(
+            self.profile.is_some() && Self::inspect(self.pid, programs).as_ref() == Some(self),
+            "The selected Claude Desktop process changed. Try opening the account again"
+        );
+        ensure!(
+            app.terminate(),
+            "Claude Desktop declined the quit request. Close this profile and try again"
+        );
+        Ok(())
     }
 
     pub(crate) fn terminate(&self, programs: &[PathBuf]) -> io::Result<()> {

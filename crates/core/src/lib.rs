@@ -6,6 +6,7 @@ pub mod chats;
 pub use chats::desktop_sessions;
 pub mod code;
 pub mod desktop_handoff;
+pub mod desktop_switch;
 mod details;
 use details::store_usage_report;
 pub use details::{AccountDetails, ExtraUsage};

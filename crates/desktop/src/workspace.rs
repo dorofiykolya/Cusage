@@ -43,7 +43,10 @@ pub fn perform(action: &str, params: &Value, cli: &Path) -> Result<Value> {
             workspace::set_directory(id, path)?;
             Ok(Value::Null)
         }
-        "workspace_open_default" => Ok(json!(core::launch::open(id)?)),
+        "workspace_open_default" => Ok(json!(core::desktop_switch::open(
+            id,
+            params["receipt"].as_str(),
+        )?)),
         "workspace_open_web" => Ok(json!(core::launch::open_web(id)?)),
         "workspace_open_editor" => Ok(json!(core::launch::open_editor(id)?)),
         "workspace_open_code" | "workspace_login" => {

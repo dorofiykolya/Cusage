@@ -25,18 +25,61 @@
   function label(key) {
     return labels[key][Math.max(0, languages.indexOf(window.CusageI18n.language))];
   }
-  function button(action, text, primary = false) {
-    return `<button type="button" class="btn${primary ? ' primary' : ''}" data-ws-action="${action}">${label(text)}</button>`;
+  function button(action, text, primary = false, disabled = false) {
+    return `<button type="button" class="btn${primary ? ' primary' : ''}" data-ws-action="${action}"${disabled ? ' disabled' : ''}>${label(text)}</button>`;
+  }
+  const outcomes = new Map();
+  function switchNote(account) {
+    const result = outcomes.get(account.id);
+    if (result?.error) return `<p class="error" role="alert" data-switch-note>${html(t('failed', {error:result.error}))}</p>`;
+    const notes = [];
+    if (result?.sidebar_status === 'needs_identity') {
+      notes.push(t('switchSignIn', {account:account.verified_email || account.name}));
+    }
+    if (result?.skipped_count > 0) notes.push(t('switchSkipped', {n:result.skipped_count}));
+    return `<p class="muted" role="status" data-switch-note${notes.length ? '' : ' hidden'}>${html(notes.join(' '))}</p>`;
+  }
+  function visibleSection(section) {
+    return [...document.querySelectorAll('[data-ws-section]')].find(el =>
+      el.id === section.id && el.dataset.wsSection === section.dataset.wsSection && el.getClientRects().length);
+  }
+  function setSwitchOutcome(account, section, result) {
+    outcomes.set(account.id, result);
+    const note = visibleSection(section)?.querySelector('[data-switch-note]');
+    if (note) note.outerHTML = switchNote(account);
+  }
+  function confirmRestart(account, count) {
+    const dialog = document.getElementById('desktop-restart');
+    document.getElementById('desktop-restart-detail').textContent = t('switchRestartDetail', {
+      account:account.verified_email || account.name, n:count
+    });
+    dialog.returnValue = '';
+    dialog.showModal();
+    return new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'restart'), {once:true}));
+  }
+  async function openAccount(account, section) {
+    const id = account.id;
+    let result = await dispatch('workspace_open_default', {id});
+    while (result?.mode === 'restart_required') {
+      if (!result.receipt || !Number.isInteger(result.pending_count) || result.pending_count < 1) throw new Error(t('badResponse'));
+      if (!visibleSection(section) || !await confirmRestart(account, result.pending_count)) return;
+      result = await dispatch('workspace_open_default', {id, receipt:result.receipt});
+    }
+    if (result?.mode !== 'opened' || !['desktop','web'].includes(result.target)) throw new Error(t('badResponse'));
+    setSwitchOutcome(account, section, result);
+    toast(`${label(result.target === 'web' ? 'web' : 'desktop')} · ${account.verified_email || account.name}`);
   }
   function chatActions(account) {
     const expected = account.verified_email || account.name;
     const note = label('session').replace('{account}', () => expected);
-    return `<div class="ws-launch"><p class="muted">${html(note)}</p><div class="actions">${button('open', 'open', true)}${button('web', 'openWeb')}</div></div>`;
+    return `<div class="ws-launch"><p class="muted">${html(note)}</p><div class="actions">${button('open', 'open', true)}${button('web', 'openWeb')}</div>${switchNote(account)}</div>`;
   }
   function projectActions(account) {
     return `<div class="actions">${button('code', 'code')}${account.code_paired ? button('editor', 'editor') : ''}</div>`;
   }
   window.CusageWorkspaces = {
+    openButton(disabled) { return button('open', 'open', false, disabled); },
+    switchNote,
     openCodeButton() { return button('code', 'code'); },
     loginButton() { return button('login', 'login'); },
     projectActions,
@@ -93,9 +136,11 @@
         const path = action === 'clear' ? '' : input.value;
         await save(id, path, input);
         toast(label(path ? 'saved' : 'cleared'));
-      } else if (action === 'open' || action === 'web') {
-        const opened = await dispatch(action === 'web' ? 'workspace_open_web' : 'workspace_open_default', {id});
-        toast(`${label(opened.target === 'web' ? 'web' : 'desktop')} · ${account?.verified_email || account?.name || id}`);
+      } else if (action === 'open') {
+        if (account) await openAccount(account, section);
+      } else if (action === 'web') {
+        await dispatch('workspace_open_web', {id});
+        toast(`${label('web')} · ${account?.verified_email || account?.name || id}`);
       } else {
         if (action === 'code' || action === 'editor') {
           if (!account) return;
@@ -111,14 +156,15 @@
         toast(action === 'editor' ? `VS Code · ${account?.name || id}` : label('terminal'));
       }
     } catch (error) {
-      showError(error);
+      if (action === 'open' && account) setSwitchOutcome(account, section, {error:error?.message || String(error)});
+      else showError(error);
     } finally {
       pending.delete(id);
       if (!pending.size) delete document.body.dataset.wsBusy;
       trigger.removeAttribute('aria-disabled');
       trigger.removeAttribute('aria-busy');
       if (document.activeElement === document.body) {
-        const current = document.querySelector('[data-ws-section]');
+        const current = visibleSection(section);
         if (current?.dataset.wsSection === id && !!current.querySelector('[data-ws-directory]') === fromSettings) {
           const replacement = current.querySelector(`[data-ws-action="${action}"]:not(:disabled)`);
           const target = focusWasInput || !replacement ? current.querySelector('[data-ws-directory]') : replacement;

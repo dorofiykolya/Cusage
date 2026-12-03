@@ -709,12 +709,24 @@ fn publish_snapshot(
     entry: &Entry,
     root: &Path,
     bucket: &Path,
-    mut stage: NamedTempFile,
+    stage: NamedTempFile,
     conflict: &'static str,
 ) -> Result<()> {
-    if let Some(existing) = find(root, &entry.id)? {
+    let existing = find(root, &entry.id)?;
+    publish_at(entry, root, bucket, stage, conflict, existing.as_ref())
+}
+
+fn publish_at(
+    entry: &Entry,
+    root: &Path,
+    bucket: &Path,
+    mut stage: NamedTempFile,
+    conflict: &'static str,
+    existing: Option<&Entry>,
+) -> Result<()> {
+    if let Some(existing) = existing {
         ensure!(
-            existing.bucket == entry.bucket && same_bytes(&existing, stage.as_file_mut())?,
+            existing.bucket == entry.bucket && same_bytes(existing, stage.as_file_mut())?,
             conflict
         );
         return Ok(());

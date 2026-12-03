@@ -1,6 +1,11 @@
 //! Launch the selected dashboard record in its own persistent application profile.
 mod editor;
+#[cfg(target_os = "macos")]
+mod sidebar;
 mod web;
+
+#[cfg(target_os = "macos")]
+pub(crate) use sidebar::{open_with_sidebar, SidebarOpen};
 
 #[cfg(any(test, target_os = "macos"))]
 use anyhow::ensure;
@@ -55,6 +60,10 @@ fn launch_for(
     target: &'static str,
     launch: impl FnOnce(&Path, bool) -> Result<()>,
 ) -> Result<Opened> {
+    launch_at(&account_root(id, target)?, target, launch)
+}
+
+fn account_root(id: &str, target: &str) -> Result<PathBuf> {
     crate::get_account(id)?;
     let data = launch_data(target)?;
     // The database lookup above creates the regular data directory. The Windows
@@ -62,7 +71,7 @@ fn launch_for(
     if cfg!(windows) && !data.try_exists()? {
         private_dir(&data).context(PRIVATE_DIR)?;
     }
-    launch_at(&profile_root(&data, id)?, target, launch)
+    profile_root(&data, id)
 }
 
 fn launch_data(target: &str) -> Result<PathBuf> {
@@ -104,6 +113,31 @@ fn launch_at(
     target: &'static str,
     launch: impl FnOnce(&Path, bool) -> Result<()>,
 ) -> Result<Opened> {
+    let profile = lock_profile(root, target)?;
+    launch(&profile.path, profile.first_launch)?;
+    profile.opened(target)
+}
+
+struct LockedProfile {
+    path: PathBuf,
+    marker: PathBuf,
+    first_launch: bool,
+    _lock: File,
+}
+
+impl LockedProfile {
+    fn opened(&self, target: &'static str) -> Result<Opened> {
+        if self.first_launch {
+            File::create(&self.marker).context(PRIVATE_DIR)?;
+        }
+        Ok(Opened {
+            target,
+            first_launch: self.first_launch,
+        })
+    }
+}
+
+fn lock_profile(root: &Path, target: &str) -> Result<LockedProfile> {
     let path = root.join(target);
     private_dir(&path).context(PRIVATE_DIR)?;
     // CLI and GUI can launch concurrently. On macOS Electron can start two
@@ -118,13 +152,11 @@ fn launch_at(
     lock.lock().context(PRIVATE_DIR)?;
     let marker = root.join(format!("{target}.opened"));
     let first_launch = !marker.try_exists()?;
-    launch(&path, first_launch)?;
-    if first_launch {
-        File::create(&marker).context(PRIVATE_DIR)?;
-    }
-    Ok(Opened {
-        target,
+    Ok(LockedProfile {
+        path,
+        marker,
         first_launch,
+        _lock: lock,
     })
 }
 
@@ -493,22 +525,54 @@ fn mac_session_event(pid: u32, program: &Path, session: Option<uuid::Uuid>) -> R
 #[cfg(target_os = "macos")]
 pub(crate) fn mac_pid(program: &Path, path: &Path) -> Result<Option<u32>> {
     let programs = [program.canonicalize().context(FOCUS_ERROR)?];
-    let matches = |pid| {
-        crate::mac_process::Instance::inspect(pid, &programs)
-            .is_some_and(|instance| instance.profile.as_deref() == Some(path))
-    };
-    let saved = fs::read_to_string(path.join("cusage-desktop.pid"))
-        .ok()
-        .and_then(|s| s.trim().parse::<i32>().ok());
-    if let Some(pid) = saved.filter(|pid| matches(*pid)) {
-        return Ok(Some(pid as u32));
+    // Ordinary focus and /resume can use their existing fast path. A restart
+    // also enumerates other processes before trusting exclusive ownership.
+    if let Some(instance) = saved_pid(path)
+        .and_then(|pid| crate::mac_process::Instance::inspect(pid, &programs))
+        .filter(|instance| instance.profile.as_deref() == Some(path))
+    {
+        return Ok(Some(instance.pid as u32));
     }
-    for pid in crate::mac_process::claude_pids()? {
-        if matches(pid) {
-            return Ok(Some(pid as u32));
+    Ok(mac_instance(&programs, path)?.map(|instance| instance.pid as u32))
+}
+
+#[cfg(target_os = "macos")]
+fn saved_pid(path: &Path) -> Option<i32> {
+    fs::read_to_string(path.join("cusage-desktop.pid"))
+        .ok()
+        .and_then(|s| s.trim().parse().ok())
+}
+
+#[cfg(target_os = "macos")]
+fn mac_instance(programs: &[PathBuf], path: &Path) -> Result<Option<crate::mac_process::Instance>> {
+    let mut pids = crate::mac_process::claude_pids()?;
+    if let Some(pid) = saved_pid(path) {
+        if !pids.contains(&pid) {
+            pids.push(pid);
         }
     }
-    Ok(None)
+    let real = path.canonicalize()?;
+    let mut selected = None;
+    for instance in pids
+        .into_iter()
+        .filter_map(|pid| crate::mac_process::Instance::desktop_candidate(pid, programs))
+    {
+        let Some(argument) = instance.profile.as_deref() else {
+            continue;
+        };
+        if argument == path {
+            ensure!(programs.contains(&instance.program), "Another Claude Desktop installation is using this profile. Close its window and try again");
+            ensure!(selected.is_none(), "Multiple Claude Desktop processes use this profile. Close its windows and try again");
+            selected = Some(instance);
+        } else {
+            // An outside launcher can spell our directory through a symlink.
+            // The link could have changed since launch, so neither write there
+            // nor quit that ambiguous process based on today's resolution.
+            ensure!(!argument.canonicalize().is_ok_and(|p| p == real),
+                "A Desktop window uses another path to this profile. Close that window and try again");
+        }
+    }
+    Ok(selected)
 }
 
 #[cfg(target_os = "macos")]

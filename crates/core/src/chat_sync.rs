@@ -47,6 +47,13 @@ pub fn status() -> Result<Status> {
     store::read(&transaction)
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) fn has_synced_target(target: &str) -> Result<bool> {
+    Ok(store::open()?.prepare_cached(
+        "SELECT 1 FROM code_sync_accounts,code_sync_settings WHERE account=?1 AND last_run IS NOT NULL",
+    )?.exists([target])?)
+}
+
 /// Called under the chat operation lock after staging a single, explicitly opened
 /// managed chat. Opening an unrelated chat must not enroll it or its Desktop profile.
 pub(super) fn track_opened_desktop(account: &str, session: &str) -> Result<()> {
@@ -237,7 +244,7 @@ fn external_inventory(
             // selected group. Ordinary Desktop history still requires explicit opt-in.
             match desktop_sessions::library::prepared_ids(db, account) {
                 Ok(ids) if ids.is_empty() => continue,
-                Ok(ids) => desktop_sessions::sync_prepared_inventory(account, &ids),
+                Ok(ids) => desktop_sessions::sync_prepared_inventory(db, account, &ids),
                 Err(err) => Err(err),
             }
         };
