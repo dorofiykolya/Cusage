@@ -6,11 +6,19 @@ fn powershell(script: &str, exe: Option<&Path>) -> Result<()> {
         .join("System32/WindowsPowerShell/v1.0/powershell.exe");
     let mut command = Command::new(shell);
     let prelude = r#"$ErrorActionPreference='Stop'; $user=[Security.Principal.WindowsIdentity]::GetCurrent(); $name='Cusage-ChatSync-'+$user.User.Value;
+function CurrentPrincipal([string]$account) {
+    if (!$account) { return $false }
+    if ($account -in @($user.Name,$user.User.Value)) { return $true }
+    try {
+        $sid=([Security.Principal.NTAccount]::new($account)).Translate([Security.Principal.SecurityIdentifier])
+        return $sid.Value -eq $user.User.Value
+    } catch { return $false }
+}
 function ValidSchedule($task) {
     if (!$task -or $task.State -eq 'Disabled' -or @($task.Triggers).Count -ne 1) { return $false }
     $trigger=$task.Triggers[0]
     return ($trigger.Enabled -ne $false -and $trigger.Repetition.Interval -eq 'PT5M' -and
-        $task.Principal.UserId -in @($user.Name,$user.User.Value) -and
+        (CurrentPrincipal $task.Principal.UserId) -and
         $task.Principal.RunLevel -ne 'Highest' -and (Test-Path -LiteralPath $task.Actions[0].Execute -PathType Leaf))
 }
 "#;
