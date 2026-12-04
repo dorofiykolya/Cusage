@@ -46,7 +46,8 @@ function installFixture(empty, launcherSupport) {
   window.__TAURI__ = {core:{invoke:async (command, {action,params} = {}) => {
     if (command !== "dispatch") return fixture.update || {mode:"portable", stage:"idle", current:"test"};
     fixture.calls.push({action,params});
-    if (action === "code_chat_sync_status") return {accounts:[],automatic:false,include_device:false,last_run:null,items:[],errors:[]};
+    if (action === "code_chat_sync_status") return structuredClone(fixture.sync ||
+      {accounts:[],automatic:false,include_device:false,last_run:null,items:[],errors:[]});
     if (action === "code_chat_sync_history") return {runs:[],next_before:null};
     if (action === "desktop_launchers_available") return launcherSupport;
     if (action === "workspace_binding_candidates") return structuredClone(fixture.bindingChoices || []);
@@ -72,8 +73,11 @@ function installFixture(empty, launcherSupport) {
     if (action === "auth_cancel") return fixture.auth = {state:"idle"};
     if (action === "browser_pairing") return fixture.receipt;
     if (action === "setup_browser") return {path:"/demo/extensions/Cusage"};
-    if (action === "workspace_open_default") return fixture.switchQueue?.shift() ||
-      {mode:"opened",target:"desktop",first_launch:true,sidebar_status:"not_enrolled",skipped_count:0};
+    if (action === "workspace_open_default" || action === "workspace_open_desktop") {
+      if (fixture.holdLaunch) await new Promise(resolve => { fixture.finishLaunch = resolve; });
+      return fixture.switchQueue?.shift() ||
+        {mode:"opened",target:"desktop",first_launch:true,sidebar_status:"not_enrolled",skipped_count:0};
+    }
     if (action === "workspace_open_web") return {target:"web", first_launch:true};
     if (action === "workspace_open_editor") return {target:"vscode", first_launch:true};
     if (action === "usage_refresh") {
@@ -116,6 +120,14 @@ function readSidebar() {
     const ring = row.querySelector(".quota-ring");
     const name = row.querySelector("strong");
     const box = row.getBoundingClientRect();
+    const wrapper = row.closest(".account-row");
+    const launch = wrapper.querySelector('button[data-ws-action="desktop"]');
+    const outer = wrapper.getBoundingClientRect(), hitArea = launch.getBoundingClientRect();
+    if (row.contains(launch) || hitArea.left < box.right - 1 || hitArea.right > outer.right + 1 ||
+        hitArea.top < outer.top - 1 || hitArea.bottom > outer.bottom + 1 || hitArea.width < 24 || hitArea.height < 24)
+      errors.push([row.dataset.select,"overlapping, clipped or undersized Desktop button"]);
+    if (!launch.title.includes(name.textContent) || !launch.getAttribute("aria-label")?.includes(name.textContent))
+      errors.push([row.dataset.select,"Desktop button missing the account name"]);
     for (const element of [name, ring, ...row.querySelectorAll(".quota-reading")]) {
       const range = document.createRange();
       range.selectNodeContents(element);
@@ -247,6 +259,95 @@ test("Desktop restart requires consent for each fresh receipt and reports skippe
   assert.deepEqual(await evaluate('fixtureErrors'),[]);
 });
 
+test("the sidebar launches the named Desktop profile by keyboard without losing selection or launching twice", async t => {
+  const {evaluate,send,waitFor} = await openDashboard(t);
+  const row = '#accounts .account-row[data-ws-section="medium"]';
+  const launch = row + ' button[data-ws-action="desktop"]';
+  const launchButton = `document.querySelector(${JSON.stringify(launch)})`;
+  const activeAccount = 'document.querySelector("#accounts [aria-current=page]").dataset.select';
+  const calls = 'fixture.calls.filter(c=>c.action.startsWith("workspace_open")).map(c=>[c.action,c.params])';
+  const press = async (key,code,virtualKey) => {
+    const text = key === "Enter" ? "\r" : key === " " ? " " : "";
+    await send("Input.dispatchKeyEvent",{type:"keyDown",key,code,windowsVirtualKeyCode:virtualKey,text});
+    await send("Input.dispatchKeyEvent",{type:"keyUp",key,code,windowsVirtualKeyCode:virtualKey});
+  };
+
+  assert.equal(await evaluate(activeAccount),"long");
+  await evaluate(`fixture.holdLaunch = true; document.querySelector('[data-select="medium"]').focus()`);
+  await press("Tab","Tab",9);
+  assert.ok(await evaluate(`${launchButton}?.matches(":focus-visible")`));
+  await press("Enter","Enter",13);
+  await waitFor('typeof fixture.finishLaunch === "function"');
+  // A fresh quota changes the live sidebar DOM while the native app is still starting.
+  await evaluate('fixture.records[1].windows[1].used_percent = 95; fixture.poll()');
+  await waitFor(`document.querySelector('[data-select="medium"] .quota-ring').dataset.level === "low"`);
+  assert.ok(await evaluate(`document.activeElement === ${launchButton}`));
+  assert.equal(await evaluate(`${launchButton}.getAttribute("aria-busy")`),"true");
+  await press("Enter","Enter",13);
+  await evaluate(`${launchButton}.click()`);
+  assert.deepEqual(await evaluate(calls),[["workspace_open_desktop",{id:"medium"}]]);
+  assert.equal(await evaluate(activeAccount),"long");
+  await evaluate('fixture.holdLaunch = false; fixture.finishLaunch()');
+  await waitFor(`!('wsBusy' in document.body.dataset)`);
+  await press(" ","Space",32);
+  await waitFor(`${calls}.length === 2`);
+  assert.deepEqual(await evaluate(calls),[
+    ["workspace_open_desktop",{id:"medium"}], ["workspace_open_desktop",{id:"medium"}]
+  ]);
+  assert.equal(await evaluate(activeAccount),"long");
+  assert.deepEqual(await evaluate('fixtureErrors'),[]);
+});
+
+test("a sidebar Desktop restart requires consent for the clicked account while another account's settings stay open", async t => {
+  const {evaluate,waitFor,clickVisible} = await openDashboard(t);
+  const launch = '#accounts [data-ws-section="medium"] [data-ws-action="desktop"]';
+  const modal = 'document.getElementById("desktop-restart")';
+  const calls = 'fixture.calls.filter(c=>c.action.startsWith("workspace_open")).map(c=>[c.action,c.params])';
+  await evaluate(`Object.assign(fixture.records[1], {authenticated:true,code_paired:true,verified_email:"second@example.test"});
+    const proposal = receipt => ({mode:"restart_required",target:"desktop",pending_count:2,receipt});
+    fixture.switchQueue = [proposal("cancelled"),proposal("selected-window")]; fixture.poll()`);
+  await clickVisible('[data-select="low"]');
+  await clickVisible('[data-page="settings"]');
+  await evaluate('document.getElementById("account-name").value = "My unsaved edit"');
+  await clickVisible(launch);
+  await waitFor(`${modal}.open && document.getElementById("desktop-restart-detail").textContent.includes("second@example.test")`);
+  assert.equal(await evaluate('document.activeElement.value'),"cancel");
+  await clickVisible('#desktop-restart [value="cancel"]');
+  await waitFor(`!${modal}.open && !('wsBusy' in document.body.dataset)`);
+  assert.deepEqual(await evaluate(calls),[["workspace_open_desktop",{id:"medium"}]]);
+  assert.ok(await evaluate(`document.activeElement.matches(${JSON.stringify(launch)})`));
+  await clickVisible(launch);
+  await waitFor(`${modal}.open`);
+  await clickVisible('#desktop-restart [value="restart"]');
+  await waitFor(`!${modal}.open && !('wsBusy' in document.body.dataset)`);
+  assert.deepEqual(await evaluate(calls),[
+    ["workspace_open_desktop",{id:"medium"}], ["workspace_open_desktop",{id:"medium"}],
+    ["workspace_open_desktop",{id:"medium",receipt:"selected-window"}]
+  ]);
+  assert.deepEqual(await evaluate(`[document.querySelector("#accounts [aria-current=page]").dataset.select,
+    document.getElementById("account-name").value]`),["low","My unsaved edit"]);
+  assert.deepEqual(await evaluate('fixtureErrors'),[]);
+});
+
+test("overlapping sidebar launches ask separately before restarting each profile", async t => {
+  const {evaluate,waitFor,clickVisible} = await openDashboard(t);
+  const modalDetail = 'document.querySelector("#desktop-restart[open] #desktop-restart-detail")?.textContent';
+  const calls = 'fixture.calls.filter(c=>c.action==="workspace_open_desktop").map(c=>c.params)';
+  await evaluate(`const ids = ["medium","low"];
+    fixture.switchQueue = ids.map(id=>({mode:"restart_required",target:"desktop",pending_count:1,receipt:id+"-receipt"}));
+    for (const id of ids) {
+      document.querySelector('#accounts [data-ws-section="'+id+'"] [data-ws-action="desktop"]').click();
+    }`);
+  await waitFor(`${modalDetail}?.includes("medium")`);
+  await clickVisible('#desktop-restart [value="restart"]');
+  await waitFor(`${modalDetail}?.includes("low")`);
+  assert.equal(await evaluate('document.activeElement.value'),"cancel");
+  await clickVisible('#desktop-restart [value="cancel"]');
+  await waitFor(`!('wsBusy' in document.body.dataset)`);
+  assert.deepEqual(await evaluate(calls),[{id:"medium"},{id:"low"},{id:"medium",receipt:"medium-receipt"}]);
+  assert.deepEqual(await evaluate('fixtureErrors'),[]);
+});
+
 test("linking an open Desktop window previews the profile exchange and binds only the confirmed selection", async t => {
   const {evaluate,waitFor,clickVisible} = await openDashboard(t,false,true);
   await evaluate(`Object.assign(fixture.records[1], {verified_email:"second@example.test",authenticated:true,code_paired:true});
@@ -343,7 +444,9 @@ test("dark text, keyboard focus and primary actions remain legible", async t => 
   ]) {
     assertContrast(...await colors(selector,surface),7,selector);
   }
-  assertContrast(...await colors(selected,".rail","borderTopColor"),3,"selected account border");
+  assertContrast(...await colors(".account-row:has("+selected+")",".rail","borderTopColor"),3,"selected account border");
+  const launch = '.account-row:has('+selected+') [data-ws-action="desktop"]';
+  assertContrast(...await colors(launch,launch),3,"sidebar Desktop icon");
   assertContrast(...await colors("#search",".search","color","::placeholder"),4.5,"search placeholder");
   await evaluate('document.querySelector("#search").focus()');
   assert.notEqual(await evaluate('getComputedStyle(document.querySelector(".search")).outlineStyle'),"none");
@@ -540,10 +643,13 @@ test("compact sidebar gives accounts the available height and keeps sync and the
     const snapshot = await evaluate(`(() => {
       const rail = document.querySelector('.rail'), accounts = document.getElementById('accounts');
       const footer = rail.querySelector('.rail-footer');
+      const brand = rail.querySelector('.brand').getBoundingClientRect(), add = rail.querySelector('#add').getBoundingClientRect();
       const [sync,menu] = [...footer.querySelectorAll('button')].map(b => b.getBoundingClientRect());
       const list = accounts.getBoundingClientRect(), bar = footer.getBoundingClientRect();
       return {actions:[...footer.querySelectorAll('button')].filter(b=>b.checkVisibility()).map(b=>b.id),
         list:list.height, scrollable:accounts.scrollHeight>accounts.clientHeight,
+        headerAligned:Math.abs((brand.y+brand.height/2)-(add.y+add.height/2))<=1,
+        typicalRow:accounts.querySelector('[data-ws-section="medium"]').getBoundingClientRect().height,
         footer:bar.height, sameRow:Math.abs((sync.y+sync.height/2)-(menu.y+menu.height/2))<1,
         docked:list.bottom<=bar.top+1 && bar.bottom<=innerHeight+1 && rail.scrollHeight<=rail.clientHeight+1,
         syncLabel:document.querySelector('#open-sync').innerText.trim(),
@@ -551,11 +657,13 @@ test("compact sidebar gives accounts the available height and keeps sync and the
         hiddenTools:[...document.querySelectorAll('#open-cli-help,#open-launchers,#open-user-guide,#open-updates,#theme-choice,#language-choice,#zoom-choice')].every(b=>!b.checkVisibility())};
     })()`);
     assert.deepEqual(snapshot.actions,["open-sync","open-app-menu"]);
+    assert.ok(snapshot.headerAligned,"brand and add control share one header line");
+    assert.ok(snapshot.typicalRow <= 60,`a short account occupies ${snapshot.typicalRow}px at ${width}px`);
     assert.ok(snapshot.list >= height * .45 && snapshot.scrollable && snapshot.docked,`account list at ${width}×${height}: ${JSON.stringify(snapshot)}`);
     assert.ok(snapshot.sameRow && snapshot.footer <= 65 && snapshot.hiddenTools && snapshot.syncLabel && snapshot.menuLabel,JSON.stringify(snapshot));
-    await evaluate('document.querySelector("#accounts [data-select]:last-child").scrollIntoView({block:"nearest"})');
+    await evaluate('document.querySelector("#accounts .account-row:last-child [data-select]").scrollIntoView({block:"nearest"})');
     assert.ok(await evaluate(`document.querySelector('#accounts').scrollTop > 0 &&
-      document.querySelector('#accounts [data-select]:last-child').getBoundingClientRect().bottom <= document.querySelector('.rail-footer').getBoundingClientRect().top + 1`));
+      document.querySelector('#accounts .account-row:last-child [data-select]').getBoundingClientRect().bottom <= document.querySelector('.rail-footer').getBoundingClientRect().top + 1`));
   }
   await send("Emulation.setDeviceMetricsOverride",{width:1080,height:760,deviceScaleFactor:1,mobile:false});
   await evaluate('document.querySelector("#open-sync").focus()');
@@ -1036,6 +1144,66 @@ test("global sync stays accessible without a selected or second account", async 
   await evaluate('document.querySelector("#sync-center [data-open-guide=sync]").click(); document.getElementById("guide-back").click();');
   assert.equal(await evaluate('document.querySelector("[data-sync-account=only]").checked'),true);
   assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
+test("sync settings group profiles and preferences and keep the focused checkbox visible in a long list", async t => {
+  const {evaluate,send,waitFor,clickVisible} = await openDashboard(t);
+  await evaluate(`for (let i=0; i<26; i++) fixture.records.push({
+      id:"team-"+i,name:"Team "+i,verified_email:"long-team-member-"+i+"@example.test",
+      authenticated:true,code_paired:true,windows:[],sources:{}
+    });
+    fixture.sync = {accounts:[],automatic:false,include_device:false,items:[],errors:[],
+      finder:{available:true,enabled:false,email:"home@example.test"}};
+    fixture.poll()`);
+  await clickVisible("#open-sync");
+  await waitFor('document.querySelectorAll(".sync-profiles [data-sync-account]").length === 26');
+  assert.ok(await evaluate(`document.querySelector("#sync-configuration > details#sync-settings").open &&
+    [".sync-accounts","#sync-finder","#sync-select-all"].every(sel=>document.querySelector("fieldset.sync-profiles "+sel)?.checkVisibility()) &&
+    ["#sync-device","#sync-auto"].every(sel=>document.querySelector("fieldset.sync-preferences "+sel)?.checkVisibility()) &&
+    document.querySelector("#sync-configuration > .sync-actions #sync-run")?.disabled &&
+    document.getElementById("sync-run").getAttribute("aria-describedby")?.split(/\\s+/).includes("sync-minimum") &&
+    document.getElementById("sync-minimum").checkVisibility()`));
+  for (const width of [1100,704,320]) {
+    await send("Emulation.setDeviceMetricsOverride",{width,height:710,deviceScaleFactor:1,mobile:false});
+    if (width !== 704) {
+      const sameRow = await evaluate(`(() => {
+        const [first,second]=document.querySelectorAll(".sync-accounts label");
+        return first.getBoundingClientRect().top===second.getBoundingClientRect().top;
+      })()`);
+      assert.equal(sameRow,width===1100,"responsive profile grid at "+width+"px");
+    }
+    assert.ok(await evaluate(`(() => {
+      const config = document.getElementById("sync-configuration").getBoundingClientRect();
+      return document.documentElement.scrollWidth<=innerWidth+1 && config.left>=0 && config.right<=innerWidth+1 &&
+        [...document.querySelectorAll("#sync-configuration fieldset,#sync-configuration button,#sync-configuration label")].every(el=>{
+          const r=el.getBoundingClientRect(); return r.left>=config.left-1 && r.right<=config.right+1;
+        });
+    })()`),"settings and actions fit at "+width+"px");
+  }
+  const selected = n => `document.querySelector("#sync-settings .sync-bulk [role=status]")?.textContent === CusageI18n.t("syncSelected",{n:${n}})`;
+  assert.ok(await evaluate(selected(0)));
+  const last = '#sync-member-team-25';
+  const before = await evaluate(`(() => {
+    const input=document.querySelector(${JSON.stringify(last)}); input.scrollIntoView({block:"center"}); input.focus();
+    return document.querySelector(".sync-accounts").scrollTop;
+  })()`);
+  assert.ok(before > 0,"the account list scrolls independently");
+  await send("Input.dispatchKeyEvent",{type:"keyDown",key:" ",code:"Space",windowsVirtualKeyCode:32,text:" "});
+  await send("Input.dispatchKeyEvent",{type:"keyUp",key:" ",code:"Space",windowsVirtualKeyCode:32});
+  await waitFor(selected(1));
+  assert.ok(await evaluate(`document.activeElement.matches(${JSON.stringify(last)}) && document.activeElement.checked &&
+    Math.abs(document.querySelector(".sync-accounts").scrollTop-${before})<=1 && document.getElementById("sync-run").disabled`));
+  await clickVisible("#sync-finder");
+  await waitFor(selected(2));
+  assert.ok(await evaluate(`!document.getElementById("sync-run").disabled && !document.getElementById("sync-auto").disabled &&
+    !document.getElementById("sync-minimum")`));
+  await clickVisible("#sync-auto");
+  await clickVisible("#sync-device");
+  assert.ok(await evaluate(selected(2)),"device history and scheduling are preferences, not profiles");
+  await clickVisible("#sync-settings summary");
+  assert.ok(await evaluate(`!document.getElementById("sync-settings").open &&
+    ["#sync-save","#sync-run"].every(sel=>document.querySelector(sel)?.checkVisibility())`));
+  assert.deepEqual(await evaluate('fixtureErrors'),[]);
 });
 
 test("Finder is opt-in and each open profile has a separate restart action after automatic sync", async t => {
