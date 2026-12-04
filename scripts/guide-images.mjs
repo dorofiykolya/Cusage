@@ -160,7 +160,7 @@ try {
     await click('#open-sync');
     await until($('#sync-member-work'));
     await click('#sync-select-all'); await click('#sync-finder'); await click('#sync-auto');
-    await capture(lang, 'sync-setup', '#chat-sync-panel', '#sync-settings', '.sync-actions');
+    await capture(lang, 'sync-setup', '#sync-configuration', '#sync-configuration', '#sync-configuration');
     await click('#sync-run');
     const run = '#sync-history-runs [data-sync-run]';
     await until($(run));
