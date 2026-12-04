@@ -882,38 +882,43 @@ test("dark text, keyboard focus and primary actions remain legible", async t => 
   assert.ok(new Set(fill.match(/\d+/g)).size > 1,"primary action has a colored fill");
 });
 
-test("interface zoom changes the rendered size and survives reopening the dashboard", async t => {
+test("the Appearance zoom picker scales every account and survives reopening the dashboard", async t => {
   const {send,evaluate,waitFor,openMenu,clickVisible} = await openDashboard(t);
   await clickVisible('[data-select="long"]');
+  await clickVisible('[data-page="settings"]');
   const zoom = 'document.querySelector("#zoom-choice")';
-  const settings = 'document.querySelector("#settings-zoom-choice")';
+  const zoomPickers = `Array.from(document.querySelectorAll('select[id*="zoom"]'), select => select.id)`;
   const height = 'document.querySelector(".brand-mark").getBoundingClientRect().height';
   const original = await evaluate(height);
-  assert.equal(await evaluate(`${zoom}.value`),"100");
+  assert.deepEqual(await evaluate(zoomPickers),["zoom-choice"]);
+  await evaluate('document.querySelector("#account-name").value = "Unsubmitted rename"');
   const select = (id,value) => evaluate(`(() => {
     const choice = document.getElementById(${JSON.stringify(id)});
     choice.value = ${JSON.stringify(value)};
     choice.dispatchEvent(new Event("change",{bubbles:true}));
   })()`);
   await openMenu();
+  assert.ok(await evaluate(`${zoom}.closest('[aria-labelledby="app-menu-preferences"]') && ${zoom}.checkVisibility()`));
+  assert.ok(await evaluate(`${zoom}.getAttribute("aria-describedby") === "zoom-scope"
+    && document.getElementById("zoom-scope").innerText === CusageLocales.en.interfaceZoomScope`));
+  assert.equal(await evaluate(`${zoom}.value`),"100");
   await select("theme-choice","dark");
   await select("zoom-choice","125");
+  await waitFor(`${height} === ${original * 1.25} && localStorage.getItem("cusage-zoom") === "125"`);
   await clickVisible("#app-menu-back");
-  await evaluate('document.querySelector(\'[data-page="settings"]\').click()');
-  await waitFor(`${settings}?.value === "125"`);
-  await evaluate('document.querySelector("#account-name").value = "Unsubmitted rename"');
-  await select("settings-zoom-choice","150");
-  await waitFor(`${zoom}.value === "150" && ${height} === ${original * 1.5}`);
-  await openMenu();
-  await select("zoom-choice","110");
-  await clickVisible("#app-menu-back");
-  await waitFor(`${settings}.value === "110"`);
-  await select("settings-zoom-choice","150");
   assert.equal(await evaluate('document.querySelector("#account-name").value'),"Unsubmitted rename");
+  await clickVisible('[data-select="medium"]');
+  await clickVisible('[data-page="settings"]');
+  assert.ok(await evaluate(`document.querySelector("#content h1").textContent === "medium" && ${height} === ${original * 1.25}`));
+  assert.deepEqual(await evaluate(zoomPickers),["zoom-choice"]);
   await openMenu();
+  assert.equal(await evaluate(`${zoom}.value`),"125");
+  await select("zoom-choice","150");
+  await waitFor(`${height} === ${original * 1.5}`);
   await select("language-choice","uk");
   await waitFor(`document.documentElement.lang === "uk" && !document.querySelector("#language-choice").disabled`);
   assert.equal(await evaluate(`${zoom}.getAttribute("aria-label")`),await evaluate("CusageLocales.uk.interfaceZoom"));
+  assert.equal(await evaluate('document.getElementById("zoom-scope").innerText'),await evaluate("CusageLocales.uk.interfaceZoomScope"));
   assert.equal(await evaluate(`${zoom}.value`),"150");
 
   // Destroy the original document. Only preferences written to storage can survive this.
@@ -952,8 +957,8 @@ test("interface zoom changes the rendered size and survives reopening the dashbo
   assert.deepEqual(await evaluate("fixtureErrors"),[]);
 });
 
-test("desktop zoom restores through the native webview and stays reachable at maximum size", async t => {
-  const {send,evaluate,waitFor,openMenu,clickVisible} = await openDashboard(t,false,true);
+test("desktop zoom works without accounts and the focused menu picker stays reachable at maximum scale", async t => {
+  const {send,evaluate,waitFor,openMenu} = await openDashboard(t,true);
   const resize = (width,height) => send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
   await send("Page.addScriptToEvaluateOnNewDocument",{source:`
     window.fixture.zoomRequests = [];
@@ -972,6 +977,7 @@ test("desktop zoom restores through the native webview and stays reachable at ma
   await waitFor(`${zoom}?.value === "200" && window.fixture?.zoomRequests?.at(-1) === 2`);
   assert.equal(await evaluate('getComputedStyle(document.documentElement).zoom'),"1","CSS and native zoom must not multiply");
   await openMenu();
+  assert.equal(await evaluate('fixture.records.length'),0);
   assert.ok(await evaluate(`(() => {
     const choice = ${zoom};
     choice.scrollIntoView({block:"center"});
@@ -982,11 +988,11 @@ test("desktop zoom restores through the native webview and stays reachable at ma
   await evaluate(`${zoom}.value = "100"; ${zoom}.dispatchEvent(new Event("change",{bubbles:true}))`);
   await waitFor("fixture.zoomRequests.at(-1) === 1 && localStorage.getItem('cusage-zoom') === '100'");
   await resize(1080,745);
-  await clickVisible("#app-menu-back");
-  await clickVisible('[data-select="long"]');
-  await evaluate(`document.querySelector('[data-page="settings"]').click();
-    const choice = document.querySelector("#settings-zoom-choice");
-    choice.scrollIntoView({block:"nearest"}); choice.focus();
+  await evaluate('document.querySelector("#theme-choice").focus()');
+  for (const type of ["rawKeyDown","keyUp"])
+    await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
+  assert.ok(await evaluate(`document.activeElement === ${zoom}`));
+  await evaluate(`const choice = ${zoom};
     fixture.holdZoom = true; choice.value = "200";
     choice.dispatchEvent(new Event("change",{bubbles:true}));`);
   await waitFor("fixture.zoomRequests.at(-1) === 2 && !!fixture.finishZoom");
@@ -995,7 +1001,7 @@ test("desktop zoom restores through the native webview and stays reachable at ma
   await evaluate("fixture.finishZoom()");
   await waitFor(`(() => {
     const selected = document.activeElement, r = selected.getBoundingClientRect();
-    return selected.id === "settings-zoom-choice" && r.top >= 0 && r.bottom <= innerHeight;
+    return selected.id === "zoom-choice" && r.top >= 0 && r.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth + 1;
   })()`);
   assert.deepEqual(await evaluate("fixtureErrors"),[]);
 });

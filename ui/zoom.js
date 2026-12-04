@@ -1,8 +1,8 @@
-// Apply the saved zoom as soon as the window opens. All controls share this preference.
+// Restore the device-wide zoom before the first frame.
 (() => {
   const key = 'cusage-zoom';
   const levels = [80, 90, 100, 110, 125, 150, 175, 200];
-  const selector = 'select[data-zoom-choice]';
+  let picker;
   const webview = window.__TAURI__?.webview?.getCurrentWebview();
   const isMac = navigator.platform.includes('Mac');
   const normalize = value => levels.includes(Number(value)) ? Number(value) : 100;
@@ -47,18 +47,18 @@
     revealChoice();
   }
 
-  function bindSelect(select) {
+  function refreshLabels() {
+    if (!picker) return;
     const format = new Intl.NumberFormat(document.documentElement.lang, {style: 'percent'});
-    select.replaceChildren(...levels.map(level => new Option(format.format(level / 100), String(level))));
-    select.value = String(percent);
+    picker.replaceChildren(...levels.map(level => new Option(format.format(level / 100), String(level))));
+    picker.value = String(percent);
   }
-  window.CusageZoom = {bindSelect};
 
   function setPercent(next, save, choice = null) {
     if (next === percent) return;
     percent = next;
     editedChoice = choice;
-    document.querySelectorAll(selector).forEach(select => { select.value = String(next); });
+    if (picker) picker.value = String(next);
     if (save) {
       try { localStorage.setItem(key, String(next)); } catch { /* Keep the choice for this window. */ }
     }
@@ -70,13 +70,12 @@
   }
 
   applyZoom();
-  const refreshLabels = () => document.querySelectorAll(selector).forEach(bindSelect);
-  document.addEventListener('DOMContentLoaded', refreshLabels);
-  window.addEventListener('cusage-languagechange', refreshLabels);
-  document.addEventListener('change', event => {
-    const choice = event.target;
-    if (choice.matches?.(selector)) setPercent(normalize(choice.value), true, choice);
+  document.addEventListener('DOMContentLoaded', () => {
+    picker = document.getElementById('zoom-choice');
+    refreshLabels();
+    picker.addEventListener('change', () => setPercent(normalize(picker.value), true, picker));
   });
+  window.addEventListener('cusage-languagechange', refreshLabels);
   window.addEventListener('storage', event => {
     if (event.key === key || event.key === null) setPercent(normalize(event.newValue), false);
   });

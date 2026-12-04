@@ -76,7 +76,10 @@ function pointToGuideControl(control) {
 
   function translate() {
     if (panel.hidden) return;
-    $('#guide-zoom-keys').textContent = t('guideZoomKeys', {key:navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'});
+    $('#guide-zoom-keys').textContent = t('guideZoomKeys', {
+      menu:t('menuLabel'), appearance:t('appearance'), zoom:t('interfaceZoom'),
+      key:navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'
+    });
     if (!available(topic)) topic = 'account';
     topicSelect.replaceChildren(...Object.keys(topics).filter(available).map(id =>
       new Option(label(topics[id].prefix, 'Title'), id)));

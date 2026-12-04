@@ -1,6 +1,7 @@
 // Each version is the first stable release with this user-facing capability.
 (() => {
   const releases = [
+    {version:'0.14.1', detail:'welcomeReleaseZoom', destination:'menu', focus:'zoom-choice'},
     {version:'0.14.0', detail:'welcomeReleaseDashboard', destination:'dashboard'},
     {version:'0.13.0', detail:'welcomeReleaseMenuBar', lesson:'menuBar', requiresMenuBar:true},
     {version:'0.12.1', detail:'welcomeReleaseCatalog', lesson:'continue'},
@@ -181,6 +182,7 @@
         const launch = button(t('welcomeTry'), () => {
           close(false);
           document.getElementById(entry.destination === 'dashboard' ? 'open-dashboard' : 'open-app-menu').click();
+          if (entry.focus) document.getElementById(entry.focus).focus();
         }, 'btn primary');
         launch.dataset.welcomeKey = 'try-' + entry.version;
         actions.append(launch);

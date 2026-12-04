@@ -111,8 +111,8 @@
             </label>
             <label class="theme-control zoom-control" for="zoom-choice" data-tr-title="interfaceZoom" title="Масштаб інтерфейсу">
               <svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg>
-              <span data-i18n="interfaceZoom">Масштаб інтерфейсу</span>
-              <select id="zoom-choice" data-zoom-choice data-tr-aria-label="interfaceZoom" aria-label="Масштаб інтерфейсу"><option value="100" selected>100%</option></select>
+              <span><span data-i18n="interfaceZoom">Масштаб інтерфейсу</span><small id="zoom-scope" data-i18n="interfaceZoomScope">Діє для всіх акаунтів на цьому пристрої.</small></span>
+              <select id="zoom-choice" aria-describedby="zoom-scope" data-tr-aria-label="interfaceZoom" aria-label="Масштаб інтерфейсу"><option value="100" selected>100%</option></select>
             </label>
             <div id="menu-bar-setting" hidden>
               <label class="menu-bar-control" for="menu-bar-enabled">

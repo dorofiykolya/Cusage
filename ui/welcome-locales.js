@@ -1,5 +1,6 @@
 (() => {
   const en = {
+    welcomeReleaseZoom:'Change the zoom for all accounts in Menu → Appearance.',
     welcomeReleaseDashboard:"Compare your accounts’ remaining quotas and see which one resets next in {dashboard}. It opens at startup when you have saved accounts. Select an account on the left to see its details on the right.",
     welcomeReleaseMenuBar:"Open Cusage from the macOS menu bar with one click.",
     welcomeMenuBarTitle:"Open Cusage from the menu bar",
@@ -36,6 +37,7 @@
     welcomeReleaseLibrary:'Choose individual local Code chats to take to another account.'
   };
   const es = {
+    welcomeReleaseZoom:'Cambia el zoom de todas las cuentas en Menú → Apariencia.',
     welcomeReleaseDashboard:"Compara las cuotas disponibles de tus cuentas y consulta cuál se restablece primero en «{dashboard}». Se abre al iniciar Cusage si tienes cuentas guardadas. Selecciona una cuenta a la izquierda para ver sus detalles a la derecha.",
     welcomeReleaseMenuBar:"Abre Cusage con un clic desde la barra de menús de macOS.",
     welcomeMenuBarTitle:"Abrir Cusage desde la barra de menús",
@@ -72,6 +74,7 @@
     welcomeReleaseLibrary:'Elige los chats locales de Code que quieres llevar a otra cuenta.'
   };
   const pt = {
+    welcomeReleaseZoom:'Altere o zoom de todas as contas em Menu → Aparência.',
     welcomeReleaseDashboard:"Compare as cotas disponíveis das suas contas e veja qual será renovada primeiro em «{dashboard}». Essa tela abre ao iniciar o Cusage quando há contas salvas. Selecione uma conta à esquerda para ver os detalhes à direita.",
     welcomeReleaseMenuBar:"Abra o Cusage com um clique na barra de menus do macOS.",
     welcomeMenuBarTitle:"Abrir o Cusage pela barra de menus",
@@ -108,6 +111,7 @@
     welcomeReleaseLibrary:'Escolha quais conversas locais de Code levar para outra conta.'
   };
   const it = {
+    welcomeReleaseZoom:'Cambia lo zoom per tutti gli account in Menu → Aspetto.',
     welcomeReleaseDashboard:"Confronta le quote residue e scopri quale verrà ripristinata per prima in «{dashboard}». La schermata si apre all’avvio di Cusage se hai account salvati. Seleziona un account a sinistra per visualizzarne i dettagli a destra.",
     welcomeReleaseMenuBar:"Apri Cusage con un clic dalla barra dei menu di macOS.",
     welcomeMenuBarTitle:"Aprire Cusage dalla barra dei menu",
@@ -144,6 +148,7 @@
     welcomeReleaseLibrary:'Scegli quali chat locali di Code portare in un altro account.'
   };
   const de = {
+    welcomeReleaseZoom:'Unter Menü → Darstellung kannst du den Zoom für alle Konten ändern.',
     welcomeReleaseDashboard:"Unter „{dashboard}“ siehst du die verbleibenden Kontingente aller Konten und welches als Nächstes erneuert wird. Wenn Konten gespeichert sind, öffnet Cusage diese Ansicht beim Start. Wähle links ein Konto aus, um rechts seine Details zu sehen.",
     welcomeReleaseMenuBar:"Öffne Cusage mit einem Klick über die macOS-Menüleiste.",
     welcomeMenuBarTitle:"Cusage über die Menüleiste öffnen",
@@ -180,6 +185,7 @@
     welcomeReleaseLibrary:'Wähle einzelne lokale Code-Chats für die Übernahme in ein anderes Konto aus.'
   };
   const uk = {
+    welcomeReleaseZoom:'Змінюйте масштаб для всіх акаунтів у розділі «Меню → Оформлення».',
     welcomeReleaseDashboard:"У розділі «{dashboard}» можна порівняти залишки квот і побачити, у якого акаунта квота поновиться першою. Якщо вже є збережені акаунти, Cusage відкриває цей розділ під час запуску. Виберіть акаунт ліворуч, щоб побачити його деталі праворуч.",
     welcomeReleaseMenuBar:"Відкривайте Cusage одним натисканням зі смуги меню macOS.",
     welcomeMenuBarTitle:"Як відкрити Cusage зі смуги меню",
@@ -216,6 +222,7 @@
     welcomeReleaseLibrary:'Виберіть, які локальні чати Code перенести в інший акаунт.'
   };
   const fr = {
+    welcomeReleaseZoom:'Réglez le zoom de tous les comptes dans Menu → Apparence.',
     welcomeReleaseDashboard:"Dans « {dashboard} », comparez les quotas restants de vos comptes et voyez lequel sera réinitialisé en premier. Cette vue s’ouvre au démarrage de Cusage si vous avez des comptes enregistrés. Sélectionnez un compte à gauche pour afficher ses détails à droite.",
     welcomeReleaseMenuBar:"Ouvrez Cusage en un clic depuis la barre des menus de macOS.",
     welcomeMenuBarTitle:"Ouvrir Cusage depuis la barre des menus",

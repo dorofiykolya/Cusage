@@ -43,8 +43,7 @@
 
 .account-header ~ .section > .section-title,
 .account-header ~ .section > .profile-heading .section-title,
-.settings .section-title,
-.settings .zoom-setting h2 {
+.settings .section-title {
   font-size: 1.03rem;
   line-height: 1.35;
   letter-spacing: -.015em;
@@ -125,7 +124,7 @@
 
 .account-header ~ .section :is(.box, .soft-box, .detail-list),
 .settings .box,
-.settings > :is(.section:first-child, .zoom-setting) {
+.settings > .section:first-child {
   padding: var(--group-inset);
   border: 1px solid var(--line);
   border-radius: var(--group-radius);
@@ -154,7 +153,6 @@
 .settings > .section { margin-top: 1.25rem; }
 .settings .profile-heading { gap: .5rem 1rem; }
 .settings .box + .box { margin-top: .65rem; }
-.settings .zoom-setting { gap: .35rem 1rem; }
 
 @container account-detail (max-width: 30rem) {
   .account-limits .windows { grid-template-columns: minmax(0, 1fr); }

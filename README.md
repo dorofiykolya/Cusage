@@ -22,7 +22,7 @@ On first launch, use the globe menu to choose the language for Cusage and its wa
 
 Open **Menu → How to use Cusage → Getting started** to replay a demo. **What’s new** reopens the release overview. Upgrades show it once and include highlights since your last recorded version. For illustrated instructions, pick a topic in the same guide or choose **How to use this** beside a control. Click a picture to enlarge it and press Escape to close it.
 
-To enlarge the text and controls, open **Settings → Interface zoom** and choose a percentage. You can also adjust the zoom under **Menu** before connecting an account. Cusage remembers the zoom for all accounts on this device when you reopen the app. Choose **100%** to return to the original size. You can also hold **⌘** on macOS or **Ctrl** on Windows and Linux and press **+**, **−** or **0** to zoom in, zoom out or reset.
+To enlarge the text and controls, open **Menu → Appearance → Interface zoom** and choose a percentage. You can do this before connecting your first account. Cusage remembers the zoom for all accounts on this device. Choose **100%** to restore the original size. For keyboard shortcuts, hold **⌘** on macOS or **Ctrl** on Windows and Linux and press **+**, **−** or **0** to zoom in, zoom out or reset.
 
 On macOS, open **Menu → Appearance** and turn on **Show Cusage in the macOS menu bar**. Click the three-bar icon to bring Cusage forward, even after minimizing or closing its window. Cusage remembers the setting. Turn it off in the same menu or press **⌘Q** to quit the app.
 
