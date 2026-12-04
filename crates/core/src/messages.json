@@ -1924,5 +1924,14 @@
     "Die Verknüpfung eines angemeldeten Desktop-Fensters ist nur unter macOS verfügbar.",
     "Прив’язка авторизованого вікна Desktop доступна лише на macOS.",
     "L’association d’une fenêtre Desktop connectée est disponible uniquement sur macOS."
+  ],
+  "Open this Desktop profile and visit Code to verify its account": [
+    "Open this Desktop profile and visit Code to verify its account",
+    "Abre este perfil de Desktop y visita Code para verificar su cuenta.",
+    "Abra este perfil do Desktop e aceda ao Code para verificar a conta.",
+    "Apri questo profilo Desktop e vai a Code per verificarne l’account.",
+    "Öffne dieses Desktop-Profil und wechsle zu Code, um das Konto zu bestätigen.",
+    "Відкрийте цей профіль Desktop і перейдіть у вкладку Code, щоб перевірити його акаунт.",
+    "Ouvrez ce profil Desktop et accédez à Code pour vérifier le compte."
   ]
 }

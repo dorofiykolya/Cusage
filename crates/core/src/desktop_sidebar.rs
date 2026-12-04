@@ -183,6 +183,7 @@ pub(crate) fn reconcile(
     desktop: &Path,
     index_dir: &Path,
     apply: bool,
+    selection: Option<&HashSet<&str>>,
     mut verify: impl FnMut() -> Result<()>,
 ) -> Result<Report> {
     let _lock = chats::operation_lock()?;
@@ -232,7 +233,10 @@ pub(crate) fn reconcile(
             params![account,owner,org,id,local])?;
         Ok(tx.commit()?)
     };
-    let items = status.items.into_iter().filter(|i| i.target == account);
+    let items = status
+        .items
+        .into_iter()
+        .filter(|i| i.target == account && selection.is_none_or(|ids| ids.contains(i.id.as_str())));
     Batch {
         finder_config: None,
         source: &source,

@@ -156,6 +156,34 @@ async fn dispatch(
                 }
                 "code_chat_sync_status" => return sync_view(core::chat_schedule::status()?),
                 "code_chat_sync_run" => return sync_view(core::chat_schedule::run()?),
+                "code_chat_sync_preview" => {
+                    #[derive(serde::Deserialize)]
+                    struct Request {
+                        ids: Option<Vec<String>>,
+                    }
+                    let request: Request = serde_json::from_value(params)?;
+                    let mut preview = core::chats::sync::preview(request.ids.as_deref())?;
+                    let language = core::language::preferred();
+                    for issue in &mut preview.errors {
+                        issue.detail = core::language::localize_error(&issue.detail, &language);
+                    }
+                    return Ok(json!(preview));
+                }
+                "code_chat_sync_apply_preview" => {
+                    #[derive(serde::Deserialize)]
+                    struct Confirm {
+                        ids: Vec<String>,
+                        receipt: String,
+                    }
+                    let review: Confirm = serde_json::from_value(params)?;
+                    return match core::chats::sync::apply_preview(&review.ids, &review.receipt) {
+                        Ok(status) => sync_view(core::chat_schedule::view(status)?),
+                        Err(error) if error.is::<core::chats::sync::StalePreview>() => {
+                            Ok(json!({"stale":true}))
+                        }
+                        Err(error) => Err(error),
+                    };
+                }
                 "code_chat_sync_history" | "code_chat_sync_events" => {
                     #[derive(serde::Deserialize)]
                     struct Page {

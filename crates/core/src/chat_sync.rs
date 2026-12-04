@@ -9,6 +9,9 @@ use std::time::{Duration, Instant};
 mod history;
 pub(super) use history::remove_archived;
 pub use history::{events, history, Event, EventPage, HistoryRun, RunPage};
+#[path = "chat_sync/preview.rs"]
+mod preview;
+pub use preview::{apply_preview, preview, Preview, PreviewItem, StalePreview};
 #[path = "chat_sync/store.rs"]
 mod store;
 
@@ -45,7 +48,7 @@ pub struct Item {
     pub state: String,
     pub at: i64,
 }
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Issue {
     pub source: String,
     pub detail: String,
@@ -294,7 +297,15 @@ fn external_inventory(
     device: Option<&Path>,
     inventory: &mut Inventory,
     errors: &mut Vec<Issue>,
-) {
+    selected: Option<&HashSet<String>>,
+) -> HashSet<String> {
+    let mut unreadable = HashSet::new();
+    let filter = |mut scan: desktop_sessions::SyncInventory| {
+        if let Some(selected) = selected {
+            scan.rows.retain(|row| selected.contains(&row.id));
+        }
+        scan
+    };
     let mut desktop_paths = HashSet::new();
     let mut shared_index_readable = true;
     #[cfg(target_os = "macos")]
@@ -302,7 +313,8 @@ fn external_inventory(
         Ok(enabled) => enabled,
         Err(err) => {
             issue(errors, "@finder", err);
-            return;
+            unreadable.insert("@finder".into());
+            return unreadable;
         }
     };
     #[cfg(target_os = "macos")]
@@ -333,7 +345,7 @@ fn external_inventory(
         });
         match scan {
             Ok(scan) => collect_desktop(
-                scan,
+                filter(scan),
                 "@finder",
                 "@finder",
                 &mut desktop_paths,
@@ -343,6 +355,7 @@ fn external_inventory(
             Err(err) => {
                 shared_index_readable = false;
                 issue(errors, "@finder", err);
+                unreadable.insert("@finder".into());
             }
         }
     }
@@ -405,7 +418,7 @@ fn external_inventory(
         let scan = legacy();
         match scan {
             Ok(scan) => collect_desktop(
-                scan,
+                filter(scan),
                 account,
                 &source,
                 &mut desktop_paths,
@@ -417,6 +430,7 @@ fn external_inventory(
                     shared_index_readable = false;
                 }
                 issue(errors, &source, err);
+                unreadable.insert(source);
             }
         }
     }
@@ -425,6 +439,7 @@ fn external_inventory(
             issue(errors, DEVICE, err);
         }
     }
+    unreadable
 }
 
 fn device_inventory(
@@ -538,7 +553,7 @@ struct Version<'a> {
     title: String,
 }
 impl<'a> Version<'a> {
-    fn read(db: &Connection, copy: &'a Candidate) -> Result<Self> {
+    fn read(db: &Connection, copy: &'a Candidate, cache: bool) -> Result<Self> {
         let (file, meta) = copy.entry.open()?;
         let stamp = stamp(&copy.entry, &meta, &file)?;
         let (hash, title) =
@@ -558,7 +573,9 @@ impl<'a> Version<'a> {
                 )?;
                 ensure!(unchanged(&meta, &checked), CHANGED);
                 let hash = digest.finalize().to_vec();
-                store::cache(db, &copy.source, &copy.entry.id, &stamp, &hash, &title)?;
+                if cache {
+                    store::cache(db, &copy.source, &copy.entry.id, &stamp, &hash, &title)?;
+                }
                 (hash, title)
             };
         Ok(Self {
@@ -572,7 +589,23 @@ impl<'a> Version<'a> {
 
 struct Plan<'a> {
     versions: Vec<Version<'a>>,
-    merged: Option<(NamedTempFile, Vec<u8>)>,
+    merged: Option<Merged>,
+}
+
+// A manual review can hold many merged chats until the whole selection is verified.
+// Retain the private scratch path and authenticated bytes, without one open handle per chat.
+struct Merged {
+    path: TempPath,
+    meta: Metadata,
+    hash: Vec<u8>,
+}
+
+impl Plan<'_> {
+    fn hash(&self) -> &[u8] {
+        self.merged
+            .as_ref()
+            .map_or(&self.versions[0].hash, |merged| &merged.hash)
+    }
 }
 
 fn merge_shutdown(versions: &[Version]) -> Result<(NamedTempFile, Vec<u8>, usize)> {
@@ -600,11 +633,11 @@ fn merge_shutdown(versions: &[Version]) -> Result<(NamedTempFile, Vec<u8>, usize
     Ok((history, hash, author))
 }
 
-fn chain<'a>(db: &Connection, group: &'a SessionFiles) -> Result<Option<Plan<'a>>> {
+fn chain<'a>(db: &Connection, group: &'a SessionFiles, cache: bool) -> Result<Option<Plan<'a>>> {
     let mut versions = group
         .copies
         .iter()
-        .map(|c| Version::read(db, c))
+        .map(|c| Version::read(db, c, cache))
         .collect::<Result<Vec<_>>>()?;
     versions.sort_by(|a, b| {
         b.meta
@@ -636,7 +669,11 @@ fn chain<'a>(db: &Connection, group: &'a SessionFiles) -> Result<Option<Plan<'a>
                     versions.swap(0, author);
                     Ok(Some(Plan {
                         versions,
-                        merged: Some((history, hash)),
+                        merged: Some(Merged {
+                            meta: history.as_file().metadata()?,
+                            path: history.into_temp_path(),
+                            hash,
+                        }),
                     }))
                 }
                 Err(e) if e.to_string() == CONFLICT => Ok(None),
@@ -680,6 +717,13 @@ fn stage_version(best: &Version, bucket: &Path) -> Result<NamedTempFile> {
     Ok(stage)
 }
 
+struct Inspection<'a> {
+    versions: Option<Plan<'a>>,
+    title: String,
+    source: String,
+    routes: Vec<(String, &'static str)>,
+}
+
 struct Run<'a> {
     db: &'a Connection,
     accounts: Vec<String>,
@@ -688,6 +732,7 @@ struct Run<'a> {
     results: Vec<Item>,
     errors: Vec<Issue>,
     changes: Vec<Event>,
+    unreadable_desktops: HashSet<String>,
 }
 impl Run<'_> {
     fn record(
@@ -748,23 +793,20 @@ impl Run<'_> {
         });
         Ok(())
     }
-    fn process(&mut self, id: &str, group: &SessionFiles) -> Result<()> {
+    fn inspect<'a>(
+        &mut self,
+        id: &str,
+        group: &'a SessionFiles,
+        cache: bool,
+    ) -> Result<Inspection<'a>> {
         let mut blocked = group.blocked;
         for p in self.profiles.values() {
             if p.active.contains(id) {
                 blocked = Some("pending");
             }
         }
-        for candidate in &group.copies {
-            if let Some(profile) = self.profiles.get_mut(&candidate.source) {
-                store::remember(self.db, &candidate.source, id)?;
-                if profile.deleted.remove(id).is_some() {
-                    store::forget_deletion(self.db, &candidate.source, id)?;
-                }
-            }
-        }
         let versions = if blocked.is_none() {
-            match chain(self.db, group) {
+            match chain(self.db, group, cache) {
                 Ok(Some(v)) => Some(v),
                 Ok(None) => {
                     blocked = Some("conflict");
@@ -810,7 +852,6 @@ impl Run<'_> {
                 Some(describe(entry, f, m).ok()?.title)
             })
             .unwrap_or_else(|| id.to_owned());
-        let targets = self.accounts.clone();
         let source = group
             .blocked_source
             .as_deref()
@@ -821,24 +862,67 @@ impl Run<'_> {
             })
             .or_else(|| group.copies.first().map(|c| c.source.as_str()))
             .unwrap_or(DEVICE);
+        let mut path_errors = Vec::new();
+        let routes = self
+            .accounts
+            .iter()
+            .map(|target| {
+                let visible = group.copies.iter().any(|copy| &copy.source == target);
+                let absence = if visible {
+                    None
+                } else {
+                    self.absence(target, id)?
+                };
+                let state = if !self.profiles.contains_key(target) {
+                    "error"
+                } else if let Some(state) = absence.or(blocked) {
+                    state
+                } else {
+                    let plan = versions.as_ref().context(MISSING)?;
+                    match plan.versions.iter().find(|v| &v.copy.source == target) {
+                        None => match directory(
+                            &self.profiles[target]
+                                .path
+                                .join(PROJECTS)
+                                .join(&plan.versions[0].copy.entry.bucket),
+                        ) {
+                            Ok(_) => "copied",
+                            Err(err) => {
+                                issue(&mut path_errors, target, format!("{id}: {err}"));
+                                "error"
+                            }
+                        },
+                        Some(v) if &v.hash == plan.hash() => "current",
+                        Some(_) => "updated",
+                    }
+                };
+                Ok((target.clone(), state))
+            })
+            .collect::<Result<_>>()?;
+        self.errors.extend(path_errors);
+        Ok(Inspection {
+            source: source.to_owned(),
+            title,
+            routes,
+            versions,
+        })
+    }
+
+    fn apply(&mut self, id: &str, group: &SessionFiles, inspected: Inspection) -> Result<()> {
+        for candidate in &group.copies {
+            if let Some(profile) = self.profiles.get_mut(&candidate.source) {
+                store::remember(self.db, &candidate.source, id)?;
+                if profile.deleted.remove(id).is_some() {
+                    store::forget_deletion(self.db, &candidate.source, id)?;
+                }
+            }
+        }
         let mut published = BTreeMap::new();
-        for target in targets {
-            let visible = group.copies.iter().any(|copy| copy.source == target);
-            let absence = if visible {
-                None
-            } else {
-                self.absence(&target, id)?
-            };
-            let state = if !self.profiles.contains_key(&target) {
-                "error"
-            } else if let Some(state) = absence {
-                state
-            } else if let Some(state) = blocked {
-                state
-            } else {
-                let versions = versions.as_ref().context(MISSING)?;
-                let existing = versions.versions.iter().find(|v| v.copy.source == target);
-                match self.apply_to(versions, existing, &target, &mut published) {
+        for (target, state) in inspected.routes {
+            let state = if matches!(state, "copied" | "updated") {
+                let plan = inspected.versions.as_ref().context(MISSING)?;
+                let existing = plan.versions.iter().find(|v| v.copy.source == target);
+                match self.apply_to(plan, existing, &target, &mut published) {
                     Ok(state) => state,
                     Err(err) if err.is::<code::SessionBusy>() => "pending",
                     Err(err) => {
@@ -846,8 +930,10 @@ impl Run<'_> {
                         "error"
                     }
                 }
+            } else {
+                state
             };
-            self.record(id, &title, source, &target, state)?;
+            self.record(id, &inspected.title, &inspected.source, &target, state)?;
         }
         Ok(())
     }
@@ -878,10 +964,7 @@ impl Run<'_> {
     ) -> Result<&'static str> {
         let best = &plan.versions[0];
         let id = &best.copy.entry.id;
-        let hash = plan.merged.as_ref().map_or(&best.hash, |(_, hash)| hash);
-        if existing.is_some_and(|e| &e.hash == hash) {
-            return Ok("current");
-        }
+        let hash = plan.hash();
         let root = self.profiles[target].path.join(PROJECTS);
         let dest = Entry {
             root: root.clone(),
@@ -893,9 +976,18 @@ impl Run<'_> {
             id: id.clone(),
         };
         let bucket = dest.bucket_in(&root)?;
-        let (stage, contributors) = if let Some((merged, _)) = &plan.merged {
+        let (stage, contributors) = if let Some(merged) = &plan.merged {
             let mut stage = NamedTempFile::new_in(&bucket)?;
-            io::copy(&mut merged.reopen()?, stage.as_file_mut())?;
+            let mut file = read_regular_file(&merged.path, &merged.meta)?;
+            let copied = io::copy(
+                &mut Read::by_ref(&mut file).take(merged.meta.len()),
+                stage.as_file_mut(),
+            )?;
+            ensure!(
+                copied == merged.meta.len()
+                    && hash_bytes(stage.as_file_mut(), copied)? == merged.hash,
+                CHANGED
+            );
             (stage, plan.versions.as_slice())
         } else {
             (stage_version(best, &bucket)?, std::slice::from_ref(best))
@@ -968,6 +1060,21 @@ fn reconcile_group(
     automatic: bool,
     started: i64,
 ) -> Result<()> {
+    let (mut run, inventory) = scan(db, prior, None)?;
+    for (id, group) in &inventory {
+        let inspected = run.inspect(id, group, true)?;
+        run.apply(id, group, inspected)?;
+    }
+    record_absences(&mut run, &inventory, None)?;
+    let (results, errors, changes) = run.finish();
+    store::finish(db, started, automatic, &results, &errors, &changes, None)
+}
+
+fn scan<'a>(
+    db: &'a Connection,
+    prior: Status,
+    selected: Option<&HashSet<String>>,
+) -> Result<(Run<'a>, Inventory)> {
     let mut run = Run {
         db,
         accounts: prior.accounts,
@@ -980,6 +1087,7 @@ fn reconcile_group(
         results: vec![],
         errors: vec![],
         changes: vec![],
+        unreadable_desktops: HashSet::new(),
     };
     let mut inventory = Inventory::new();
     for id in &run.accounts {
@@ -997,28 +1105,37 @@ fn reconcile_group(
     if !run.profiles.is_empty() {
         let verified = run.profiles.keys().cloned().collect::<Vec<_>>();
         let device = store::device(db)?;
-        external_inventory(
+        run.unreadable_desktops = external_inventory(
             db,
             &verified,
             device.as_deref(),
             &mut inventory,
             &mut run.errors,
+            selected,
         );
     }
-    for (id, group) in &inventory {
-        run.process(id, group)?;
+    if let Some(selected) = selected {
+        inventory.retain(|id, _| selected.contains(id));
     }
+    Ok((run, inventory))
+}
+
+fn record_absences(
+    run: &mut Run,
+    inventory: &Inventory,
+    selected: Option<&HashSet<String>>,
+) -> Result<()> {
     // Even the last copy can be archived or removed. An unreadable/unpaired source
     // cannot establish absence; retain its previous observation until it can be scanned.
     let mut absent = BTreeMap::new();
     for ((target, id), item) in &run.previous {
-        if !inventory.contains_key(id) {
+        if !inventory.contains_key(id) && selected.is_none_or(|set| set.contains(id)) {
             absent.insert((target.clone(), id.clone()), item.title.clone());
         }
     }
     for (target, profile) in &run.profiles {
         for (id, title) in &profile.deleted {
-            if !inventory.contains_key(id) {
+            if !inventory.contains_key(id) && selected.is_none_or(|set| set.contains(id)) {
                 absent.insert((target.clone(), id.clone()), title.clone());
             }
         }
@@ -1030,23 +1147,23 @@ fn reconcile_group(
             run.record(&id, &title, &target, &target, "error")?;
         }
     }
-    for err in &run.errors {
-        run.changes.push(Event {
-            seq: 0,
-            at: crate::now(),
-            id: String::new(),
-            title: String::new(),
-            source: err.source.clone(),
-            target: String::new(),
-            state: "error".into(),
-            detail: Some(err.detail.clone()),
-        });
+    Ok(())
+}
+
+impl Run<'_> {
+    fn finish(mut self) -> (Vec<Item>, Vec<Issue>, Vec<Event>) {
+        for err in &self.errors {
+            self.changes.push(Event {
+                seq: 0,
+                at: crate::now(),
+                id: String::new(),
+                title: String::new(),
+                source: err.source.clone(),
+                target: String::new(),
+                state: "error".into(),
+                detail: Some(err.detail.clone()),
+            });
+        }
+        (self.results, self.errors, self.changes)
     }
-    let Run {
-        results,
-        errors,
-        changes,
-        ..
-    } = run;
-    store::finish(db, started, automatic, &results, &errors, &changes)
 }

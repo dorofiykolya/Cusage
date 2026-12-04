@@ -115,6 +115,8 @@ const CusageChats = (() => {
     const panel = document.querySelector('#chat-library');
     if (!panel) return;
     const count = s.selected.size;
+    const sync = panel.querySelector('#chat-sync');
+    if (sync) sync.textContent = t(count && !s.archived ? 'syncPreview' : 'syncTitle');
     const targetAvailable = targets(s).some(a => a.id === s.target);
     const other = targetAvailable && s.target !== s.id;
     const canContinue = targetAvailable && count === 1 && (!desktopPreview(s) ||
@@ -451,7 +453,12 @@ const CusageChats = (() => {
     const button = event.target.closest('[data-chat-action]');
     if (!button || button.disabled || !view || view.busy) return;
     const s = view, action = button.dataset.chatAction;
-    if (action === 'sync') { openSyncCenter(); return; }
+    if (action === 'sync') {
+      const selected = !s.archived && s.selected.size ? [...s.selected] : [];
+      openSyncCenter();
+      if (selected.length) CusageChatSync.selectChats(s.id, selected);
+      return;
+    }
     if (action === 'open-desktop') { void run(s, () => continueInDesktop(s,[...s.selected][0])); return; }
     if (action === 'delete' || action === 'archive') { confirm(s,action,[...s.selected]); return; }
     if (action === 'more') { s.limit += pageSize; fillList(s); return; }

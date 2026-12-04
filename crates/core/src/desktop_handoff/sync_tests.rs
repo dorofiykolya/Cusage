@@ -326,10 +326,10 @@ fn returned_turns_belong_to_the_published_card_and_namespace() -> Result<()> {
         .join(Uuid::new_v4().to_string())
         .join(Uuid::new_v4().to_string());
     assert_eq!(
-        desktop_sessions::sidebar::reconcile(&b, &desktop, &index, false, || Ok(()))?.changed,
+        desktop_sessions::sidebar::reconcile(&b, &desktop, &index, false, None, || Ok(()))?.changed,
         1
     );
-    let result = desktop_sessions::sidebar::reconcile(&b, &desktop, &index, true, || Ok(()))?;
+    let result = desktop_sessions::sidebar::reconcile(&b, &desktop, &index, true, None, || Ok(()))?;
     assert_eq!(
         (result.ready, result.changed),
         (1, 1),
@@ -487,8 +487,8 @@ fn finder_round_trip_keeps_its_original_card_and_syncs_new_managed_desktop_chats
     let sync = || -> Result<()> {
         let result = chats::sync::run(false)?;
         ensure!(result.errors.is_empty(), "sync: {:?}", result.errors);
-        desktop_sessions::sidebar::reconcile(&a, &desktop, &managed_index, true, || Ok(()))?;
-        desktop_sessions::sidebar::reconcile_finder(&selected, true, || Ok(()))?;
+        desktop_sessions::sidebar::reconcile(&a, &desktop, &managed_index, true, None, || Ok(()))?;
+        desktop_sessions::sidebar::reconcile_finder(&selected, true, None, || Ok(()))?;
         Ok(())
     };
     let agent = |config: &Path, status: &str| -> Result<()> {
@@ -509,6 +509,40 @@ fn finder_round_trip_keeps_its_original_card_and_syncs_new_managed_desktop_chats
     agent(&shared, "idle")?;
     assert!(crate::code::active_sessions(&shared)?.contains(&from_finder));
     assert!(!crate::code::busy_sessions(&shared)?.contains(&from_finder));
+    // A previous full transcript run left both histories eligible for publication.
+    // Selecting one must not publish the other freshly discovered conversation.
+    chats::sync::run(false)?;
+    let preview = chats::sync::preview(Some(&[from_finder.clone(), new_managed.clone()]))?;
+    let managed_side = format!("@desktop:{a}");
+    for (id, target, state) in [
+        (&from_finder, a.as_str(), "current"),
+        (&from_finder, "@finder", "current"),
+        (&from_finder, managed_side.as_str(), "sidebar"),
+        (&new_managed, managed_side.as_str(), "current"),
+        (&new_managed, "@finder", "sidebar"),
+    ] {
+        assert!(
+            preview
+                .items
+                .iter()
+                .any(|r| &r.id == id && r.target == target && r.state == state),
+            "{target} should be {state}: {:?}",
+            preview.items
+        );
+    }
+    let picked = std::collections::HashSet::from([from_finder.as_str()]);
+    desktop_sessions::sidebar::reconcile(
+        &a,
+        &desktop,
+        &managed_index,
+        true,
+        Some(&picked),
+        || Ok(()),
+    )?;
+    desktop_sessions::sidebar::reconcile_finder(&selected, true, Some(&picked), || Ok(()))?;
+    assert!(chat_path(&isolated, &from_finder).is_file());
+    assert!(!chat_path(&shared, &new_managed).exists());
+    assert!(!index.join(format!("local_{new_managed}.json")).exists());
     sync()?;
     assert!(chat_path(&managed, &from_finder).is_file());
     let from_managed = fs::read(chat_path(&isolated, &new_managed))?;
@@ -525,12 +559,12 @@ fn finder_round_trip_keeps_its_original_card_and_syncs_new_managed_desktop_chats
         fs::read_to_string(chat_path(&managed, &from_finder))?,
         returned
     );
-    let planned = desktop_sessions::sidebar::reconcile_finder(&selected, false, || Ok(()))?;
+    let planned = desktop_sessions::sidebar::reconcile_finder(&selected, false, None, || Ok(()))?;
     assert_eq!(
         planned.changed, 1,
         "An attached idle window must offer a restart"
     );
-    let held = desktop_sessions::sidebar::reconcile_finder(&selected, true, || Ok(()))?;
+    let held = desktop_sessions::sidebar::reconcile_finder(&selected, true, None, || Ok(()))?;
     assert!(held
         .skipped
         .iter()
@@ -551,7 +585,7 @@ fn finder_round_trip_keeps_its_original_card_and_syncs_new_managed_desktop_chats
     fs::write(chat_path(&shared, &from_finder), &closed)?;
     fs::write(shared.join("fixture-agents"), "[]")?;
     fs::write(isolated.join("fixture-agents"), "[]")?;
-    let applied = desktop_sessions::sidebar::reconcile_finder(&selected, true, || Ok(()))?;
+    let applied = desktop_sessions::sidebar::reconcile_finder(&selected, true, None, || Ok(()))?;
     assert_eq!(applied.changed, 1);
     assert!(applied.skipped.is_empty());
     let returned = closed + &turn(&from_finder, "Continued in managed Desktop");
@@ -572,7 +606,7 @@ fn finder_round_trip_keeps_its_original_card_and_syncs_new_managed_desktop_chats
         .iter()
         .any(|r| r.id == from_finder && r.target == a && r.state == "current"));
     assert_eq!(
-        desktop_sessions::sidebar::reconcile_finder(&selected, false, || Ok(()))?.changed,
+        desktop_sessions::sidebar::reconcile_finder(&selected, false, None, || Ok(()))?.changed,
         0
     );
     // Merely viewing the original card appends the previously recorded normal
@@ -587,12 +621,12 @@ fn finder_round_trip_keeps_its_original_card_and_syncs_new_managed_desktop_chats
     assert!(reopened.errors.is_empty());
     assert!(reopened.items.iter().all(|r| r.state != "conflict"));
     assert_eq!(
-        desktop_sessions::sidebar::reconcile(&a, &desktop, &managed_index, false, || Ok(()))?
+        desktop_sessions::sidebar::reconcile(&a, &desktop, &managed_index, false, None, || Ok(()))?
             .changed,
         0
     );
     assert_eq!(
-        desktop_sessions::sidebar::reconcile_finder(&selected, false, || Ok(()))?.changed,
+        desktop_sessions::sidebar::reconcile_finder(&selected, false, None, || Ok(()))?.changed,
         0
     );
     sync()?;
@@ -621,7 +655,7 @@ fn finder_round_trip_keeps_its_original_card_and_syncs_new_managed_desktop_chats
     let altered = &cross_person[1];
     let diverged = [&native[..], b"\n"].concat();
     fs::write(altered, &diverged)?;
-    let refused = desktop_sessions::sidebar::reconcile_finder(&selected, true, || Ok(()))?;
+    let refused = desktop_sessions::sidebar::reconcile_finder(&selected, true, None, || Ok(()))?;
     assert!(refused
         .skipped
         .iter()
@@ -639,7 +673,7 @@ fn finder_round_trip_keeps_its_original_card_and_syncs_new_managed_desktop_chats
         .join(format!("deleted_{finder_local}"));
     fs::write(&deletion, "")?;
     assert!(
-        desktop_sessions::sidebar::reconcile_finder(&selected, true, || Ok(()))?
+        desktop_sessions::sidebar::reconcile_finder(&selected, true, None, || Ok(()))?
             .skipped
             .iter()
             .any(|r| r.id == from_finder)
@@ -695,7 +729,7 @@ fn finder_round_trip_keeps_its_original_card_and_syncs_new_managed_desktop_chats
         finder.join("config.json"),
         json!({"lastKnownAccountUuid":uuid()}).to_string(),
     )?;
-    assert!(desktop_sessions::sidebar::reconcile_finder(&selected, true, || Ok(())).is_err());
+    assert!(desktop_sessions::sidebar::reconcile_finder(&selected, true, None, || Ok(())).is_err());
     let mismatch = chats::sync::run(false)?;
     assert!(mismatch.errors.iter().any(|e| e.source == "@finder"));
     assert!(!chat_path(&managed, &private).exists());

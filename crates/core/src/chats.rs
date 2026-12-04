@@ -172,39 +172,43 @@ impl Entry {
 
     fn open(&self) -> Result<(File, Metadata)> {
         let expected = self.metadata()?;
-        let mut options = OpenOptions::new();
-        options.read(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::fs::OpenOptionsExt;
-            options.custom_flags(0x00200000); // FILE_FLAG_OPEN_REPARSE_POINT
-        }
-        let file = options.open(self.path())?;
-        #[cfg(windows)]
-        {
-            use std::os::windows::io::AsRawHandle;
-            use windows_sys::Win32::Storage::FileSystem::{
-                GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
-            };
-            let mut info = std::mem::MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
-            // A live owned handle and a full writable output struct are required by Win32.
-            let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle(), info.as_mut_ptr()) };
-            if ok == 0 {
-                return Err(io::Error::last_os_error().into());
-            }
-            ensure!(unsafe { info.assume_init() }.nNumberOfLinks == 1, UNSAFE);
-        }
-        ensure!(
-            unchanged(&expected, &file.metadata()?) && unchanged(&expected, &self.metadata()?),
-            CHANGED
-        );
+        let file = read_regular_file(&self.path(), &expected)?;
+        ensure!(unchanged(&expected, &self.metadata()?), CHANGED);
         Ok((file, expected))
     }
+}
+
+/// Open the exact regular file observed by the caller, without following a substituted link.
+fn read_regular_file(path: &Path, expected: &Metadata) -> Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x00200000); // FILE_FLAG_OPEN_REPARSE_POINT
+    }
+    let file = options.open(path)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::{
+            GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+        };
+        let mut info = std::mem::MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
+        // A live owned handle and a full writable output struct are required by Win32.
+        let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle(), info.as_mut_ptr()) };
+        if ok == 0 {
+            return Err(io::Error::last_os_error().into());
+        }
+        ensure!(unsafe { info.assume_init() }.nNumberOfLinks == 1, UNSAFE);
+    }
+    ensure!(unchanged(expected, &file.metadata()?), CHANGED);
+    Ok(file)
 }
 
 fn unchanged(a: &Metadata, b: &Metadata) -> bool {

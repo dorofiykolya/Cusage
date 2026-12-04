@@ -8,6 +8,8 @@ pub(super) fn open() -> Result<Connection> {
         singleton INTEGER PRIMARY KEY CHECK(singleton=1), automatic INTEGER NOT NULL DEFAULT 0,
         device TEXT, last_run INTEGER, errors TEXT NOT NULL DEFAULT '[]');
         INSERT OR IGNORE INTO code_sync_settings(singleton) VALUES(1);
+        CREATE TABLE IF NOT EXISTS code_sync_partial_baseline (
+            singleton INTEGER PRIMARY KEY CHECK(singleton=1), last_full INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS code_sync_accounts (
             account TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE);
         CREATE TABLE IF NOT EXISTS code_sync_results (
@@ -119,7 +121,9 @@ pub(super) fn read(db: &Connection) -> Result<Status> {
 pub(super) fn due(db: &Connection) -> Result<bool> {
     Ok(db.query_row(
         "SELECT automatic AND (SELECT count(*) FROM code_sync_accounts)+(SELECT count(*) FROM code_sync_finder)>=2 AND
-        (last_run IS NULL OR last_run>?1 OR last_run<=?2) FROM code_sync_settings",
+        (last_full_check>?1 OR last_full_check<=?2) FROM
+        (SELECT automatic,coalesce(b.last_full,s.last_run,0) AS last_full_check FROM code_sync_settings s
+         LEFT JOIN code_sync_partial_baseline b USING(singleton))",
         params![crate::now(), crate::now() - INTERVAL + 5],
         |r| r.get(0),
     )?)
@@ -160,6 +164,7 @@ pub(super) fn configure(
         }
         // Receipts survive reconfiguration so removing a copy stays effective on re-enrolment.
         tx.execute("DELETE FROM code_sync_cache", [])?;
+        tx.execute("DELETE FROM code_sync_partial_baseline", [])?;
         tx.execute(
             "UPDATE code_sync_settings SET last_run=NULL, errors='[]'",
             [],
@@ -238,25 +243,41 @@ pub(super) fn finish(
     rows: &[Item],
     errors: &[Issue],
     changes: &[Event],
+    selected: Option<&[String]>,
 ) -> Result<()> {
     let tx = db.transaction()?;
     // A pending scan replaces 'current' even for the original source, which may
     // have no copy event. Preserve its last verified state, including v0.6.1 rows.
-    tx.execute(
-        "INSERT OR IGNORE INTO code_sync_ready(target,id) SELECT target,id FROM code_sync_results
-         WHERE state IN ('copied','updated','current')",
-        [],
-    )?;
-    tx.execute("DELETE FROM code_sync_results", [])?;
+    if let Some(ids) = selected {
+        // A manual selection does not defer the next whole-group background check.
+        tx.execute("INSERT OR IGNORE INTO code_sync_partial_baseline SELECT singleton,coalesce(last_run,0) FROM code_sync_settings", [])?;
+        let ids = serde_json::to_string(ids)?;
+        tx.execute("INSERT OR IGNORE INTO code_sync_ready(target,id) SELECT target,id FROM code_sync_results
+             WHERE state IN ('copied','updated','current') AND id IN (SELECT value FROM json_each(?1))",[&ids])?;
+        tx.execute(
+            "DELETE FROM code_sync_results WHERE id IN (SELECT value FROM json_each(?1))",
+            [&ids],
+        )?;
+    } else {
+        tx.execute("DELETE FROM code_sync_partial_baseline", [])?;
+        tx.execute(
+            "INSERT OR IGNORE INTO code_sync_ready(target,id) SELECT target,id FROM code_sync_results
+             WHERE state IN ('copied','updated','current')",
+            [],
+        )?;
+        tx.execute("DELETE FROM code_sync_results", [])?;
+    }
     for row in rows {
         tx.prepare_cached("INSERT INTO code_sync_results(target,id,source,title,state,at) SELECT ?1,?2,?3,?4,?5,?6 WHERE EXISTS (SELECT 1 FROM code_sync_accounts WHERE account=?1)")?
             .execute(params![row.target,row.id,row.source,row.title,row.state,row.at])?;
     }
-    tx.execute(
-        "DELETE FROM code_sync_ready WHERE (target,id) IN
-         (SELECT target,id FROM code_sync_results WHERE state IN ('archived','deleted','missing'))",
-        [],
-    )?;
+    for row in rows
+        .iter()
+        .filter(|item| matches!(item.state.as_str(), "archived" | "deleted" | "missing"))
+    {
+        tx.prepare_cached("DELETE FROM code_sync_ready WHERE target=?1 AND id=?2")?
+            .execute(params![row.target, row.id])?;
+    }
     tx.execute(
         "UPDATE code_sync_settings SET last_run=?1,errors=?2",
         params![started, serde_json::to_string(errors)?],

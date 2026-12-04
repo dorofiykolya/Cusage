@@ -43,6 +43,15 @@ function installFixture(titles) {
       }
       case 'code_chat_list': return [];
       case 'code_chat_sync_status': return sync;
+      case 'code_chat_sync_preview': {
+        const items = [
+          {id:'atlas-notes',title:titles[lang],source:'work',target:'personal',state:'copied'},
+          {id:'atlas-notes',title:titles[lang],source:'work',target:'work',state:'current'},
+          {id:'atlas-readme',title:'Atlas README',source:'personal',target:'work',state:'updated'},
+          {id:'atlas-readme',title:'Atlas README',source:'personal',target:'personal',state:'current'}
+        ];
+        return {receipt:'example',items:items.filter(row => !params.ids || params.ids.includes(row.id)),errors:[]};
+      }
       case 'code_chat_sync_history': return {runs:sync.last_run ? [
         {id:2,started_at:time,finished_at:time,automatic:false,event_count:2,counts:{copied:1,deleted:1}},
         {id:1,started_at:time-300,finished_at:time-300,automatic:true,event_count:0,counts:{}}
@@ -162,6 +171,17 @@ try {
     await click('#sync-select-all'); await click('#sync-finder'); await click('#sync-auto');
     await capture(lang, 'sync-setup', '#sync-configuration', '#sync-configuration', '#sync-configuration');
     await click('#sync-run');
+    if (!process.argv[2] || process.argv[2] === 'sync-preview') {
+      await until(`${$('#sync-pick')} && !${$('#sync-pick')}.disabled`);
+      await click('#sync-pick');
+      await until(`${$('#sync-preview-all')} && !${$('#sync-preview-all')}.disabled`);
+      if (!await evaluate(`${$('#sync-preview-all')}.checked`)) await click('#sync-preview-all');
+      await click('#sync-preview');
+      await until(`${$('#sync-apply')} && !${$('#sync-apply')}.disabled`);
+      await evaluate(`${$('#sync-preview-panel')}.scrollIntoView({block:'center'})`);
+      await capture(lang, 'sync-preview', '#sync-preview-panel', '#sync-preview-panel', '#sync-preview-panel');
+      await click('#sync-preview-close');
+    }
     const run = '#sync-history-runs [data-sync-run]';
     await until($(run));
     if (await evaluate(`${$(run)}.getAttribute('aria-expanded') !== 'true'`)) await click(run);

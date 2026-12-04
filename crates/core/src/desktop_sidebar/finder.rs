@@ -62,6 +62,7 @@ fn sources(mut items: Vec<Item>, accounts: &[String]) -> Sources {
 pub(crate) fn reconcile_finder(
     location: &Location,
     apply: bool,
+    selection: Option<&HashSet<&str>>,
     mut verify: impl FnMut() -> Result<()>,
 ) -> Result<Report> {
     let _lock = chats::operation_lock()?;
@@ -88,7 +89,11 @@ pub(crate) fn reconcile_finder(
     let previous = query
         .query_map(params![person, org], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<HashMap<String, String>>>()?;
-    let Sources { groups, skipped } = sources(status.items, &status.accounts);
+    let mut items = status.items;
+    if let Some(ids) = selection {
+        items.retain(|i| ids.contains(i.id.as_str()));
+    }
+    let Sources { groups, skipped } = sources(items, &status.accounts);
     let mut report = Report {
         skipped,
         ..Report::default()

@@ -57,12 +57,12 @@ pub(crate) fn paired_person(profile_id: &str) -> Result<Option<String>> {
     Ok(read_json::<Identity>(&profile_path(profile_id)?.join(PAIR))?.map(|v| v.person))
 }
 
+pub(crate) fn paired_identity(dir: &Path) -> Result<Identity> {
+    read_json(&dir.join(PAIR))?.context("This Claude Code profile needs to sign in again")
+}
+
 pub(crate) fn same_paired_identity(left: &Path, right: &Path) -> Result<bool> {
-    let load = |dir: &Path| {
-        read_json::<Identity>(&dir.join(PAIR))?
-            .context("This Claude Code profile needs to sign in again")
-    };
-    Ok(load(left)? == load(right)?)
+    Ok(paired_identity(left)? == paired_identity(right)?)
 }
 
 fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>> {
@@ -329,7 +329,7 @@ fn installed(id: &str) -> Result<PathBuf> {
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Eq)]
-struct Identity {
+pub(crate) struct Identity {
     person: String,
     organization: Option<String>,
 }

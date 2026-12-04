@@ -11,7 +11,7 @@ pub struct Member {
     pub email: Option<String>,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub(crate) struct Choice {
     person: String,
     org: String,

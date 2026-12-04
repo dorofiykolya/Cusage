@@ -85,7 +85,7 @@ fn active(receipt: &Path) -> bool {
     enabled
 }
 
-fn view(sync: sync::Status) -> Result<View> {
+pub fn view(sync: sync::Status) -> Result<View> {
     let dir = crate::data_dir()?;
     let error = fs::read_to_string(dir.join("chat-schedule-error")).ok();
     let background = if !sync.automatic {

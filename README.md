@@ -177,11 +177,19 @@ cusage chats code list work
 cusage chats code continue work personal SESSION_ID
 ```
 
-### Sync all local Code chats between subscriptions
+### Sync local Code chats between subscriptions
 
-Open **Sync → Accounts and schedule**. Choose the Code accounts that should share chats, or use **Select all accounts**. A group needs two profiles and at least one connected Cusage account. On macOS you can pair a single Cusage account with **Claude Desktop from Finder**. Save the group and sync all chats. Under **Import and schedule**, you can include other local terminal, VS Code and Desktop sessions or turn on automatic sync.
+Open **Sync → Accounts and schedule**. Choose the Code accounts that should share chats, or use **Select all accounts**. A group needs two profiles and at least one connected Cusage account. On macOS you can pair a single Cusage account with **Claude Desktop from Finder**. Under **Import and schedule**, you can include other local terminal, VS Code and Desktop sessions or turn on automatic sync. Click **Save** to keep these settings.
 
 ![Select all connected accounts and set the schedule](ui/guide-images/en/sync-setup.webp)
+
+**To sync particular chats**, click **Preview sync** in **Sync**. Tick the conversations you want, then click **Preview sync** to see their routes. You can also start from an account’s **Chats → Claude Code** tab by checking conversations there and clicking **Preview sync**.
+
+Read each route from source to destination. A chat can be new in one profile and already present in another. **Check Desktop sidebar** means Cusage will check whether Finder can display the chat when the sync runs. Conflicting histories are flagged for review. You can go back to change the selection or cancel. Click **Sync selected chats** to apply the changes. If a chat changed after the preview, refresh it and review the new routes before confirming again.
+
+![Preview of the selected chats and their destinations](ui/guide-images/en/sync-preview.webp)
+
+The selection applies to this manual run. If automatic sync is enabled, its regular checks still cover the whole group. To sync only hand-picked chats, turn off automatic sync and save the schedule.
 
 1. Before switching subscriptions, close the active Code session and click **Sync all chats now**. This picks up new sessions and new messages.
 2. Open a run in **Sync history** to see its time, whether it ran automatically, and which chat changed in which account. A check with no changes still appears. Cusage distinguishes an archive, a deletion confirmed in Cusage, and a copy missing during a successful scan. Removing a chat in one profile preserves the other profiles’ copies. The journal is stored locally. It starts with the first check after upgrading to 0.6 and remains available when you change the selected accounts.

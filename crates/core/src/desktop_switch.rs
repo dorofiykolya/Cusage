@@ -62,7 +62,7 @@ fn open_account(id: &str, receipt: Option<&str>, target: OpenTarget) -> Result<O
     {
         return Ok(Outcome::opened(target.open(id)?, "not_enrolled", 0));
     }
-    switch(Some(id), Some(target), receipt)
+    switch(Some(id), Some(target), receipt, None)
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -75,11 +75,22 @@ pub fn open_finder(receipt: Option<&str>) -> Result<Outcome> {
         crate::finder::enrolled()?.is_some(),
         "Include the Finder profile in the sync group first"
     );
-    switch(None, Some(OpenTarget::Desktop), receipt)
+    switch(None, Some(OpenTarget::Desktop), receipt, None)
 }
 
 #[cfg(target_os = "macos")]
-fn switch(id: Option<&str>, open: Option<OpenTarget>, receipt: Option<&str>) -> Result<Outcome> {
+struct Selection<'a> {
+    chats: std::collections::HashSet<&'a str>,
+    finder: &'a crate::finder::Choice,
+}
+
+#[cfg(target_os = "macos")]
+fn switch(
+    id: Option<&str>,
+    open: Option<OpenTarget>,
+    receipt: Option<&str>,
+    selection: Option<&Selection<'_>>,
+) -> Result<Outcome> {
     use crate::{desktop_sessions, desktop_sessions::sidebar, finder};
     use anyhow::{ensure, Context};
     use std::{
@@ -100,6 +111,12 @@ fn switch(id: Option<&str>, open: Option<OpenTarget>, receipt: Option<&str>) -> 
                     config: desktop.join("code"),
                 }));
         }
+        if let Some(scope) = selection {
+            ensure!(
+                finder::selection(&crate::database()?)?.as_ref() == Some(scope.finder),
+                finder::CHANGED
+            );
+        }
         let chosen =
             finder::enrolled()?.context("Include the Finder profile in the sync group first")?;
         ensure!(chosen.desktop == desktop, finder::CHANGED);
@@ -116,12 +133,41 @@ fn switch(id: Option<&str>, open: Option<OpenTarget>, receipt: Option<&str>) -> 
     });
     let selected = RefCell::new(None::<finder::Location>);
     let counts = Cell::new((0, 0));
+    let skipped_chats = RefCell::new(Vec::new());
     let reconcile = |location: &finder::Location, apply, verify: &mut dyn FnMut() -> Result<()>| {
-        if let Some(id) = id {
-            sidebar::reconcile(id, &location.desktop, &location.index, apply, verify)
+        let report = if let Some(id) = id {
+            sidebar::reconcile(
+                id,
+                &location.desktop,
+                &location.index,
+                apply,
+                selection.map(|s| &s.chats),
+                verify,
+            )
         } else {
-            sidebar::reconcile_finder(location, apply, verify)
+            sidebar::reconcile_finder(location, apply, selection.map(|s| &s.chats), verify)
+        }?;
+        if selection.is_some() {
+            *skipped_chats.borrow_mut() = report
+                .skipped
+                .iter()
+                .map(|chat| {
+                    let message = match chat.reason {
+                        "pending" => "This session is open in Claude Code. Close it and try again",
+                        "conflict" => {
+                            "This Desktop profile already has different history for this session"
+                        }
+                        "unavailable" => "The original Desktop project folder is unavailable",
+                        "archived" | "deleted" | "missing" => {
+                            "A selected chat is no longer available. Refresh the list"
+                        }
+                        _ => "The Desktop Code session index could not be verified",
+                    };
+                    format!("{}: {message}", chat.title)
+                })
+                .collect();
         }
+        Ok::<_, anyhow::Error>(report)
     };
     let check = |desktop: &Path, loc: &finder::Location| {
         ensure!(destination(desktop)?.as_ref() == Some(loc), CHANGED);
@@ -197,6 +243,19 @@ fn switch(id: Option<&str>, open: Option<OpenTarget>, receipt: Option<&str>) -> 
     };
     let db = crate::database()?;
     let target = id.unwrap_or("@finder");
+    if selection.is_some() {
+        let mut issues = skipped_chats.into_inner();
+        if result.sidebar_status == "needs_identity" {
+            issues
+                .push("Open this Desktop profile and visit Code to verify its account".to_owned());
+        }
+        append_issues(&db, &desktop_source(id), issues)?;
+    }
+    // A selected run knows only about its own chats. Preserve outstanding
+    // restart requests for other chats until a full profile check recounts them.
+    if result.mode != "restart_required" && selection.is_some() {
+        return Ok(result);
+    }
     if result.mode != "restart_required" {
         db.execute(
             "DELETE FROM code_sync_sidebar_actions WHERE target=?1",
@@ -207,8 +266,8 @@ fn switch(id: Option<&str>, open: Option<OpenTarget>, receipt: Option<&str>) -> 
             "INSERT INTO code_sync_sidebar_actions(target,pending_count,migration)
             SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM code_sync_finder)
             AND (?1='@finder' OR EXISTS(SELECT 1 FROM code_sync_accounts WHERE account=?1) OR (?3 AND EXISTS(SELECT 1 FROM accounts WHERE id=?1)))
-            ON CONFLICT(target) DO UPDATE SET pending_count=excluded.pending_count,migration=excluded.migration",
-            rusqlite::params![target, i64::try_from(result.pending_count)?,result.migration],
+            ON CONFLICT(target) DO UPDATE SET pending_count=CASE WHEN ?4 THEN max(pending_count,excluded.pending_count) ELSE excluded.pending_count END, migration=CASE WHEN ?4 THEN max(migration,excluded.migration) ELSE excluded.migration END",
+            rusqlite::params![target, i64::try_from(result.pending_count)?,result.migration, selection.is_some()],
         )?;
     }
     Ok(result)
@@ -234,13 +293,79 @@ pub(crate) fn publish_group(db: &rusqlite::Connection) -> Result<()> {
         .query_map([], |r| r.get::<_, String>(0))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     for target in std::iter::once(None).chain(accounts.iter().map(|s| Some(s.as_str()))) {
-        if let Err(error) = switch(target, None, None) {
-            let issue = crate::chats::sync::Issue {
-                source: target.unwrap_or("@finder").into(),
-                detail: error.to_string(),
-            };
-            db.execute("UPDATE code_sync_settings SET errors=json_insert(errors,'$[#]',json(?1)) WHERE singleton=1",[serde_json::to_string(&issue)?])?;
-        }
+        publish_target(db, target, None)?;
     }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn publish_selected(
+    db: &rusqlite::Connection,
+    ids: &[String],
+    accounts: &[String],
+    finder: Option<&crate::finder::Choice>,
+) -> Result<()> {
+    let Some(finder) = finder else { return Ok(()) };
+    #[cfg(test)]
+    if std::env::var_os("CUSAGE_TEST_NO_DESKTOP_LAUNCH").as_deref()
+        == Some(std::ffi::OsStr::new("1"))
+    {
+        return Ok(());
+    }
+    if crate::finder::selection(db)?.as_ref() != Some(finder) {
+        return append_issues(db, "@finder", vec![crate::finder::CHANGED.into()]);
+    }
+    let selection = Selection {
+        chats: ids.iter().map(String::as_str).collect(),
+        finder,
+    };
+    for target in std::iter::once(None).chain(accounts.iter().map(|s| Some(s.as_str()))) {
+        publish_target(db, target, Some(&selection))?;
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn publish_target(
+    db: &rusqlite::Connection,
+    target: Option<&str>,
+    selection: Option<&Selection<'_>>,
+) -> Result<()> {
+    if let Err(error) = switch(target, None, None, selection) {
+        let source = if selection.is_some() {
+            desktop_source(target)
+        } else {
+            target.unwrap_or("@finder").to_owned()
+        };
+        append_issues(db, &source, vec![error.to_string()])?;
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn desktop_source(account: Option<&str>) -> String {
+    account.map_or_else(|| "@finder".into(), |id| format!("@desktop:{id}"))
+}
+
+#[cfg(target_os = "macos")]
+fn append_issues(db: &rusqlite::Connection, source: &str, details: Vec<String>) -> Result<()> {
+    if details.is_empty() {
+        return Ok(());
+    }
+    let issues: Vec<_> = details
+        .into_iter()
+        .map(|detail| crate::chats::sync::Issue {
+            source: source.to_owned(),
+            detail,
+        })
+        .collect();
+    db.execute(
+        "UPDATE code_sync_settings SET errors=(
+        SELECT json_group_array(json(value)) FROM (
+          SELECT value FROM json_each(code_sync_settings.errors)
+          UNION ALL SELECT value FROM json_each(?1)
+        )) WHERE singleton=1",
+        [serde_json::to_string(&issues)?],
+    )?;
     Ok(())
 }

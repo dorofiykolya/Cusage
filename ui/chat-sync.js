@@ -42,6 +42,56 @@ const CusageChatSync = (() => {
     return '<input type="checkbox" id="' + html(id) + '"' + member + (checked ? ' checked' : '') + (disabled ? ' disabled' : '') + '>';
   }
 
+  function previewEnabled(v) {
+    const {status} = v;
+    return status && !dirty(v) && (!v.requested || status.accounts.includes(v.requested.account))
+      && status.accounts.length + Number(!!status.finder?.enabled && !!status.finder?.available) >= 2;
+  }
+
+  function openPreview(v) {
+    if (v !== view || v.busy || v.preview || !previewEnabled(v)) return;
+    const request = v.requested;
+    v.revision++;
+    v.error = v.message = '';
+    const preview = CusageSyncPreview.create({
+      initialIds:request?.ids, automatic:v.status.automatic, name:id => name(v,id),
+      active:() => view === v && v.preview === preview,
+      repaint:() => draw(v),
+      applying:delta => { mutations += delta; },
+      close:() => {
+        v.preview = null; v.requested = null; draw(v);
+        document.getElementById('sync-pick')?.focus(); void refresh(v);
+      },
+      applied:(status,selected,planned) => {
+        accept(v,status,true);
+        const expected = new Set(planned.map(routeKey));
+        const unresolved = status.items.filter(row => selected.has(row.id) && (
+          ['pending','conflict','error'].includes(row.state) || expected.has(routeKey(row)) && states[row.state]?.[1] !== 'ready'
+        ));
+        const partial = status.errors.length > 0 || unresolved.length > 0;
+        v.firstResults = new Set(unresolved.map(routeKey));
+        v.preview = null; v.requested = null;
+        v.message = partial ? 'previewIncomplete' : 'syncFinished';
+        v.tab = partial ? 'results' : 'history';
+        if (partial) { v.filter = ''; v.group = 'all'; v.limit = pageSize; }
+        draw(v); document.getElementById(partial ? 'sync-results-tab' : 'sync-history-tab')?.focus();
+        if (!partial) void v.history.refresh(false,true);
+      }
+    });
+    v.preview = preview;
+    void preview.load(!!request);
+  }
+
+  function selectChats(account, ids) {
+    if (!view || !account || !Array.isArray(ids) || !ids.length || view.busy || view.preview) return;
+    view.requested = {account,ids:[...new Set(ids)]};
+    view.expanded = true;
+    const settings = document.getElementById('sync-settings');
+    if (settings) settings.open = true;
+    if (previewEnabled(view)) openPreview(view);
+    else draw(view);
+  }
+
   function settingsMarkup(v, connected) {
     const {draft, status} = v;
     const allSelected = connected.length > 0 && connected.every(a => draft.accounts.includes(a.id));
@@ -57,6 +107,10 @@ const CusageChatSync = (() => {
     const minimum = connected.length + Number(!!finder?.available) < 2
       ? (finder?.available ? 'syncNeedFinderAccount' : 'syncNeedAccounts')
       : (finder?.available ? 'syncChooseFinder' : 'syncChoose');
+    const canPreview = previewEnabled(v);
+    const needSource = v.requested && !draft.accounts.includes(v.requested.account);
+    const previewHint = needSource ? t('previewSource',{account:name(v,v.requested.account)}) :
+      dirty(v) ? t('previewSaveFirst') : '';
     return `<div id="sync-configuration">
       <details id="sync-settings" ${(v.expanded ?? !saved) ? 'open' : ''}>
         <summary id="sync-settings-heading">${html(t('syncSettings'))}</summary>
@@ -78,8 +132,12 @@ const CusageChatSync = (() => {
         </fieldset>
       </details>
       <div class="actions sync-actions">
-        <button type="button" class="btn primary" id="sync-run" ${!canSync ? 'aria-describedby="sync-minimum"' : ''} ${!canSync || v.busy ? 'disabled' : ''}>${html(t(v.busy === 'run' ? 'chatWorking' : dirty(v) ? 'syncSaveRun' : 'syncAll'))}</button>
-        ${dirty(v) ? '<button type="button" id="' + (stopPair ? 'sync-stop' : 'sync-save') + '" class="btn"' + ((count === 1 && !stopPair) || v.busy ? ' disabled' : '') + '>' + html(t(stopPair ? 'syncStop' : 'save')) + '</button>' : ''}
+        <button type="button" class="btn${canPreview ? ' primary' : ''}" id="sync-pick" ${previewHint || !canSync ? 'aria-describedby="' + (previewHint ? 'sync-preview-hint' : 'sync-minimum') + '"' : ''} ${!canPreview || v.busy ? 'disabled' : ''}>${html(t('syncPreview'))}</button>
+        ${dirty(v) ? '<button type="button" id="' + (stopPair ? 'sync-stop' : 'sync-save') + '" class="btn primary"' + ((count === 1 && !stopPair) || v.busy ? ' disabled' : '') + '>' + html(t(stopPair ? 'syncStop' : 'save')) + '</button>' : ''}
+        ${v.requested ? '<button type="button" class="btn" id="sync-preview-forget">' + html(t('cancel')) + '</button>' :
+          `<button type="button" class="btn" id="sync-run" ${!canSync ? 'aria-describedby="sync-minimum"' : ''} ${!canSync || v.busy ? 'disabled' : ''}>${html(t(v.busy === 'run' ? 'chatWorking' : dirty(v) ? 'syncSaveRun' : 'syncAll'))}</button>`}
+        ${v.requested ? '<p class="preview-request">' + html(t('previewRequested',{n:v.requested.ids.length,account:name(v,v.requested.account)})) + '</p>' : ''}
+        ${previewHint ? '<p id="sync-preview-hint" class="muted">' + html(previewHint) + '</p>' : ''}
         ${!canSync ? '<p id="sync-minimum" class="muted">' + html(t(minimum)) + '</p>' : ''}
       </div>
     </div>`;
@@ -88,6 +146,7 @@ const CusageChatSync = (() => {
   function draw(v) {
     const panel = document.getElementById('chat-sync-panel');
     if (v !== view || !panel) return;
+    if (v.preview) { v.preview.draw(); return; }
     const focus = panel.contains(document.activeElement) ? document.activeElement : null;
     const focusId = focus?.id;
     const caret = focus?.type === 'search' ? [focus.selectionStart,focus.selectionEnd] : null;
@@ -132,6 +191,8 @@ const CusageChatSync = (() => {
     panel.querySelector('.sync-accounts').scrollTop = accountScroll;
   }
 
+  const routeKey = row => JSON.stringify([row.id,row.target]);
+
   function results(v) {
     const list = document.querySelector('#chat-sync-panel .sync-results');
     if (!list) return;
@@ -141,6 +202,8 @@ const CusageChatSync = (() => {
       return (v.group === 'all' || group === v.group) && (!query ||
         [item.title, item.id, name(v,item.target)].some(value => value?.toLocaleLowerCase(lang()).includes(query)));
     });
+    // Bring unfinished routes from this confirmation into view even in a large library.
+    if (v.firstResults?.size) matches.sort((a,b) => Number(v.firstResults.has(routeKey(b))) - Number(v.firstResults.has(routeKey(a))));
     list.innerHTML = matches.slice(0,v.limit).map(item => {
       const [key, group] = states[item.state] || states.error;
       const title = html(item.title || item.id);
@@ -159,12 +222,16 @@ const CusageChatSync = (() => {
     const keepDraft = dirty(v) && !force;
     const changed = JSON.stringify(status) !== JSON.stringify(v.status);
     if (!keepDraft) v.draft = preferences(status);
+    if (v.status?.last_run !== status.last_run) {
+      v.firstResults = null;
+      if (v.message === 'previewIncomplete') v.message = '';
+    }
     v.status = status;
     return changed;
   }
 
   async function refresh(v) {
-    if (v !== view || v.busy || v.reading || document.hidden || !document.getElementById('chat-sync-panel')?.getClientRects().length) return;
+    if (v !== view || v.busy || v.preview || v.reading || document.hidden || !document.getElementById('chat-sync-panel')?.getClientRects().length) return;
     v.reading = true;
     const revision = v.revision;
     try {
@@ -172,7 +239,8 @@ const CusageChatSync = (() => {
       if (v !== view || revision !== v.revision) return;
       const changed = accept(v,status);
       if (changed || v.readError) { v.readError = false; v.error = ''; draw(v); }
-      if (v.tab === 'history') void v.history.refresh();
+      if (v.requested && previewEnabled(v)) openPreview(v);
+      else if (v.tab === 'history') void v.history.refresh();
     } catch (err) {
       if (v === view && revision === v.revision) {
         v.error = t('failed',{error:err?.message || String(err)}); v.readError = true; draw(v);
@@ -196,7 +264,8 @@ const CusageChatSync = (() => {
       v.error = t('failed',{error:err?.message || String(err)});
     } finally {
       mutations--; v.busy = ''; draw(v);
-      if (run && v === view) void v.history.refresh(false,true);
+      if (v === view && v.requested && !v.error && previewEnabled(v)) openPreview(v);
+      else if (run && v === view) void v.history.refresh(false,true);
     }
   }
 
@@ -216,6 +285,7 @@ const CusageChatSync = (() => {
   document.addEventListener('change', event => {
     const v = view, el = event.target;
     if (!v?.draft || v.busy || !el.closest('#chat-sync-panel')) return;
+    if (v.preview) { v.preview.change(el); return; }
     if (el.id === 'sync-desktop-account') {
       v.desktop = {target:el.value, expanded:true}; draw(v); return;
     }
@@ -239,11 +309,15 @@ const CusageChatSync = (() => {
     if (view && event.target.id === 'sync-schedule-details') view.showError = event.target.open;
   }, true);
   document.addEventListener('input', event => {
+    if (event.target.id === 'sync-preview-filter') view?.preview?.filter(event.target.value);
     if (view && event.target.id === 'sync-filter') { view.filter = event.target.value; view.limit = pageSize; results(view); }
   });
   document.addEventListener('click', event => {
     const button = event.target.closest('#chat-sync-panel button'), v = view;
     if (!button || !v || button.disabled) return;
+    if (v.preview) { v.preview.click(button.id); return; }
+    if (button.id === 'sync-pick') { openPreview(v); return; }
+    if (button.id === 'sync-preview-forget') { v.requested = null; draw(v); document.getElementById('sync-settings-heading')?.focus(); return; }
     if (button.id === 'sync-history-tab' || button.id === 'sync-results-tab') {
       v.tab = button.id === 'sync-history-tab' ? 'history' : 'results'; draw(v);
       if (v.tab === 'history') void v.history.refresh();
@@ -266,5 +340,5 @@ const CusageChatSync = (() => {
   });
   window.addEventListener('cusage-desktop-support', () => { if (view) draw(view); });
   window.addEventListener('cusage-desktop-opened', () => { if (view) void refresh(view); });
-  return {mount,leave,get busy() { return mutations > 0; }};
+  return {mount,leave,selectChats,get busy() { return mutations > 0 || !!view?.preview || !!view?.requested; }};
 })();

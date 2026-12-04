@@ -2,6 +2,9 @@
 (() => {
   const guides = {
     en: {
+      guideSyncStepPreview: "To sync specific chats, save the group, open Preview sync and select the chats. Review the changes for each profile, then confirm. You can also start from checked chats in an account’s Chats tab.",
+      guideSyncPreviewCaption: "Each row shows which profile will receive the chat and whether it will be added or updated.",
+      guideSyncPreviewAlt: "Preview of the selected chats with source profiles, destinations and planned changes.",
       guideSyncTitle: "Sync all my local Code chats",
       guideSyncAction: "Open chat sync",
       guideSyncStep1: "In Sync → Accounts and schedule, choose the accounts that should share local Code chats. On Mac, also select “Claude Desktop from Finder” to include the app you normally open from Finder or the Dock. Save and sync.",
@@ -74,6 +77,9 @@
       guideWorkspaceAlt: 'Workspace settings with the project path and controls to choose and save the folder.',
     },
     es: {
+      guideSyncStepPreview: "Para sincronizar chats concretos, guarda el grupo, abre la vista previa y selecciona los chats. Revisa los cambios de cada perfil y confirma. También puedes empezar marcando chats en la pestaña Chats de una cuenta.",
+      guideSyncPreviewCaption: "Cada fila indica qué perfil recibirá el chat y si se añadirá o se actualizará.",
+      guideSyncPreviewAlt: "Vista previa de los chats seleccionados con perfiles de origen, destinos y cambios previstos.",
       guideSyncTitle: "Sincronizar todos mis chats locales de Code",
       guideSyncAction: "Abrir la sincronización de chats",
       guideSyncStep1: "En Sincronización → Cuentas y programación, elige las cuentas que compartirán chats locales de Code. En Mac, marca también «Claude Desktop desde Finder» para incluir la app que sueles abrir desde Finder o el Dock. Guarda y sincroniza.",
@@ -146,6 +152,9 @@
       guideWorkspaceAlt: 'Configuración del espacio de trabajo con la ruta del proyecto y los botones para elegir y guardar la carpeta.',
     },
     pt: {
+      guideSyncStepPreview: "Para sincronizar apenas algumas conversas, guarde o grupo, abra a pré-visualização e selecione as conversas. Reveja as alterações de cada perfil e confirme. Também pode começar por selecionar conversas no separador de conversas de uma conta.",
+      guideSyncPreviewCaption: "Cada linha indica qual o perfil que vai receber a conversa e se esta será adicionada ou atualizada.",
+      guideSyncPreviewAlt: "Pré-visualização das conversas selecionadas com os perfis de origem, os destinos e as alterações previstas.",
       guideSyncTitle: "Sincronizar as minhas conversas locais do Code",
       guideSyncAction: "Abrir sincronização de conversas",
       guideSyncStep1: "Em Sincronização → Contas e agendamento, escolha as contas que vão partilhar conversas locais do Code. No Mac, selecione também «Claude Desktop pelo Finder» para incluir a aplicação que abre pelo Finder ou pela Dock. Guarde e sincronize.",
@@ -218,6 +227,9 @@
       guideWorkspaceAlt: 'Definições do espaço de trabalho com o caminho do projeto e os botões para escolher e guardar a pasta.',
     },
     it: {
+      guideSyncStepPreview: "Per sincronizzare solo alcune chat, salva il gruppo, apri l’anteprima e seleziona le chat. Controlla le modifiche per ogni profilo e conferma. Puoi anche partire dalle chat selezionate nella scheda Chat di un account.",
+      guideSyncPreviewCaption: "Ogni riga indica quale profilo riceverà la chat e se verrà aggiunta o aggiornata.",
+      guideSyncPreviewAlt: "Anteprima delle chat selezionate con profili di origine, destinazioni e modifiche previste.",
       guideSyncTitle: "Sincronizzare tutte le mie chat locali di Code",
       guideSyncAction: "Apri la sincronizzazione delle chat",
       guideSyncStep1: "In Sincronizzazione → Account e pianificazione, scegli gli account che condivideranno le chat locali di Code. Sul Mac, seleziona anche «Claude Desktop dal Finder» per includere l’app che apri dal Finder o dal Dock. Salva e sincronizza.",
@@ -290,6 +302,9 @@
       guideWorkspaceAlt: 'Impostazioni dell’area di lavoro con il percorso del progetto e i pulsanti per scegliere e salvare la cartella.',
     },
     de: {
+      guideSyncStepPreview: "Um einzelne Chats zu synchronisieren, speichere die Gruppe, öffne die Vorschau und wähle die Chats aus. Prüfe die Änderungen für jedes Profil und bestätige sie. Du kannst auch im Bereich „Chats“ eines Kontos die gewünschten Chats markieren.",
+      guideSyncPreviewCaption: "Jede Zeile zeigt, welches Profil den Chat erhält und ob er hinzugefügt oder aktualisiert wird.",
+      guideSyncPreviewAlt: "Vorschau ausgewählter Chats mit Quellprofilen, Zielen und geplanten Änderungen.",
       guideSyncTitle: "Alle lokalen Code-Chats synchronisieren",
       guideSyncAction: "Chat-Synchronisierung öffnen",
       guideSyncStep1: "Wähle unter Synchronisierung → Konten und Zeitplan die Konten aus, die lokale Code-Chats teilen sollen. Aktiviere auf dem Mac auch „Claude Desktop über den Finder“, um die über Finder oder Dock geöffnete App einzubeziehen. Speichere und synchronisiere.",
@@ -362,6 +377,9 @@
       guideWorkspaceAlt: 'Arbeitsbereichseinstellungen mit Projektpfad und Schaltflächen zum Auswählen und Speichern des Ordners.',
     },
     uk: {
+      guideSyncStepPreview: "Щоб синхронізувати окремі чати, збережіть групу профілів, відкрийте попередній перегляд і позначте потрібні чати. Перевірте зміни для кожного профілю й підтвердьте. Чати також можна позначити заздалегідь на вкладці «Чати» окремого акаунта.",
+      guideSyncPreviewCaption: "У кожному рядку видно профіль призначення й дію — додавання чату або оновлення наявної копії.",
+      guideSyncPreviewAlt: "Попередній перегляд вибраних чатів із профілями джерела, призначення та запланованими змінами.",
       guideSyncTitle: "Синхронізувати всі мої локальні чати Code",
       guideSyncAction: "Відкрити синхронізацію чатів",
       guideSyncStep1: "У розділі «Синхронізація» відкрийте налаштування акаунтів і виберіть, між якими з них ділитися локальними чатами Code. На Mac позначте також «Claude Desktop із Finder», щоб додати вікно, яке зазвичай відкриваєте з Finder або Dock. Збережіть вибір і запустіть синхронізацію.",
@@ -434,6 +452,9 @@
       guideWorkspaceAlt: 'Налаштування робочого простору зі шляхом до проєкту й кнопками вибору та збереження папки.',
     },
     fr: {
+      guideSyncStepPreview: "Pour synchroniser certains chats, enregistrez le groupe, ouvrez l’aperçu et sélectionnez les chats. Vérifiez les changements pour chaque profil, puis confirmez. Vous pouvez aussi commencer en cochant des chats dans l’onglet de discussions d’un compte.",
+      guideSyncPreviewCaption: "Chaque ligne indique quel profil recevra le chat et s’il sera ajouté ou mis à jour.",
+      guideSyncPreviewAlt: "Aperçu des chats sélectionnés avec leurs profils sources, leurs destinations et les changements prévus.",
       guideSyncTitle: "Synchroniser toutes mes discussions Code locales",
       guideSyncAction: "Ouvrir la synchronisation",
       guideSyncStep1: "Dans Synchronisation → Comptes et planification, choisissez les comptes qui partageront les discussions Code locales. Sur Mac, cochez aussi « Claude Desktop depuis le Finder » pour inclure l’app que vous ouvrez depuis le Finder ou le Dock. Enregistrez et synchronisez.",
