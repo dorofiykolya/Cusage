@@ -249,12 +249,28 @@ test("first launch offers three offline lessons, respects reduced motion and ope
 });
 
 test("the first-launch language picker works by keyboard and the saved choice reaches lessons and future launches", async t => {
-  const visit = {version:"0.11.1",previousVersion:null,presentation:"intro"};
+  const visit = {version:"0.11.2",previousVersion:null,presentation:"intro"};
   const {evaluate,send,waitFor,clickVisible,openTool} = await openDashboard(t,true,true,visit);
   await waitFor("document.querySelector('#welcome-dialog')?.open");
   const picker = "document.querySelector('#welcome-language-choice')";
+  async function checkPickerLayout(language) {
+    for (const width of [320,1080]) {
+      await send("Emulation.setDeviceMetricsOverride",{width,height:700,deviceScaleFactor:1,mobile:false});
+      const layout = await evaluate(`(() => {
+        const select = ${picker};
+        const icon = select.labels[0].querySelector('svg').getBoundingClientRect();
+        const field = select.getBoundingClientRect();
+        const dialog = select.closest('dialog').getBoundingClientRect();
+        const inside = box => box.width > 0 && box.height > 0 && box.left >= dialog.left &&
+          box.right <= dialog.right && box.top >= dialog.top && box.bottom <= dialog.bottom;
+        return {language:select.value, separate:icon.right < field.left, inside:inside(icon) && inside(field)};
+      })()`);
+      assert.deepEqual(layout,{language,separate:true,inside:true}, `Welcome language picker at ${width}px`);
+    }
+  }
   assert.deepEqual(await evaluate(`Object.fromEntries([...${picker}.options].map(o => [o.value,o.text]))`),
     {en:"English",es:"Español",pt:"Português",it:"Italiano",de:"Deutsch",uk:"Українська",fr:"Français"});
+  await checkPickerLayout("en");
   if (!await evaluate(`document.activeElement === ${picker}`)) {
     for (const type of ["keyDown","keyUp"]) await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
   }
@@ -263,6 +279,7 @@ test("the first-launch language picker works by keyboard and the saved choice re
   await send("Input.dispatchKeyEvent",{type:"keyDown",key:"у",code:"KeyE",windowsVirtualKeyCode:69,text:"у"});
   await send("Input.dispatchKeyEvent",{type:"keyUp",key:"у",code:"KeyE",windowsVirtualKeyCode:69});
   await waitFor("fixture.language === 'uk' && document.documentElement.lang === 'uk'");
+  await checkPickerLayout("uk");
   assert.equal(await evaluate("document.querySelector('#welcome-title').textContent"),"З чого хочете почати?");
   assert.equal(await evaluate(`document.activeElement === ${picker} && ${picker}.value === 'uk'`),true);
   assert.equal(await evaluate("document.querySelector('#language-choice').value"),"uk");
@@ -295,7 +312,7 @@ test("the release overview keeps an explicit language choice through a late init
       return invoke(command,args);
     };
   }
-  const visit = {version:"0.11.1",previousVersion:"0.11.0",presentation:"news"};
+  const visit = {version:"0.11.2",previousVersion:"0.11.0",presentation:"news"};
   const {evaluate,waitFor,clickVisible} = await openDashboard(t,true,true,visit,delayInitialRead);
   await waitFor("document.querySelector('#welcome-dialog')?.open && typeof fixture.releaseLanguageRead === 'function'");
   const picker = "document.querySelector('#welcome-language-choice')";
