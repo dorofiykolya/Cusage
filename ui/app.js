@@ -15,7 +15,7 @@ function percent(value) {
   return new Intl.NumberFormat(lang(), {style:'percent', maximumFractionDigits:1}).format(value / 100);
 }
 const now = () => Math.floor(Date.now() / 1000);
-const validTime = (value) => Number.isFinite(value) && value > 0;
+const validTime = (value) => Number.isFinite(value) && value > 0 && value <= 8_640_000_000_000;
 const stamp = (value) => validTime(value) ? dateFormat().format(new Date(value * 1000)) : t('unknownTime');
 const html = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const sourceLabel = (value) => ({ code: 'Claude Code', browser: t('browser') }[value] ?? t('source'));
@@ -76,6 +76,15 @@ function quotaLevel(left) {
   return left <= 15 ? 'low' : left <= 45 ? 'medium' : 'high';
 }
 
+function quotaReading(window) {
+  if (usable(window)) {
+    const left = Math.max(0, Math.min(100, 100 - window.used_percent));
+    return {left, status:percent(left)};
+  }
+  const expired = validTime(window?.reset_at) && window.reset_at <= now();
+  return {left:null, status:t(expired ? 'ended' : 'waiting')};
+}
+
 function sidebarAccount(account, selected) {
   const windows = account.windows || [];
   const width = lang() === 'uk' ? 'short' : 'narrow';
@@ -84,9 +93,7 @@ function sidebarAccount(account, selected) {
     { key: 'seven_day', short: unit(7, 'day', width), title: t('week') },
   ].map(period => {
     const window = windows.find(w => w.key === period.key);
-    const left = usable(window) ? Math.max(0, Math.min(100, 100 - window.used_percent)) : null;
-    const status = left !== null ? percent(left) : window && validTime(window.reset_at) && window.reset_at <= now() ? t('ended') : t('waiting');
-    return { ...period, left, status };
+    return { ...period, ...quotaReading(window) };
   });
   const available = periods.filter(p => p.left !== null);
   const limiting = available.sort((a, b) => a.left - b.left)[0];
@@ -109,6 +116,10 @@ function renderAccounts() {
   const list = $('#accounts');
   const term = $('#search').value.trim().toLocaleLowerCase(lang());
   const rows = accounts.filter(a => a.name.toLocaleLowerCase(lang()).includes(term));
+  const count = $('#account-count');
+  const total = accounts.length.toLocaleString(lang());
+  const visibleCount = term ? `${rows.length.toLocaleString(lang())} / ${total}` : total;
+  if (loaded && count.textContent !== visibleCount) count.textContent = visibleCount;
   const markup = rows.map(account => sidebarAccount(account, $('#content').hidden === false && page !== 'add' && account.id === selectedId)).join('')
     || `<p class="rail-note">${term ? t('noMatch') : t('emptyList')}</p>`;
   if (list._markup === markup) return;
@@ -146,7 +157,7 @@ function form(kind, value, label, buttonLabel) {
 
 function accountHeader(a) {
   const seen = lastSeen(a);
-  return `<header>
+  return `<header class="account-header">
     <h1 tabindex="-1">${html(a.name)}</h1>
     <p id="last-seen" class="last-seen" title="${seen ? html(stamp(seen)) : ''}">${seen ? t('lastData',{time:age(seen)}) : t(signIn.confirmed(a) ? 'authConnected' : 'noData')}</p>
     <nav class="tabbar" aria-label="${t('tabs')}">
@@ -157,8 +168,12 @@ function accountHeader(a) {
   </header>`;
 }
 
+function limitTitle(w) {
+  return ({ five_hour: t('five'), seven_day: t('week') }[w.key]) || (/^seven_day_(fable|opus|sonnet|haiku)$/.test(w.key) ? t('modelWeek',{model:w.key.slice(10,11).toUpperCase()+w.key.slice(11)}) : (w.label || w.key));
+}
+
 function meter(w) {
-  const title = ({ five_hour: t('five'), seven_day: t('week') }[w.key]) || (/^seven_day_(fable|opus|sonnet|haiku)$/.test(w.key) ? t('modelWeek',{model:w.key.slice(10,11).toUpperCase()+w.key.slice(11)}) : (w.label || w.key));
+  const title = limitTitle(w);
   const current = usable(w);
   const expired = validTime(w.reset_at) && w.reset_at <= now();
   const left = current ? Math.max(0, Math.min(100, 100 - w.used_percent)) : 0;
@@ -170,7 +185,13 @@ function meter(w) {
   else if (w.reset_text) reset = t('atCheck',{value:w.reset_text});
   const alert = current && ['warning','critical'].includes(w.severity)
     ? `<p class="limit-alert">${html(t('severity'))} · ${html(severityLabel(w.severity))}</p>` : '';
-  return `<article class="meter ${w.key.startsWith('seven_day') ? 'weekly' : ''} ${current && left <= 10 ? 'low' : ''}"><div class="meter-head"><h3>${html(title)}</h3><span class="source">${html(sourceLabel(w.source))}</span></div>${counter}<p class="meter-foot">${html(reset)}</p>${validTime(w.reset_at) ? `<p class="timestamp">${html(stamp(w.reset_at))}</p>` : ''}${checked}${alert}${windowDetails(w)}</article>`;
+  const resetStamp = validTime(w.reset_at) ? `<p class="timestamp">${html(stamp(w.reset_at))}</p>` : '';
+  return `<article class="meter ${w.key.startsWith('seven_day') ? 'weekly' : ''} ${current && left <= 10 ? 'low' : ''}">
+    <div class="meter-reading">
+      <div class="meter-head"><h3>${html(title)}</h3><span class="source">${html(sourceLabel(w.source))}</span></div>
+      ${counter}<p class="meter-foot">${html(reset)}</p>
+      ${resetStamp || checked ? `<div class="meter-times">${resetStamp}${checked}</div>` : ''}${alert}
+    </div>${windowDetails(w)}</article>`;
 }
 
 function observed(x) {
@@ -255,7 +276,7 @@ function overview(a) {
       billingRows = `<div class="detail-row"><h3>${t('billing')}</h3><div><p class="value">${html(billing.detail)}</p>${observed(billing)}</div></div>`;
     }
   }
-  return `<section class="section">
+  return `<section class="section account-limits">
     <div class="profile-heading"><h2 class="section-title">${t('limits')}</h2>${windows.length && a.code_paired ? usageButton(check) : ''}</div>
     ${windows.length ? `<div class="windows">${windows.map(meter).join('')}</div>
       ${check?.error ? `<p class="muted usage-error" role="status">${t('usageFailed')}. ${html(check.error)}</p>` : ''}` : firstUsage(a, check)}
@@ -331,6 +352,11 @@ function codeResultHtml(result) {
 
 function render(force = false) {
   renderAccounts();
+  if (!$('#dashboard').hidden) {
+    $('#trail').textContent = 'Cusage';
+    CusageDashboard.render(accounts);
+    return;
+  }
   if (!$('#app-menu').hidden) {
     $('#trail').innerHTML = `Cusage <span aria-hidden="true">/</span> ${html(t('appMenu'))}`;
     return;
@@ -540,6 +566,10 @@ async function refresh() {
         }
         toast(t('authConnected'));
       }
+      if (firstLoad && accounts.length && !connected && signIn.activeTarget === undefined && !document.querySelector('#workspace > section:not([hidden])')) {
+        openUtility('dashboard');
+        menuBase = 'dashboard';
+      }
       render();
       updateRemovalDialog();
       if (firstLoad) void CusageWelcome.start();
@@ -565,7 +595,7 @@ const utilityScroll = new Map();
 let menuBase = 'content';
 let menuOrigin = 'content';
 function utilityButton(panelId) {
-  return document.querySelector(`:is(.rail-footer, #app-menu) button[aria-controls="${panelId}"]`);
+  return document.querySelector(`:is(.rail, #app-menu) button[aria-controls="${panelId}"]`);
 }
 function openUtility(panelId) {
   const panel = $(`#${panelId}`);
@@ -596,6 +626,27 @@ function closeUtility(next = '') {
   $('#workspace').classList.remove('showing-help');
   return true;
 }
+
+function openDashboard() {
+  menuBase = 'dashboard';
+  openUtility('dashboard');
+  render();
+  const heading = $('#dashboard-heading');
+  heading.focus({preventScroll:true});
+  if (workspaceScroller() !== $('#workspace')) heading.scrollIntoView({block:'start'});
+}
+
+$('#open-dashboard').addEventListener('click', openDashboard);
+$('#dashboard-body').addEventListener('click', event => {
+  const row = event.target.closest('[data-dashboard-account]');
+  if (row && accounts.some(a => a.id === row.dataset.dashboardAccount)) {
+    remember(row.dataset.dashboardAccount);
+    showPage('overview');
+    $('#content h1')?.focus({preventScroll:true});
+  } else if (event.target.closest('[data-dashboard-add]')) {
+    showPage('add', true);
+  }
+});
 
 function openSyncCenter() {
   menuBase = 'sync-center';
@@ -670,14 +721,15 @@ function openAppMenu(focus = $('#app-menu-heading')) {
 $('#open-app-menu').addEventListener('click', () => {
   if ($('#app-menu').hidden) {
     menuOrigin = document.querySelector('#workspace > section:not([hidden])')?.id || 'content';
-    if (menuOrigin === 'content' || menuOrigin === 'sync-center') menuBase = menuOrigin;
+    if (menuOrigin === 'content' || menuOrigin === 'sync-center' || menuOrigin === 'dashboard') menuBase = menuOrigin;
   }
   openAppMenu();
 });
 $('#app-menu-back').addEventListener('click', () => {
   const origin = menuOrigin;
   menuOrigin = menuBase;
-  if (origin === 'sync-center') openSyncCenter();
+  if (origin === 'dashboard') openDashboard();
+  else if (origin === 'sync-center') openSyncCenter();
   else if (origin === 'cli-help') openCliGuide();
   else if (origin === 'launchers') {
     openUtility('launchers');

@@ -1,6 +1,7 @@
 // Each version is the first stable release with this user-facing capability.
 (() => {
   const releases = [
+    {version:'0.14.0', detail:'welcomeReleaseDashboard', destination:'dashboard'},
     {version:'0.13.0', detail:'welcomeReleaseMenuBar', lesson:'menuBar', requiresMenuBar:true},
     {version:'0.12.1', detail:'welcomeReleaseCatalog', lesson:'continue'},
     {version:'0.11.4', detail:'welcomeReleaseDraftPreview', lesson:'continue'},
@@ -101,7 +102,7 @@
     dialog.close();
     if (restoreFocus) {
       const target = opener?.isConnected && opener !== document.body && opener.getClientRects().length ? opener :
-        document.querySelector('#content:not([hidden]) h1') || document.querySelector('#search');
+        document.querySelector('#dashboard:not([hidden]) #dashboard-heading, #content:not([hidden]) h1') || document.querySelector('#search');
       target?.focus({preventScroll:true});
     }
   }
@@ -164,7 +165,7 @@
       if (entry.requiresMenuBar && !window.CusageLearning.canTry('menuBar')) continue;
       const key = 'demo-' + entry.version;
       const item = element('li');
-      item.append(element('span', 'welcome-version', entry.version), element('p', '', t(entry.detail)));
+      item.append(element('span', 'welcome-version', entry.version), element('p', '', t(entry.detail, {dashboard:t('dashboardHome')})));
       const actions = element('div', 'welcome-actions');
       if (entry.lesson) {
         const demo = button(t('welcomeDemo'), () => watch(entry.lesson, key));
@@ -176,11 +177,13 @@
           mode = 'intro';
           render(entry.focus);
         }, 'btn primary'));
-      } else if (entry.destination === 'menu') {
-        actions.append(button(t('welcomeTry'), () => {
+      } else if (entry.destination === 'menu' || entry.destination === 'dashboard') {
+        const launch = button(t('welcomeTry'), () => {
           close(false);
-          document.getElementById('open-app-menu').click();
-        }, 'btn primary'));
+          document.getElementById(entry.destination === 'dashboard' ? 'open-dashboard' : 'open-app-menu').click();
+        }, 'btn primary');
+        launch.dataset.welcomeKey = 'try-' + entry.version;
+        actions.append(launch);
       } else {
         const launch = button(t('welcomeTry'), () => tryLesson(entry.lesson), 'btn primary');
         launch.dataset.welcomeTry = entry.lesson;

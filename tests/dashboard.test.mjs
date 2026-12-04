@@ -141,7 +141,10 @@ function readSidebar() {
       errors.push([row.dataset.select,"overlapping, clipped or undersized Desktop button"]);
     if (!launch.title.includes(name.textContent) || !launch.getAttribute("aria-label")?.includes(name.textContent))
       errors.push([row.dataset.select,"Desktop button missing the account name"]);
-    for (const element of [name, ring, ...row.querySelectorAll(".quota-reading")]) {
+    if (name.scrollWidth > name.clientWidth && (getComputedStyle(name).textOverflow !== "ellipsis" ||
+        !row.title.includes(name.textContent) || !row.getAttribute("aria-label").includes(name.textContent)))
+      errors.push([row.dataset.select,"truncated name missing its full accessible name or tooltip"]);
+    for (const element of [ring, ...row.querySelectorAll(".quota-reading")]) {
       const range = document.createRange();
       range.selectNodeContents(element);
       for (const rect of range.getClientRects()) {
@@ -231,6 +234,93 @@ async function openDashboard(t, empty = false, launcherSupport = false, welcomeV
   }
   return {send,evaluate,waitFor,clickVisible,openMenu,openTool,changeLanguageAndReturn,restartDashboard};
 }
+
+test("Dashboard shows all account readings and the nearest reported reset, including model-specific limits", async t => {
+  const {evaluate,waitFor} = await openDashboard(t);
+  await waitFor('document.querySelector("#dashboard")?.checkVisibility()');
+  assert.equal(await evaluate('document.querySelector("#open-dashboard").getAttribute("aria-current")'), "page");
+  assert.equal(await evaluate('document.querySelectorAll("#accounts [aria-current=page]").length'), 0);
+  const readings = await evaluate(`Object.fromEntries(Array.from(document.querySelectorAll("[data-dashboard-account]"), row => [
+    row.dataset.dashboardAccount, [...row.querySelectorAll(".dash-value,.dash-unknown")].map(cell => cell.textContent)
+  ]))`);
+  assert.deepEqual(Object.keys(readings).sort(), ["expired","long","low","medium","missing","partial"]);
+  assert.deepEqual(readings.long, ["80.5%","100%"]);
+  assert.deepEqual(readings.low, ["0%","20%"]);
+  assert.deepEqual(readings.expired, ["Period ended","Period ended"]);
+  assert.deepEqual(readings.missing, ["Waiting for data","Waiting for data"]);
+  assert.deepEqual(readings.partial, ["Period ended","45%"]);
+
+  await evaluate(`const fixed = Math.floor(Date.now()/1000); Date.now = () => fixed*1000;
+    const target = fixture.records.find(a => a.id==="partial");
+    target.name = "North <Lab>"; target.windows.push({key:"seven_day_sonnet",reset_at:fixed+1800});
+    fixture.records.find(a => a.id==="missing").windows = [{key:"five_hour",reset_at:"unreported"}];
+    fixture.poll()`);
+  const reset = 'document.querySelector(".dash-reset")';
+  await waitFor(`${reset}?.innerText.includes("North <Lab>")`);
+  assert.ok(await evaluate(`${reset}.innerText.includes("Sonnet") && ${reset}.innerText.includes("30 min")`));
+  assert.equal(await evaluate(`${reset}.querySelector("time").dateTime`), await evaluate('new Date((fixed+1800)*1000).toISOString()'));
+  assert.ok(!await evaluate(`${reset}.querySelector("lab")`));
+  await evaluate(`fixture.records.forEach(a => a.windows.forEach(w => w.reset_at = fixed));
+    target.windows.at(-1).reset_at = 1e15; fixture.poll()`);
+  await waitFor(`${reset}?.innerText.includes("No upcoming reset time reported") && !${reset}.querySelector("time")`);
+  assert.ok(await evaluate('document.querySelector("#error").hidden'));
+});
+
+test("Dashboard preserves keyboard focus across polls and opens the selected account after a menu return", async t => {
+  const {send,evaluate,waitFor,clickVisible,changeLanguageAndReturn,restartDashboard} = await openDashboard(t);
+  const row = 'document.querySelector(\'[data-dashboard-account="medium"]\')';
+  await waitFor(`${row}?.checkVisibility()`);
+  await evaluate(`${row}.focus(); fixture.records[1].windows[1].used_percent = 7; fixture.poll()`);
+  await waitFor(`${row}.innerText.includes("93%")`);
+  assert.ok(await evaluate(`document.activeElement === ${row}`));
+  for (const type of ["keyDown","keyUp"])
+    await send("Input.dispatchKeyEvent",{type,key:"Enter",code:"Enter",windowsVirtualKeyCode:13,text:type==="keyDown"?"\r":""});
+  await waitFor('document.querySelector("#content h1")?.innerText === "medium" && document.activeElement.matches("#content h1")');
+  assert.equal(await evaluate('document.querySelector("#accounts [aria-current=page]").dataset.select'), "medium");
+  assert.equal(await evaluate('fixture.calls.filter(c => c.action.startsWith("workspace_open")).length'), 0);
+  await clickVisible("#open-dashboard");
+  await waitFor('document.activeElement.id === "dashboard-heading"');
+  await changeLanguageAndReturn("uk");
+  assert.equal(await evaluate('document.querySelector("#dashboard-heading").innerText'), "Дашборд");
+  assert.ok(await evaluate('document.querySelector("#dashboard").checkVisibility() && document.activeElement.id === "open-app-menu"'));
+  await restartDashboard();
+  await waitFor('document.documentElement.lang === "uk" && document.querySelector("#dashboard").checkVisibility()');
+  assert.ok(await evaluate('document.querySelector(".dash-reset").innerText.includes("Найближче скидання ліміту")'));
+  await evaluate(`${row}.focus(); fixture.records.splice(1,1); fixture.poll()`);
+  await waitFor(`!${row} && document.activeElement.id === "dashboard-heading"`);
+  assert.deepEqual(await evaluate('fixtureErrors'), []);
+});
+
+test("an empty Dashboard offers the account sign-in flow", async t => {
+  const {evaluate,waitFor,clickVisible} = await openDashboard(t,true);
+  await clickVisible("#open-dashboard");
+  await waitFor('document.querySelector("[data-dashboard-add]")?.checkVisibility()');
+  assert.equal(await evaluate('document.querySelectorAll("[data-dashboard-account], .dash-reset time").length'), 0);
+  await clickVisible("[data-dashboard-add]");
+  await waitFor('document.activeElement.matches(\'[data-auth="start"]\') && document.querySelector("#dashboard").hidden');
+  assert.equal(await evaluate('fixture.calls.some(c=>c.action==="auth_start")'), false);
+});
+
+test("paired quota disclosures align across wrapping text and expansion and stack on narrow windows", async t => {
+  const {send,evaluate,waitFor,clickVisible} = await openDashboard(t);
+  await send("Emulation.setDeviceMetricsOverride",{width:1080,height:740,deviceScaleFactor:1,mobile:false});
+  await clickVisible('[data-select="medium"]');
+  await evaluate(`const limit = fixture.records[1].windows[0]; limit.reset_at = null;
+    limit.reset_text = "The exact reset time will be shown after the next synchronization with the selected workspace."; fixture.poll()`);
+  await waitFor('document.querySelector(".meter-foot").innerText.includes("selected workspace")');
+  const positions = () => evaluate(`[...document.querySelectorAll(".limit-details summary")].map(s => {
+    const {left,top}=s.getBoundingClientRect();return {left,top};
+  })`);
+  const initial = await positions();
+  assert.ok(initial[0].left < initial[1].left && Math.abs(initial[0].top - initial[1].top) < 2);
+  await clickVisible("#limit-toggle-five_hour");
+  const expanded = await positions();
+  assert.ok(Math.abs(expanded[0].top - expanded[1].top) < 2);
+  await send("Emulation.setDeviceMetricsOverride",{width:320,height:700,deviceScaleFactor:1,mobile:false});
+  const stacked = await positions();
+  assert.ok(Math.abs(stacked[0].left - stacked[1].left) < 2 && stacked[0].top < stacked[1].top);
+  assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth+1'));
+});
 
 test("macOS menu bar switch is localized, keyboard accessible and restores the native preference after restart", async t => {
   const {openMenu, evaluate, waitFor, send, clickVisible, changeLanguageAndReturn, restartDashboard} =
@@ -506,6 +596,31 @@ test("skipping to 0.13.0 keeps earlier release highlights on systems without a m
   assert.deepEqual(await evaluate("fixtureErrors"),[]);
 });
 
+test("the dashboard release highlight spans upgrades, translates and opens the comparison", async t => {
+  const visit = {version:"0.14.0",previousVersion:"0.12.0",presentation:"news"};
+  const {evaluate,waitFor,clickVisible,openTool} = await openDashboard(t,false,false,visit);
+  await waitFor("document.querySelector('#welcome-dialog')?.open");
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.welcome-version')].map(v => v.textContent)"),["0.14.0","0.12.1"]);
+  const copy = new Set();
+  for (const language of ["en","es","pt","it","de","uk","fr"]) {
+    await evaluate(`(() => { const select = document.getElementById('welcome-language-choice');
+      select.value = "${language}"; select.dispatchEvent(new Event("change",{bubbles:true})); })()`);
+    await waitFor(`fixture.language === "${language}"`);
+    const [message, dashboard] = await evaluate("[document.querySelector('.welcome-releases li p').textContent, CusageI18n.t('dashboardHome')]");
+    assert.ok(message.includes(dashboard),language);
+    copy.add(message);
+  }
+  assert.equal(copy.size,7);
+  await clickVisible(".welcome-footer button");
+  await openTool("#open-user-guide");
+  await clickVisible('[data-open-welcome="news"]');
+  const calls = await evaluate("fixture.calls.length");
+  await clickVisible('[data-welcome-key="try-0.14.0"]');
+  await waitFor('document.querySelector("#dashboard").checkVisibility() && document.activeElement.id==="dashboard-heading"');
+  assert.ok(await evaluate(`fixture.calls.slice(${calls}).every(c => !/(?:^set_|_set$|^remove$|^auth_start$)/.test(c.action))`));
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
 test("chat, browser and editor launch for the selected account", {timeout:45000}, async t => {
   const {evaluate,waitFor} = await openDashboard(t);
   await evaluate(`Object.assign(fixture.records[1],{authenticated:true,code_paired:true,
@@ -563,7 +678,8 @@ test("Desktop restart requires consent for each fresh receipt and reports skippe
 });
 
 test("the sidebar launches the named Desktop profile by keyboard without losing selection or launching twice", async t => {
-  const {evaluate,send,waitFor} = await openDashboard(t);
+  const {evaluate,send,waitFor,clickVisible} = await openDashboard(t);
+  await clickVisible('[data-select="long"]');
   const row = '#accounts .account-row[data-ws-section="medium"]';
   const launch = row + ' button[data-ws-action="desktop"]';
   const launchButton = `document.querySelector(${JSON.stringify(launch)})`;
@@ -747,7 +863,7 @@ test("dark text, keyboard focus and primary actions remain legible", async t => 
   ]) {
     assertContrast(...await colors(selector,surface),7,selector);
   }
-  assertContrast(...await colors(".account-row:has("+selected+")",".rail","borderTopColor"),3,"selected account border");
+  assertContrast(...await colors(".account-row:has("+selected+")",".rail","backgroundColor","::before"),3,"selected account indicator");
   const launch = '.account-row:has('+selected+') [data-ws-action="desktop"]';
   assertContrast(...await colors(launch,launch),3,"sidebar Desktop icon");
   assertContrast(...await colors("#search",".search","color","::placeholder"),4.5,"search placeholder");
@@ -768,6 +884,7 @@ test("dark text, keyboard focus and primary actions remain legible", async t => 
 
 test("interface zoom changes the rendered size and survives reopening the dashboard", async t => {
   const {send,evaluate,waitFor,openMenu,clickVisible} = await openDashboard(t);
+  await clickVisible('[data-select="long"]');
   const zoom = 'document.querySelector("#zoom-choice")';
   const settings = 'document.querySelector("#settings-zoom-choice")';
   const height = 'document.querySelector(".brand-mark").getBoundingClientRect().height';
@@ -866,6 +983,7 @@ test("desktop zoom restores through the native webview and stays reachable at ma
   await waitFor("fixture.zoomRequests.at(-1) === 1 && localStorage.getItem('cusage-zoom') === '100'");
   await resize(1080,745);
   await clickVisible("#app-menu-back");
+  await clickVisible('[data-select="long"]');
   await evaluate(`document.querySelector('[data-page="settings"]').click();
     const choice = document.querySelector("#settings-zoom-choice");
     choice.scrollIntoView({block:"nearest"}); choice.focus();
@@ -884,6 +1002,7 @@ test("desktop zoom restores through the native webview and stays reachable at ma
 
 test("sidebar rings, narrow translated layouts, and keyboard state across polls", {timeout:45000}, async t => {
   const {send,evaluate,waitFor,openMenu,clickVisible} = await openDashboard(t);
+  await clickVisible('[data-select="long"]');
   const addInsets = await evaluate(`(() => {
     const button = document.querySelector('#add').getBoundingClientRect();
     const mark = document.querySelector('#add .plus-mark').getBoundingClientRect();
@@ -949,18 +1068,20 @@ test("compact sidebar gives accounts the available height and keeps sync and the
     const snapshot = await evaluate(`(() => {
       const rail = document.querySelector('.rail'), accounts = document.getElementById('accounts');
       const footer = rail.querySelector('.rail-footer');
-      const brand = rail.querySelector('.brand').getBoundingClientRect(), add = rail.querySelector('#add').getBoundingClientRect();
+      const heading = rail.querySelector('#account-list-heading').getBoundingClientRect(), add = rail.querySelector('#add').getBoundingClientRect();
       const list = accounts.getBoundingClientRect(), bar = footer.getBoundingClientRect();
       return {actions:[...footer.querySelectorAll('button')].filter(b=>b.checkVisibility()).map(b=>b.id),
         list:list.height, scrollable:accounts.scrollHeight>accounts.clientHeight,
-        headerAligned:Math.abs((brand.y+brand.height/2)-(add.y+add.height/2))<=1,
+        headerAligned:Math.abs((heading.y+heading.height/2)-(add.y+add.height/2))<=1,
+        panes:[...document.querySelector('.shell').children].map(el => el.tagName),
         typicalRow:accounts.querySelector('[data-ws-section="medium"]').getBoundingClientRect().height,
         footer:bar.height,
         docked:list.bottom<=bar.top+1 && bar.bottom<=innerHeight+1 && rail.scrollHeight<=rail.clientHeight+1,
         hiddenTools:[...document.querySelectorAll('#open-cli-help,#open-launchers,#open-user-guide,#open-updates,#theme-choice,#language-choice,#zoom-choice')].every(b=>!b.checkVisibility())};
     })()`);
     assert.deepEqual(snapshot.actions,["open-sync","open-app-menu"]);
-    assert.ok(snapshot.headerAligned,"brand and add control share one header line");
+    assert.deepEqual(snapshot.panes,["ASIDE","MAIN"],"account controls stay in the same sidebar");
+    assert.ok(snapshot.headerAligned,"the list heading and add control share a line");
     assert.ok(snapshot.typicalRow <= 60,`a short account occupies ${snapshot.typicalRow}px at ${width}px`);
     assert.ok(snapshot.list >= height * .45 && snapshot.scrollable && snapshot.docked,`account list at ${width}×${height}: ${JSON.stringify(snapshot)}`);
     assert.ok(snapshot.footer <= 84 && snapshot.hiddenTools,JSON.stringify(snapshot));
@@ -968,6 +1089,10 @@ test("compact sidebar gives accounts the available height and keeps sync and the
     assert.ok(await evaluate(`document.querySelector('#accounts').scrollTop > 0 &&
       document.querySelector('#accounts .account-row:last-child [data-select]').getBoundingClientRect().bottom <= document.querySelector('.rail-footer').getBoundingClientRect().top + 1`));
   }
+  await evaluate(`const filter = document.querySelector("#search"); filter.value = "team-member-27"; filter.dispatchEvent(new Event("input"))`);
+  await waitFor('document.querySelector("#account-count").textContent === "1 / 34" && document.querySelectorAll("#accounts [data-select]").length === 1');
+  await evaluate('filter.value = ""; filter.dispatchEvent(new Event("input"))');
+  await waitFor('document.querySelector("#account-count").textContent === "34"');
   // A regular rail, the narrowest two-column rail and a native 590px window at 200% zoom.
   for (const width of [1080,704,295]) {
     await send("Emulation.setDeviceMetricsOverride",{width,height:640,deviceScaleFactor:1,mobile:false});
@@ -1264,7 +1389,8 @@ test("existing empty records sign in in place and retain their display name", {t
 });
 
 test("account details show observed fields and preserve disclosure state across updates", {timeout:45000}, async t => {
-  const {send,evaluate,waitFor,changeLanguageAndReturn} = await openDashboard(t);
+  const {send,evaluate,waitFor,clickVisible,changeLanguageAndReturn} = await openDashboard(t);
+  await clickVisible('[data-select="long"]');
   await evaluate(`
     const person = fixture.records.find(a=>a.id==="long");
     const at = Math.floor(Date.now()/1000);

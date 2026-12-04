@@ -4,7 +4,7 @@ A local dashboard and CLI for people who use several Claude subscriptions. See w
 
 **[Download Cusage](https://github.com/dorofiykolya/Cusage/releases/latest)** · [Український посібник](docs/uk.md) · [Report an issue](https://github.com/dorofiykolya/Cusage/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 
-![Cusage in dark mode showing two usage windows for a sample account](docs/images/dashboard.png)
+![Cusage Dashboard showing the next quota reset and remaining quotas for five sample accounts](docs/images/dashboard.png)
 
 ## Install
 
@@ -46,6 +46,12 @@ The release also includes portable archives and a `SHA256SUMS` file. On Linux, t
 Open Cusage and choose **Sign in to Claude**. To add another account later, click **+**. Your default browser opens the official Claude sign-in page. Choose the subscription you want to connect there, then return to Cusage. Once Claude confirms your identity, the account appears in the sidebar. You can rename it and choose a project folder in **Settings**.
 
 Cusage uses the official Claude Code client for this sign-in and checks for the client included in supported Claude Desktop and VS Code installations. With Claude Code 2.x starting at 2.1.273, opening the account overview fetches its subscription limits using Claude’s built-in `/usage` report. You can work in Claude Desktop, VS Code or your browser. The overview checks again when its readings are 15 minutes old while it is visible. Choose **Refresh limits** or run `cusage refresh <id>` to check immediately. The report includes the windows and reset times that Claude publishes for that subscription. [Claude Code usage report](https://code.claude.com/docs/en/agent-sdk/typescript#sdkusagereport)
+
+### Compare accounts
+
+When you start Cusage with saved accounts, **Dashboard** opens on the right. Use it to compare remaining five-hour and weekly quotas and see which quota is due to reset next. Select an account in the left sidebar to inspect its limits, chats and settings. Click **Dashboard** above the account list to return to the comparison.
+
+With a long list, enter part of an account name or email in the sidebar search. The count shows how many accounts match out of the total. Hover over a shortened name to read it in full.
 
 ### Account details
 

@@ -1,0 +1,172 @@
+/* Account pages use the same inset groups and segmented control as a native inspector. */
+#content:has(> .account-header) {
+  container: account-detail / inline-size;
+  --group-inset: clamp(1rem, 2vw, 1.4rem);
+  --group-radius: 1rem;
+}
+
+.account-header h1 {
+  font-size: clamp(1.65rem, 3vw, 2.3rem);
+  line-height: 1.16;
+  letter-spacing: -.035em;
+}
+.account-header .last-seen { margin-top: .45rem; }
+.account-header .tabbar {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  gap: 2px;
+  margin-top: 1.15rem;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  background: var(--surface);
+}
+.account-header .tabbar button {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2rem;
+  padding: .3rem .85rem;
+  margin: 0;
+  border: 0;
+  border-radius: .52rem;
+  font-size: var(--text-control);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.account-header .tabbar button:hover { background: var(--hover); }
+.account-header .tabbar [aria-pressed="true"] {
+  background: var(--selected);
+  color: var(--accent-ink);
+  font-weight: 650;
+}
+
+.account-header ~ .section > .section-title,
+.account-header ~ .section > .profile-heading .section-title,
+.settings .section-title,
+.settings .zoom-setting h2 {
+  font-size: 1.03rem;
+  line-height: 1.35;
+  letter-spacing: -.015em;
+}
+.account-limits .windows {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 0;
+  padding: .15rem var(--group-inset);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--group-radius);
+}
+.account-limits .meter {
+  padding: .95rem 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.account-limits .meter:nth-child(odd):not(:last-child) { padding-inline-end: var(--group-inset); }
+.account-limits .meter:nth-child(even) {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: var(--group-inset);
+}
+.account-limits .meter:nth-child(n+3) { border-top: 1px solid var(--line); }
+.account-limits .meter:last-child:nth-child(odd) { grid-column: 1 / -1; }
+@supports (grid-template-rows: subgrid) {
+  .account-limits .meter {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+  }
+  .account-limits .meter > .limit-details { grid-row: 2; align-self: start; }
+}
+.account-limits .meter-head {
+  min-height: 0;
+  flex-wrap: wrap;
+  gap: .1rem .5rem;
+}
+.account-limits .meter-head h3 {
+  font-weight: 590;
+  font-size: var(--text-control);
+  line-height: 1.45;
+}
+.account-limits .percent {
+  margin-top: .65rem;
+  font-size: clamp(1.7rem, 2.65vw, 2.1rem);
+  line-height: 1.1;
+  letter-spacing: -.045em;
+}
+.account-limits .percent small { margin-inline-start: .35rem; }
+.account-limits .meter progress {
+  height: .48rem;
+  margin: .65rem 0 .6rem;
+  border-radius: 99px;
+  overflow: hidden;
+  mask: none;
+  -webkit-mask: none;
+}
+.account-limits progress::-webkit-progress-bar,
+.account-limits progress::-webkit-progress-value { border-radius: 99px; }
+.account-limits progress::-moz-progress-bar { border-radius: 99px; }
+.account-limits .meter-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .12rem .85rem;
+  margin-top: .25rem;
+}
+.account-limits .meter .timestamp { margin: 0; }
+.account-limits .limit-details {
+  padding-top: .55rem;
+  margin-top: .7rem;
+}
+.account-limits .limit-details summary {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: 1.6;
+}
+
+.account-header ~ .section :is(.box, .soft-box, .detail-list),
+.settings .box,
+.settings > :is(.section:first-child, .zoom-setting) {
+  padding: var(--group-inset);
+  border: 1px solid var(--line);
+  border-radius: var(--group-radius);
+  background: var(--surface);
+}
+.account-header ~ .section .detail-list,
+.account-header ~ #account-info .account-facts-box { padding-block: .25rem; }
+.account-header ~ .section .detail-row { align-items: baseline; }
+.account-header ~ .section .detail-row:last-child { border-bottom: 0; }
+.account-facts-box > * {
+  padding-block: .8rem;
+  margin: 0;
+}
+.account-facts-box > * + * { border-block-start: 1px solid var(--line); }
+.account-facts-box .account-facts { display: block; }
+.account-facts-box .account-facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: baseline;
+  gap: .25rem 1rem;
+  padding-block: .5rem;
+}
+.account-facts-box .account-facts > div + div { border-block-start: 1px solid var(--line); }
+.account-facts-box .account-facts dd { margin: 0; text-align: end; }
+.account-facts-box > .timestamp { font-size: var(--text-caption); }
+.settings > .section { margin-top: 1.25rem; }
+.settings .profile-heading { gap: .5rem 1rem; }
+.settings .box + .box { margin-top: .65rem; }
+.settings .zoom-setting { gap: .35rem 1rem; }
+
+@container account-detail (max-width: 30rem) {
+  .account-limits .windows { grid-template-columns: minmax(0, 1fr); }
+  .account-limits .windows .meter { display: block; grid-row: auto; padding-inline: 0; border-inline-start: 0; }
+  .account-limits .meter + .meter { border-block-start: 1px solid var(--line); }
+  .account-header .tabbar button { padding-inline: .62rem; }
+}
+@container account-detail (max-width: 20rem) {
+  .account-facts-box .account-facts > div { grid-template-columns: minmax(0, 1fr); }
+  .account-facts-box .account-facts dd { text-align: start; }
+}
+@media (forced-colors: active) {
+  .account-header .tabbar [aria-pressed="true"] { box-shadow: inset 0 0 0 2px Highlight; border: 1px solid Highlight; }
+  .account-limits .meter progress { appearance: auto; }
+}
