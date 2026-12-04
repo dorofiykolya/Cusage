@@ -1,5 +1,6 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod chats;
+mod menu_bar;
 mod multi_desktop;
 mod terminal;
 mod updates;
@@ -146,6 +147,11 @@ async fn dispatch(
         let result = (|| -> Result<Value> {
             let auth = app.state::<core::code::signin::SignIn>();
             let mut snapshot = match action.as_str() {
+                "menu_bar_status" => return menu_bar::preference(&app, None),
+                "menu_bar_set" => {
+                    let enabled = params["enabled"].as_bool().context("Expected a boolean")?;
+                    return menu_bar::preference(&app, Some(enabled));
+                }
                 key if key.starts_with("desktop_launchers_") => {
                     return app.state::<multi_desktop::Manager>().perform(key, &params)
                 }
@@ -355,7 +361,11 @@ fn main() {
         .manage(chats::Picker::default())
         .manage(multi_desktop::Manager::default())
         .manage(core::code::signin::SignIn::default())
-        .setup(|_| {
+        .setup(|_app| {
+            #[cfg(target_os = "macos")]
+            if let Err(error) = menu_bar::restore(_app.handle()) {
+                eprintln!("Cusage menu bar: {error:#}");
+            }
             #[cfg(target_os = "linux")]
             if std::env::var_os("APPIMAGE").is_some() {
                 companion()?;
@@ -394,6 +404,10 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("Cusage window could not start")
         .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let Err(error) = menu_bar::handle_event(app, &event) {
+                eprintln!("Cusage menu bar: {error:#}");
+            }
             if matches!(event, tauri::RunEvent::Exit) {
                 app.state::<core::code::signin::SignIn>().cancel();
             }

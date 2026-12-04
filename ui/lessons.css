@@ -107,6 +107,19 @@
 }
 .lp-visual > .ls-pane, .ls-cusage-strip { width: min(100%, 25rem); margin-inline: auto; }
 .ls-pane.ls-highlight { border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
+.ls-menu-bar {
+  display: flex; align-items: center; gap: .5rem; width: min(100%, 25rem); margin-inline: auto;
+  padding: .2rem .65rem; border: 1px solid var(--control-border); border-radius: .4rem;
+  background: var(--surface);
+}
+.ls-menu-bar b { margin-inline-end: auto; }
+.ls-menu-bar-icon { display: block; }
+.ls-menu-bar-pressed { background: var(--selected); color: var(--accent-ink); border-radius: .22rem; }
+.ls-menu-bar-switch {
+  display: inline-flex; justify-content: end; align-items: center; vertical-align: middle;
+  width: 1.6rem; height: .95rem; padding: .13rem; border-radius: 1rem; background: var(--accent-ink);
+}
+.ls-menu-bar-switch::after { content: ''; width: .69rem; height: .69rem; border-radius: 50%; background: var(--canvas); }
 .ls-chrome {
   display: flex; gap: .5rem; align-items: center;
   min-height: 1.6rem;

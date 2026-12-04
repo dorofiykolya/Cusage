@@ -103,6 +103,17 @@
               <span data-i18n="interfaceZoom">Масштаб інтерфейсу</span>
               <select id="zoom-choice" data-zoom-choice data-tr-aria-label="interfaceZoom" aria-label="Масштаб інтерфейсу"><option value="100" selected>100%</option></select>
             </label>
+            <div id="menu-bar-setting" hidden>
+              <label class="menu-bar-control" for="menu-bar-enabled">
+                <svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="M3 9h18m-5-2.5h2"/></svg>
+                <span><span id="menu-bar-label" data-i18n="menuBarLabel">Показувати Cusage у смузі меню macOS</span><small id="menu-bar-help" data-i18n="menuBarHelp">Натисніть іконку, щоб відкрити Cusage.</small></span>
+                <input type="checkbox" switch role="switch" id="menu-bar-enabled" aria-labelledby="menu-bar-label" aria-describedby="menu-bar-help" disabled>
+              </label>
+              <div class="menu-bar-feedback" hidden>
+                <span id="menu-bar-error" role="alert"></span>
+                <button id="menu-bar-retry" class="btn" type="button" data-i18n="authRetry" aria-describedby="menu-bar-error">Спробувати ще раз</button>
+              </div>
+            </div>
           </div>
         </section>
         <p class="app-menu-storage"><span class="disk" aria-hidden="true"></span><span data-i18n="database">Локальна база</span></p>

@@ -56,6 +56,12 @@ function installFixture(empty, launcherSupport, welcomeVisit) {
     if (action === "code_chat_sync_status") return structuredClone(fixture.sync ||
       {accounts:[],automatic:false,include_device:false,last_run:null,items:[],errors:[]});
     if (action === "code_chat_sync_history") return {runs:[],next_before:null};
+    if (action === "menu_bar_status" || action === "menu_bar_set") {
+      if (action === "menu_bar_set" && fixture.holdMenuBar) await new Promise(resolve => { fixture.finishMenuBar = resolve; });
+      if (fixture.menuBarError) throw new Error("Menu bar preference unavailable");
+      if (action === "menu_bar_set") fixture.menuBarEnabled = params.enabled;
+      return {available:!!fixture.menuBarAvailable, enabled:!!fixture.menuBarEnabled};
+    }
     if (action === "desktop_launchers_available") return launcherSupport;
     if (action === "workspace_binding_candidates") return structuredClone(fixture.bindingChoices || []);
     if (action === "workspace_bind_window") return null;
@@ -176,9 +182,8 @@ async function openDashboard(t, empty = false, launcherSupport = false, welcomeV
     'document.querySelectorAll("#accounts [data-select]").length === 6');
   let launchNumber = 0;
   async function restartDashboard() {
-    // The native language and GUI visit record live outside the webview. Carry only the
-    // values actually written through the bridge into its next instance.
-    const saved = await evaluate("({language:fixture.language,welcomeVisited:fixture.welcomeVisited})");
+    // Carry preferences written through the bridge into the next webview instance.
+    const saved = await evaluate("({language:fixture.language,welcomeVisited:fixture.welcomeVisited,menuBarEnabled:fixture.menuBarEnabled})");
     const number = ++launchNumber;
     const script = await send("Page.addScriptToEvaluateOnNewDocument",{
       source:`Object.assign(fixture,${JSON.stringify({...saved,launchNumber:number})})`
@@ -226,6 +231,71 @@ async function openDashboard(t, empty = false, launcherSupport = false, welcomeV
   }
   return {send,evaluate,waitFor,clickVisible,openMenu,openTool,changeLanguageAndReturn,restartDashboard};
 }
+
+test("macOS menu bar switch is localized, keyboard accessible and restores the native preference after restart", async t => {
+  const {openMenu, evaluate, waitFor, send, clickVisible, changeLanguageAndReturn, restartDashboard} =
+    await openDashboard(t, false, false, undefined, () => { fixture.menuBarAvailable = true; });
+  await openMenu();
+  await waitFor('document.querySelector("#menu-bar-enabled").checkVisibility()');
+  assert.equal(await evaluate('document.querySelector("#menu-bar-enabled").checked'), false);
+  await evaluate('document.querySelector("#menu-bar-enabled").focus()');
+  for (const type of ["keyDown","keyUp"])
+    await send("Input.dispatchKeyEvent",{type,key:" ",code:"Space",windowsVirtualKeyCode:32});
+  await waitFor('fixture.menuBarEnabled === true && document.activeElement.id === "menu-bar-enabled"');
+  await restartDashboard();
+  await openMenu();
+  await waitFor('document.querySelector("#menu-bar-enabled").checked');
+
+  const labels = new Set();
+  for (const language of ["en","es","pt","it","de","uk","fr"]) {
+    await changeLanguageAndReturn(language);
+    await openMenu();
+    const {label, description} = await evaluate(`(() => {
+      const control = document.querySelector("#menu-bar-enabled");
+      const ref = name => document.getElementById(control.getAttribute(name)).textContent;
+      return {label:ref("aria-labelledby"), description:ref("aria-describedby")};
+    })()`);
+    assert.match(label,/Cusage/);
+    assert.match(description,/Cusage/);
+    labels.add(label);
+  }
+  assert.equal(labels.size,7);
+  await clickVisible("#menu-bar-enabled");
+  await waitFor('fixture.menuBarEnabled === false && !document.querySelector("#menu-bar-enabled").checked');
+});
+
+test("menu bar setting recovers from failed reads and writes and prevents overlapping toggles", async t => {
+  const {openMenu, clickVisible, evaluate, waitFor} = await openDashboard(t, false, false, undefined, () => {
+    Object.defineProperty(navigator, "platform", {get: () => "MacIntel"});
+    Object.assign(fixture, {menuBarAvailable:true, menuBarError:true});
+  });
+  await openMenu();
+  await waitFor('document.querySelector("#menu-bar-retry").checkVisibility()');
+  assert.ok(await evaluate('document.querySelector("#menu-bar-enabled").disabled'));
+  assert.match(await evaluate('document.querySelector("#menu-bar-error").textContent'), /read/);
+  await evaluate("fixture.menuBarError = false");
+  await clickVisible("#menu-bar-retry");
+  await waitFor('!document.querySelector("#menu-bar-enabled").disabled && !document.querySelector("#menu-bar-retry").checkVisibility()');
+  await evaluate("fixture.menuBarError = true");
+  await clickVisible("#menu-bar-enabled");
+  await waitFor('document.querySelector("#menu-bar-retry").checkVisibility()');
+  assert.match(await evaluate('document.querySelector("#menu-bar-error").textContent'), /change/);
+  assert.equal(await evaluate('document.querySelector("#menu-bar-enabled").checked'), false);
+  await evaluate("Object.assign(fixture, {menuBarError:false,holdMenuBar:true})");
+  await clickVisible("#menu-bar-retry");
+  await waitFor('typeof fixture.finishMenuBar === "function"');
+  await clickVisible("#menu-bar-enabled");
+  assert.deepEqual(await evaluate('fixture.calls.filter(c => c.action === "menu_bar_set").map(c => c.params)'), [{enabled:true},{enabled:true}]);
+  await evaluate("fixture.finishMenuBar()");
+  await waitFor('document.querySelector("#menu-bar-enabled").checked && !document.querySelector("#menu-bar-retry").checkVisibility()');
+});
+
+test("menu bar preference stays hidden when the platform does not support it", async t => {
+  const {openMenu, evaluate, waitFor} = await openDashboard(t);
+  await openMenu();
+  await waitFor('fixture.calls.some(c => c.action === "menu_bar_status")');
+  assert.ok(await evaluate('document.querySelector("#menu-bar-setting").hidden && document.querySelector("#menu-bar-enabled").disabled'));
+});
 
 test("first launch offers three offline lessons, respects reduced motion and opens the chosen screen", async t => {
   const visit = {version:"0.11.0",previousVersion:null,presentation:"intro"};
@@ -388,6 +458,51 @@ test("release overview spans skipped versions, can be reopened and keeps unavail
   await clickVisible('[data-welcome-key="demo-0.10.0"]');
   await clickVisible('[data-lp="try"]');
   await waitFor("!document.querySelector('#sync-center').hidden");
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
+test("the macOS update walkthrough shows the menu bar icon and focuses its switch without enabling it", async t => {
+  const visit = {version:"0.13.0",previousVersion:"0.12.1",presentation:"news"};
+  function allowMenuBar() { fixture.menuBarAvailable = true; }
+  const {evaluate,send,waitFor,clickVisible,openTool,restartDashboard} = await openDashboard(t,true,false,visit,allowMenuBar);
+  await waitFor("document.querySelector('#welcome-dialog')?.open");
+  const demo = '[data-welcome-key="demo-0.13.0"]';
+  await send("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
+  await clickVisible(demo);
+  assert.equal(await evaluate("document.querySelector('.lesson-player').dataset.playing"),"false");
+  assert.equal(await evaluate("document.querySelector('.lp-current .ls-menu-bar-icon').childElementCount"),3);
+  await clickVisible('[data-lp="next"]');
+  assert.equal(await evaluate("document.querySelector('.lp-frame.lp-current .ls-highlight').innerText.includes('Atlas')"),true);
+  await clickVisible('[data-lp="try"]');
+  const focused = "document.activeElement === document.querySelector('#menu-bar-enabled') && !document.activeElement.checked";
+  await waitFor(focused);
+  await restartDashboard();
+  assert.equal(await evaluate("document.querySelector('#welcome-dialog')?.open || false"),false);
+  await openTool("#open-user-guide");
+  await clickVisible('[data-open-welcome="news"]');
+  await clickVisible('[data-welcome-try="menuBar"]');
+  await waitFor(focused);
+  assert.equal(await evaluate('fixture.calls.some(c => c.action === "menu_bar_set")'),false);
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
+test("an update with only a macOS walkthrough skips the popup on other platforms", async t => {
+  const visit = {version:"0.13.0",previousVersion:"0.12.1",presentation:"news"};
+  const {evaluate,waitFor,clickVisible,openTool} = await openDashboard(t,true,false,visit);
+  await waitFor('fixture.welcomeVisited && fixture.calls.some(c => c.action === "menu_bar_status")');
+  assert.equal(await evaluate("document.querySelector('#welcome-dialog')?.open || false"),false);
+  await openTool("#open-user-guide");
+  await clickVisible('[data-open-welcome="news"]');
+  await waitFor("document.querySelector('.welcome-empty')?.checkVisibility()");
+  assert.equal(await evaluate("document.querySelector('.welcome-version')"),null);
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
+test("skipping to 0.13.0 keeps earlier release highlights on systems without a menu bar icon", async t => {
+  const visit = {version:"0.13.0",previousVersion:"0.12.0",presentation:"news"};
+  const {evaluate,waitFor} = await openDashboard(t,true,true,visit);
+  await waitFor("document.querySelector('#welcome-dialog')?.open");
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.welcome-version')].map(v => v.textContent)"),["0.12.1"]);
   assert.deepEqual(await evaluate("fixtureErrors"),[]);
 });
 

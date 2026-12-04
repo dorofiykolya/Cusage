@@ -606,8 +606,64 @@ function openSyncCenter() {
 
 $('#open-sync').addEventListener('click', openSyncCenter);
 
+const loadMenuBarPreference = (() => {
+  const setting = $('#menu-bar-setting');
+  const control = $('#menu-bar-enabled');
+  const feedback = setting.querySelector('.menu-bar-feedback');
+  const error = $('#menu-bar-error');
+  const retry = $('#menu-bar-retry');
+  let enabled = null;
+  let available;
+  let pending;
+  let retryValue;
+
+  async function update(value) {
+    if (!window.__TAURI__?.core?.invoke) return false;
+    const saving = typeof value === 'boolean';
+    control.setAttribute('aria-busy', 'true');
+    retry.setAttribute('aria-disabled', 'true');
+    try {
+      const state = saving
+        ? await dispatch('menu_bar_set', {enabled:value})
+        : await dispatch('menu_bar_status');
+      if (typeof state?.available !== 'boolean' || typeof state.enabled !== 'boolean') throw new Error();
+      available = state.available;
+      enabled = available ? state.enabled : null;
+      setting.hidden = !available;
+      control.disabled = !available;
+      if (document.activeElement === retry && available) control.focus({preventScroll:true});
+      feedback.hidden = true;
+      retryValue = undefined;
+    } catch {
+      // A failed first read can only show a retry when the webview itself identifies macOS.
+      if (!setting.hidden || navigator.platform.includes('Mac')) {
+        if (!saving) enabled = null;
+        retryValue = value;
+        setting.hidden = false;
+        feedback.hidden = false;
+        error.dataset.i18n = saving ? 'menuBarSaveError' : 'menuBarReadError';
+        error.textContent = t(error.dataset.i18n);
+      }
+    } finally {
+      control.checked = enabled === true;
+      control.indeterminate = enabled === null;
+      control.disabled = enabled === null;
+      control.removeAttribute('aria-busy');
+      retry.removeAttribute('aria-disabled');
+    }
+    return available === true;
+  }
+  function request(value) {
+    return pending ??= update(value).finally(() => { pending = undefined; });
+  }
+  control.addEventListener('click', event => { if (pending) event.preventDefault(); });
+  control.addEventListener('change', () => request(control.checked));
+  retry.addEventListener('click', () => request(retryValue));
+  return () => pending ?? (available === undefined ? request() : Promise.resolve(available));
+})();
+
 function openAppMenu(focus = $('#app-menu-heading')) {
-  openUtility('app-menu');
+  if (openUtility('app-menu')) loadMenuBarPreference();
   render();
   focus.focus({preventScroll:true});
 }

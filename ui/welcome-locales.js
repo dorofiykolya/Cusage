@@ -1,5 +1,12 @@
 (() => {
   const en = {
+    welcomeReleaseMenuBar:"Open Cusage from the macOS menu bar with one click.",
+    welcomeMenuBarTitle:"Open Cusage from the menu bar",
+    welcomeMenuBarTry:"Open menu settings",
+    welcomeMenuBarEnable:"Turn on the menu bar icon",
+    welcomeMenuBarEnableBody:"In Cusage, open Menu and turn on “Show Cusage in the macOS menu bar”.",
+    welcomeMenuBarOpen:"Click the three bars",
+    welcomeMenuBarOpenBody:"Click the Cusage icon at the top of your screen to bring the account window to the front.",
     welcomeHome:'Getting started',
     welcomeNews:'What’s new',
     welcomeTitle:'What would you like to do?',
@@ -28,6 +35,13 @@
     welcomeReleaseLibrary:'Choose individual local Code chats to take to another account.'
   };
   const es = {
+    welcomeReleaseMenuBar:"Abre Cusage con un clic desde la barra de menús de macOS.",
+    welcomeMenuBarTitle:"Abrir Cusage desde la barra de menús",
+    welcomeMenuBarTry:"Abrir los ajustes del menú",
+    welcomeMenuBarEnable:"Activa el icono de la barra de menús",
+    welcomeMenuBarEnableBody:"En Cusage, abre Menú y activa «Mostrar Cusage en la barra de menús de macOS».",
+    welcomeMenuBarOpen:"Haz clic en las tres barras",
+    welcomeMenuBarOpenBody:"Haz clic en el icono de Cusage en la parte superior de la pantalla para traer la ventana de cuentas al frente.",
     welcomeHome:'Primeros pasos',
     welcomeNews:'Novedades',
     welcomeTitle:'¿Qué quieres hacer?',
@@ -56,6 +70,13 @@
     welcomeReleaseLibrary:'Elige los chats locales de Code que quieres llevar a otra cuenta.'
   };
   const pt = {
+    welcomeReleaseMenuBar:"Abra o Cusage com um clique na barra de menus do macOS.",
+    welcomeMenuBarTitle:"Abrir o Cusage pela barra de menus",
+    welcomeMenuBarTry:"Abrir as configurações do menu",
+    welcomeMenuBarEnable:"Ative o ícone na barra de menus",
+    welcomeMenuBarEnableBody:"No Cusage, abra o Menu e ative “Mostrar o Cusage na barra de menus do macOS”.",
+    welcomeMenuBarOpen:"Clique nas três barras",
+    welcomeMenuBarOpenBody:"Clique no ícone do Cusage na parte superior da tela para trazer a janela de contas para a frente.",
     welcomeHome:'Primeiros passos',
     welcomeNews:'Novidades',
     welcomeTitle:'O que você quer fazer?',
@@ -84,6 +105,13 @@
     welcomeReleaseLibrary:'Escolha quais conversas locais de Code levar para outra conta.'
   };
   const it = {
+    welcomeReleaseMenuBar:"Apri Cusage con un clic dalla barra dei menu di macOS.",
+    welcomeMenuBarTitle:"Aprire Cusage dalla barra dei menu",
+    welcomeMenuBarTry:"Apri le impostazioni del menu",
+    welcomeMenuBarEnable:"Attiva l’icona nella barra dei menu",
+    welcomeMenuBarEnableBody:"In Cusage, apri Menu e attiva «Mostra Cusage nella barra dei menu di macOS».",
+    welcomeMenuBarOpen:"Fai clic sulle tre barre",
+    welcomeMenuBarOpenBody:"Fai clic sull’icona di Cusage in alto sullo schermo per portare in primo piano la finestra degli account.",
     welcomeHome:'Primi passi',
     welcomeNews:'Novità',
     welcomeTitle:'Cosa vuoi fare?',
@@ -112,6 +140,13 @@
     welcomeReleaseLibrary:'Scegli quali chat locali di Code portare in un altro account.'
   };
   const de = {
+    welcomeReleaseMenuBar:"Öffne Cusage mit einem Klick über die macOS-Menüleiste.",
+    welcomeMenuBarTitle:"Cusage über die Menüleiste öffnen",
+    welcomeMenuBarTry:"Menüeinstellungen öffnen",
+    welcomeMenuBarEnable:"Blende das Symbol in der Menüleiste ein",
+    welcomeMenuBarEnableBody:"Öffne in Cusage das Menü und aktiviere „Cusage in der macOS-Menüleiste anzeigen“.",
+    welcomeMenuBarOpen:"Klicke auf die drei Balken",
+    welcomeMenuBarOpenBody:"Klicke oben auf dem Bildschirm auf das Cusage-Symbol, um das Kontofenster in den Vordergrund zu holen.",
     welcomeHome:'Erste Schritte',
     welcomeNews:'Was ist neu?',
     welcomeTitle:'Was möchtest du tun?',
@@ -140,6 +175,13 @@
     welcomeReleaseLibrary:'Wähle einzelne lokale Code-Chats für die Übernahme in ein anderes Konto aus.'
   };
   const uk = {
+    welcomeReleaseMenuBar:"Відкривайте Cusage одним натисканням зі смуги меню macOS.",
+    welcomeMenuBarTitle:"Як відкрити Cusage зі смуги меню",
+    welcomeMenuBarTry:"Відкрити налаштування в меню",
+    welcomeMenuBarEnable:"Увімкніть іконку в смузі меню",
+    welcomeMenuBarEnableBody:"У Cusage відкрийте «Меню» й увімкніть «Показувати Cusage у смузі меню macOS».",
+    welcomeMenuBarOpen:"Натисніть іконку з трьома смужками",
+    welcomeMenuBarOpenBody:"Натисніть іконку Cusage вгорі екрана, щоб вивести вікно з акаунтами на передній план.",
     welcomeHome:'Перші кроки',
     welcomeNews:'Що нового',
     welcomeTitle:'З чого хочете почати?',
@@ -168,6 +210,13 @@
     welcomeReleaseLibrary:'Виберіть, які локальні чати Code перенести в інший акаунт.'
   };
   const fr = {
+    welcomeReleaseMenuBar:"Ouvrez Cusage en un clic depuis la barre des menus de macOS.",
+    welcomeMenuBarTitle:"Ouvrir Cusage depuis la barre des menus",
+    welcomeMenuBarTry:"Ouvrir les réglages du menu",
+    welcomeMenuBarEnable:"Activez l’icône dans la barre des menus",
+    welcomeMenuBarEnableBody:"Dans Cusage, ouvrez le menu et activez « Afficher Cusage dans la barre des menus de macOS ».",
+    welcomeMenuBarOpen:"Cliquez sur les trois barres",
+    welcomeMenuBarOpenBody:"Cliquez sur l’icône de Cusage en haut de l’écran pour ramener la fenêtre des comptes au premier plan.",
     welcomeHome:'Premiers pas',
     welcomeNews:'Nouveautés',
     welcomeTitle:'Que souhaitez-vous faire ?',

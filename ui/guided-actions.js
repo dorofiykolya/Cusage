@@ -2,17 +2,22 @@
 
 (() => {
   const dialog = document.getElementById('lesson-dialog');
-  const titles = {handoff:'lessonHandoff', connect:'lessonConnect', continue:'lessonContinue'};
+  const lessons = window.CusageLessonScenes.lessons;
   let active;
 
   function canTry(id) {
-    return Object.hasOwn(titles, id) && (id !== 'handoff' || !document.getElementById('open-launchers').hidden);
+    if (id === 'menuBar') return !document.getElementById('menu-bar-enabled').disabled;
+    return Object.hasOwn(lessons, id) && (id !== 'handoff' || !document.getElementById('open-launchers').hidden);
   }
 
   function tryLesson(id) {
     if (!canTry(id)) return false;
     if (id === 'connect') showPage('add', true);
     if (id === 'continue') openSyncCenter();
+    if (id === 'menuBar') {
+      document.getElementById('open-app-menu').click();
+      document.getElementById('menu-bar-enabled').focus();
+    }
     if (id === 'handoff') {
       const panel = document.getElementById('launchers');
       if (panel.hidden) document.getElementById('open-launchers').click();
@@ -40,8 +45,8 @@
   }
 
   function show(id, opener = document.activeElement, {onClose, onTry} = {}) {
-    if (!Object.hasOwn(titles, id) || active || document.querySelector('dialog[open]')) return;
-    dialog.setAttribute('aria-label', CusageI18n.t(titles[id]));
+    if (!Object.hasOwn(lessons, id) || active || document.querySelector('dialog[open]')) return;
+    dialog.setAttribute('aria-label', CusageI18n.t(lessons[id].title));
     const player = CusageLessons.mount(dialog, id, {
       onClose:() => finish(),
       onTry:() => { if (canTry(id)) finish(true); }
@@ -58,12 +63,12 @@
   dialog.addEventListener('close', () => { if (!dialog.open) finish(); });
   window.addEventListener('cusage-languagechange', () => {
     if (!active) return;
-    dialog.setAttribute('aria-label', CusageI18n.t(titles[active.id]));
+    dialog.setAttribute('aria-label', CusageI18n.t(lessons[active.id].title));
     active.player.translate();
   });
   document.addEventListener('click', event => {
     const button = event.target.closest?.('button[data-lesson]');
     if (button) show(button.dataset.lesson, button);
   });
-  window.CusageLearning = {show, tryLesson, canTry, titleKey:id => titles[id]};
+  window.CusageLearning = {show, tryLesson, canTry, titleKey:id => lessons[id].title};
 })();

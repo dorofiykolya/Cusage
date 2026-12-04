@@ -3,7 +3,8 @@ window.CusageLessonScenes = (() => {
   const lessons = {
     handoff: {title: 'lessonHandoff', destination: 'lessonTryHandoff', steps: ['lessonH1','lessonH2','lessonH3','lessonH4','lessonH5']},
     connect: {title: 'lessonConnect', destination: 'lessonTryConnect', steps: ['lessonC1','lessonC2','lessonC3']},
-    continue: {title: 'lessonContinue', destination: 'lessonTrySync', steps: ['lessonS1','lessonS2','lessonS3','lessonS4']}
+    continue: {title: 'lessonContinue', destination: 'lessonTrySync', steps: ['lessonS1','lessonS2','lessonS3','lessonS4']},
+    menuBar: {title: 'welcomeMenuBarTitle', destination: 'welcomeMenuBarTry', steps: ['welcomeMenuBarEnable','welcomeMenuBarOpen']}
   };
   const label = key => html(t(key));
   const action = key => `<span class="ls-action">${label(key)}</span>`;
@@ -59,6 +60,14 @@ window.CusageLessonScenes = (() => {
     return pane('Claude Desktop <span class="ls-owner">Cedar</span>', '<span class="ls-code">Code</span>',
       `<div class="ls-history"><div class="ls-chat-list"><span>Notes</span><strong>Draft</strong></div><div><b>Draft</b><p class="ls-bubble ls-incoming">${label('lessonMessage')}</p></div></div>`);
   }
-  const renders = {handoff, connect, continue: resume};
+  function menuBar(step) {
+    const glyph = '<svg class="ls-menu-bar-icon" viewBox="0 0 22 22" width="22" height="22" fill="currentColor"><rect x="3" y="4" width="16" height="3" rx="1.5"/><rect x="3" y="9" width="12" height="3" rx="1.5"/><rect x="3" y="14" width="8" height="3" rx="1.5"/></svg>';
+    const strip = `<div class="ls-menu-bar"><b>Cusage</b><span class="${step === 1 ? 'ls-menu-bar-pressed' : ''}">${glyph}</span><time>9:41</time></div>`;
+    const content = step === 0
+      ? pane('Cusage', label('appMenu'), compactRow(label('menuBarLabel'), '<i class="ls-menu-bar-switch"></i>', true))
+      : pane('Cusage', label('accounts'), compactRow('Atlas', html(percent(80))), 'ls-highlight');
+    return strip + content;
+  }
+  const renders = {handoff, connect, continue: resume, menuBar};
   return {lessons, render: (id, step) => renders[id](step)};
 })();

@@ -24,6 +24,8 @@ Open **Menu → How to use Cusage → Getting started** to replay a demo. **What
 
 To enlarge the text and controls, open **Settings → Interface zoom** and choose a percentage. You can also adjust the zoom under **Menu** before connecting an account. Cusage remembers the zoom for all accounts on this device when you reopen the app. Choose **100%** to return to the original size. You can also hold **⌘** on macOS or **Ctrl** on Windows and Linux and press **+**, **−** or **0** to zoom in, zoom out or reset.
 
+On macOS, open **Menu → Appearance** and turn on **Show Cusage in the macOS menu bar**. Click the three-bar icon to bring Cusage forward, even after minimizing or closing its window. Cusage remembers the setting. Turn it off in the same menu or press **⌘Q** to quit the app.
+
 **Homebrew on macOS**
 
 ```sh

@@ -1,6 +1,7 @@
 // Each version is the first stable release with this user-facing capability.
 (() => {
   const releases = [
+    {version:'0.13.0', detail:'welcomeReleaseMenuBar', lesson:'menuBar', requiresMenuBar:true},
     {version:'0.12.1', detail:'welcomeReleaseCatalog', lesson:'continue'},
     {version:'0.11.4', detail:'welcomeReleaseDraftPreview', lesson:'continue'},
     {version:'0.11.3', detail:'welcomeReleaseMenu', destination:'menu'},
@@ -13,10 +14,10 @@
     {version:'0.4.0', detail:'welcomeReleaseLaunchers', lesson:'handoff'},
     {version:'0.2.0', detail:'welcomeReleaseLibrary', lesson:'continue'}
   ];
-  const lessons = {
-    connect: {title:'lessonConnect', description:'welcomeConnectHint', path:'M12 5v14m-7-7h14'},
-    continue: {title:'lessonContinue', description:'welcomeContinueHint', path:'M5 7h12l-3-3m3 3-3 3M19 17H7l3-3m-3 3 3 3'},
-    handoff: {title:'lessonHandoff', description:'welcomeHandoffHint', path:'M3 5h12v8H8l-3 3v-3H3z M12 17h4l3 3v-3h2V9h-3'}
+  const introLessons = {
+    connect: {description:'welcomeConnectHint', path:'M12 5v14m-7-7h14'},
+    continue: {description:'welcomeContinueHint', path:'M5 7h12l-3-3m3 3-3 3M19 17H7l3-3m-3 3 3 3'},
+    handoff: {description:'welcomeHandoffHint', path:'M3 5h12v8H8l-3 3v-3H3z M12 17h4l3 3v-3h2V9h-3'}
   };
   const t = (key, params) => window.CusageI18n.t(key, params);
   let visit = null;
@@ -115,7 +116,7 @@
     lessonId = id;
     dialog.classList.add('welcome-playing');
     dialog.removeAttribute('aria-labelledby');
-    dialog.setAttribute('aria-label', t(lessons[id].title));
+    dialog.setAttribute('aria-label', t(window.CusageLearning.titleKey(id)));
     const stage = element('div', 'welcome-player');
     dialog.replaceChildren(stage, languageError());
     player = window.CusageLessons.mount(stage, id, {
@@ -146,11 +147,11 @@
 
   function introChoices() {
     const choices = element('div', 'welcome-choices');
-    for (const [id, item] of Object.entries(lessons)) {
+    for (const [id, item] of Object.entries(introLessons)) {
       const row = button('', () => watch(id, id), 'welcome-choice');
       row.dataset.welcomeKey = id;
       const copy = element('span', 'welcome-choice-copy');
-      copy.append(element('strong', '', t(item.title)), element('span', '', t(item.description)));
+      copy.append(element('strong', '', t(window.CusageLearning.titleKey(id))), element('span', '', t(item.description)));
       row.append(icon(item.path), copy, icon('m9 6 6 6-6 6'));
       choices.append(row);
     }
@@ -160,6 +161,7 @@
   function newsList() {
     const list = element('ul', 'welcome-releases');
     for (const entry of highlights()) {
+      if (entry.requiresMenuBar && !window.CusageLearning.canTry('menuBar')) continue;
       const key = 'demo-' + entry.version;
       const item = element('li');
       item.append(element('span', 'welcome-version', entry.version), element('p', '', t(entry.detail)));
@@ -216,8 +218,16 @@
     if (dialog.open) focusTarget.focus({preventScroll:true});
   }
 
-  function open(nextMode, from) {
+  async function open(nextMode, from) {
     if (nextMode !== 'intro' && nextMode !== 'news') return;
+    const entries = nextMode === 'news' ? highlights() : [];
+    if (entries.some(entry => entry.requiresMenuBar)) {
+      const available = await loadMenuBarPreference();
+      // Skip the automatic overview when this release only adds a macOS feature.
+      if (!from && !available && entries.every(entry => entry.requiresMenuBar)) return;
+    }
+    const signingIn = typeof signIn !== 'undefined' && signIn.activeTarget !== undefined;
+    if (!from && (userActed || signingIn || document.querySelector('dialog[open]'))) return;
     ensureDialog();
     mode = nextMode;
     opener = from || document.activeElement;
@@ -234,10 +244,7 @@
       const result = await request;
       if (!result?.version) return;
       visit = result;
-      const signingIn = typeof signIn !== 'undefined' && signIn.activeTarget !== undefined;
-      if (result.presentation && !userActed && !signingIn && !document.querySelector('dialog[open]')) {
-        open(result.presentation);
-      }
+      if (result.presentation) await open(result.presentation);
     } catch {
       // Account operations stay available if optional release metadata cannot be read.
     } finally {
@@ -257,7 +264,7 @@
   window.addEventListener('cusage-languagechange', () => {
     if (!dialog?.open) return;
     if (player) {
-      dialog.setAttribute('aria-label', t(lessons[lessonId].title));
+      dialog.setAttribute('aria-label', t(window.CusageLearning.titleKey(lessonId)));
       player.translate();
     } else {
       render(document.activeElement?.dataset.welcomeKey);
