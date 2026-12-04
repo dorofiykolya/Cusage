@@ -35,7 +35,7 @@ function installFixture(empty, launcherSupport, welcomeVisit) {
   ];
   records[0].name = "W".repeat(68) + " Ω кінець";
   if (empty) records.length = 0;
-  const fixture = window.fixture = {records, language:sessionStorage.getItem("fixture-native-language") || "en",
+  const fixture = window.fixture = {records, language:"en", welcomeVisited:false,
     polls:0, calls:[], auth:{state:"idle"}, receipt:null};
   fixture.confirm = id => {
     let entry = records.find(row => row.id === id);
@@ -46,9 +46,10 @@ function installFixture(empty, launcherSupport, welcomeVisit) {
   };
   window.__TAURI__ = {core:{invoke:async (command, {action,params} = {}) => {
     if (command === "welcome_status") {
-      const presentation = sessionStorage.getItem('fixture-welcome-visited') ? null : welcomeVisit.presentation;
-      sessionStorage.setItem('fixture-welcome-visited','1');
-      return {...welcomeVisit, presentation};
+      const presentation = fixture.welcomeVisited ? null : welcomeVisit.presentation;
+      fixture.welcomeVisited = true;
+      fixture.welcomeResponse = {...welcomeVisit, presentation};
+      return fixture.welcomeResponse;
     }
     if (command !== "dispatch") return fixture.update || {mode:"portable", stage:"idle", current:"test"};
     fixture.calls.push({action,params});
@@ -108,10 +109,7 @@ function installFixture(empty, launcherSupport, welcomeVisit) {
     }
     if (action === "cli_info") return {command:"cusage", path:"/fixture/bin/cusage", shell:"Bash", on_path:true};
     if (action === "get_language") return fixture.language;
-    if (action === "set_language") {
-      fixture.language = params.language;
-      sessionStorage.setItem("fixture-native-language",fixture.language);
-    }
+    if (action === "set_language") fixture.language = params.language;
   }}};
   const interval = window.setInterval.bind(window);
   window.setInterval = (callback, delay, ...args) => {
@@ -176,6 +174,22 @@ async function openDashboard(t, empty = false, launcherSupport = false, welcomeV
   await send("Page.bringToFront");
   await waitFor(empty ? `!!document.querySelector('[data-auth="start"]')` :
     'document.querySelectorAll("#accounts [data-select]").length === 6');
+  let launchNumber = 0;
+  async function restartDashboard() {
+    // The native language and GUI visit record live outside the webview. Carry only the
+    // values actually written through the bridge into its next instance.
+    const saved = await evaluate("({language:fixture.language,welcomeVisited:fixture.welcomeVisited})");
+    const number = ++launchNumber;
+    const script = await send("Page.addScriptToEvaluateOnNewDocument",{
+      source:`Object.assign(fixture,${JSON.stringify({...saved,launchNumber:number})})`
+    });
+    try {
+      await send("Page.reload");
+      await waitFor(`window.fixture?.launchNumber === ${number} && !!fixture.welcomeResponse`);
+    } finally {
+      await send("Page.removeScriptToEvaluateOnNewDocument",{identifier:script.identifier});
+    }
+  }
   async function clickVisible(selector) {
     const [x,y] = await evaluate(`(() => {
       const node = document.querySelector(${JSON.stringify(selector)});
@@ -210,12 +224,12 @@ async function openDashboard(t, empty = false, launcherSupport = false, welcomeV
     await clickVisible("#app-menu-back");
     await waitFor('!document.querySelector("#app-menu").checkVisibility()');
   }
-  return {send,evaluate,waitFor,clickVisible,openMenu,openTool,changeLanguageAndReturn};
+  return {send,evaluate,waitFor,clickVisible,openMenu,openTool,changeLanguageAndReturn,restartDashboard};
 }
 
 test("first launch offers three offline lessons, respects reduced motion and opens the chosen screen", async t => {
   const visit = {version:"0.11.0",previousVersion:null,presentation:"intro"};
-  const {evaluate,send,waitFor,clickVisible,openTool} = await openDashboard(t,true,true,visit);
+  const {evaluate,send,waitFor,clickVisible,openTool,restartDashboard} = await openDashboard(t,true,true,visit);
   await waitFor("document.querySelector('#welcome-dialog')?.open");
   const choices = await evaluate("[...document.querySelectorAll('.welcome-choice')].map(b => b.dataset.welcomeKey)");
   assert.deepEqual(choices.sort(), ["connect","continue","handoff"]);
@@ -238,8 +252,8 @@ test("first launch offers three offline lessons, respects reduced motion and ope
   await clickVisible('[data-lp="try"]');
   await waitFor("!document.querySelector('dialog[open]') && document.activeElement.dataset.auth === 'start'");
   assert.equal(await evaluate("fixture.calls.some(c => c.action === 'auth_start' || c.action === 'desktop_launchers_action')"), false);
-  await send("Page.reload");
-  await waitFor("document.querySelector('[data-auth=start]') && window.CusageWelcome");
+  await restartDashboard();
+  assert.equal(await evaluate("fixture.welcomeResponse.presentation"),null);
   await openTool("#open-user-guide");
   await clickVisible('[data-open-welcome="intro"]');
   await clickVisible('[data-welcome-key="continue"]');
@@ -250,7 +264,7 @@ test("first launch offers three offline lessons, respects reduced motion and ope
 
 test("the first-launch language picker works by keyboard and the saved choice reaches lessons and future launches", async t => {
   const visit = {version:"0.11.2",previousVersion:null,presentation:"intro"};
-  const {evaluate,send,waitFor,clickVisible,openTool} = await openDashboard(t,true,true,visit);
+  const {evaluate,send,waitFor,clickVisible,openTool,restartDashboard} = await openDashboard(t,true,true,visit);
   await waitFor("document.querySelector('#welcome-dialog')?.open");
   const picker = "document.querySelector('#welcome-language-choice')";
   async function checkPickerLayout(language) {
@@ -290,9 +304,10 @@ test("the first-launch language picker works by keyboard and the saved choice re
   await clickVisible(".welcome-footer button");
 
   // Remove the webview cache to verify restoration from the preference shared with the CLI.
-  await evaluate("fixture.beforeReload = true; localStorage.removeItem('cusage-language')");
-  await send("Page.reload");
-  await waitFor("window.fixture && !fixture.beforeReload && fixture.calls.some(c => c.action === 'get_language') && document.documentElement.lang === 'uk'");
+  await evaluate("localStorage.removeItem('cusage-language')");
+  await restartDashboard();
+  assert.equal(await evaluate("fixture.language"),"uk");
+  await waitFor("fixture.calls.some(c => c.action === 'get_language') && document.documentElement.lang === 'uk'");
   await openTool("#open-user-guide");
   await clickVisible('[data-open-welcome="intro"]');
   assert.equal(await evaluate(`${picker}.value`),"uk");
@@ -357,7 +372,7 @@ test("lessons from feature screens restore keyboard focus and take the user to t
 
 test("release overview spans skipped versions, can be reopened and keeps unavailable launchers out of actions", async t => {
   const visit = {version:"0.11.0",previousVersion:"0.9.4",presentation:"news"};
-  const {evaluate,send,waitFor,clickVisible,openTool} = await openDashboard(t,true,false,visit);
+  const {evaluate,waitFor,clickVisible,openTool,restartDashboard} = await openDashboard(t,true,false,visit);
   await waitFor("document.querySelector('#welcome-dialog')?.open");
   const versions = "[...document.querySelectorAll('.welcome-version')].map(v => v.textContent)";
   assert.deepEqual(await evaluate(versions), ["0.11.0","0.10.0"]);
@@ -365,8 +380,8 @@ test("release overview spans skipped versions, can be reopened and keeps unavail
   assert.equal(await evaluate("document.querySelector('[data-lp=try]').hidden && !!document.querySelector('.lp-mac-only').innerText"),true);
   await clickVisible('[data-lp="exit"]');
   await clickVisible(".welcome-footer button");
-  await send("Page.reload");
-  await waitFor("document.querySelector('[data-auth=start]') && window.CusageWelcome");
+  await restartDashboard();
+  assert.equal(await evaluate("fixture.welcomeResponse.presentation"),null);
   await openTool("#open-user-guide");
   await clickVisible('[data-open-welcome="news"]');
   assert.deepEqual(await evaluate(versions), ["0.11.0","0.10.0"]);
