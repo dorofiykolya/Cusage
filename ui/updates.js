@@ -74,7 +74,7 @@
     const notice = offered ? '. ' + t[stage].replace('{v}', version) : '';
     button.setAttribute('aria-label', t.title + notice);
     menuButton.title = CusageI18n.t('appMenu') + notice;
-    menuButton.setAttribute('aria-label', menuButton.title);
+    menuButton.setAttribute('aria-label', CusageI18n.t('menuLabel') + notice);
     text($('#updates-version'), state.current ? t.version + ' · ' + state.current : '');
     text($('#updates-intro'), managed ? (t[mode] || t.manager) : t.intro);
     const command = ({chocolatey:'choco upgrade cusage --source="$PWD"', homebrew:'brew upgrade --cask cusage'})[mode];

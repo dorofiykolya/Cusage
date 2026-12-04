@@ -1,5 +1,6 @@
 window.CusageLocales = {
   "en": {
+    "menuLabel": "Menu",
     "appMenu": "App menu",
     "toolsAndHelp": "Tools and help",
     "appearance": "Appearance",
@@ -162,6 +163,7 @@ window.CusageLocales = {
     "removed": "Account removed"
   },
   "es": {
+    "menuLabel": "Menú",
     "appMenu": "Menú de la aplicación",
     "toolsAndHelp": "Herramientas y ayuda",
     "appearance": "Apariencia",
@@ -324,6 +326,7 @@ window.CusageLocales = {
     "removed": "Cuenta eliminada"
   },
   "pt": {
+    "menuLabel": "Menu",
     "appMenu": "Menu da aplicação",
     "toolsAndHelp": "Ferramentas e ajuda",
     "appearance": "Aparência",
@@ -486,6 +489,7 @@ window.CusageLocales = {
     "removed": "Conta removida"
   },
   "it": {
+    "menuLabel": "Menu",
     "appMenu": "Menu dell’app",
     "toolsAndHelp": "Strumenti e guida",
     "appearance": "Aspetto",
@@ -648,6 +652,7 @@ window.CusageLocales = {
     "removed": "Account rimosso"
   },
   "de": {
+    "menuLabel": "Menü",
     "appMenu": "App-Menü",
     "toolsAndHelp": "Werkzeuge und Hilfe",
     "appearance": "Darstellung",
@@ -810,6 +815,7 @@ window.CusageLocales = {
     "removed": "Konto entfernt"
   },
   "uk": {
+    "menuLabel": "Меню",
     "appMenu": "Меню застосунку",
     "toolsAndHelp": "Інструменти й довідка",
     "appearance": "Оформлення",
@@ -972,6 +978,7 @@ window.CusageLocales = {
     "removed": "Акаунт видалено"
   },
   "fr": {
+    "menuLabel": "Menu",
     "appMenu": "Menu de l’application",
     "toolsAndHelp": "Outils et aide",
     "appearance": "Apparence",

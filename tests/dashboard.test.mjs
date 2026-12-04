@@ -820,7 +820,10 @@ test("sidebar rings, narrow translated layouts, and keyboard state across polls"
 });
 
 test("compact sidebar gives accounts the available height and keeps sync and the app menu within reach", async t => {
-  const {send,evaluate,waitFor,openMenu,clickVisible} = await openDashboard(t,false,true);
+  const {send,evaluate,waitFor,openMenu,clickVisible} = await openDashboard(t,false,true,undefined,() => {
+    fixture.update = {mode:"self",stage:"available",current:"1.0.0",version:"1.0.1"};
+  });
+  await waitFor('document.querySelector("#open-app-menu .update-dot").checkVisibility()');
   await evaluate(`fixture.records.push(...Array.from({length:28},(_,i) => ({
     ...fixture.records[1],id:'more-'+i,name:'team-member-'+i+'@example.test'
   }))); fixture.poll()`);
@@ -832,26 +835,69 @@ test("compact sidebar gives accounts the available height and keeps sync and the
       const rail = document.querySelector('.rail'), accounts = document.getElementById('accounts');
       const footer = rail.querySelector('.rail-footer');
       const brand = rail.querySelector('.brand').getBoundingClientRect(), add = rail.querySelector('#add').getBoundingClientRect();
-      const [sync,menu] = [...footer.querySelectorAll('button')].map(b => b.getBoundingClientRect());
       const list = accounts.getBoundingClientRect(), bar = footer.getBoundingClientRect();
       return {actions:[...footer.querySelectorAll('button')].filter(b=>b.checkVisibility()).map(b=>b.id),
         list:list.height, scrollable:accounts.scrollHeight>accounts.clientHeight,
         headerAligned:Math.abs((brand.y+brand.height/2)-(add.y+add.height/2))<=1,
         typicalRow:accounts.querySelector('[data-ws-section="medium"]').getBoundingClientRect().height,
-        footer:bar.height, sameRow:Math.abs((sync.y+sync.height/2)-(menu.y+menu.height/2))<1,
+        footer:bar.height,
         docked:list.bottom<=bar.top+1 && bar.bottom<=innerHeight+1 && rail.scrollHeight<=rail.clientHeight+1,
-        syncLabel:document.querySelector('#open-sync').innerText.trim(),
-        menuLabel:document.querySelector('#open-app-menu').getAttribute('aria-label'),
         hiddenTools:[...document.querySelectorAll('#open-cli-help,#open-launchers,#open-user-guide,#open-updates,#theme-choice,#language-choice,#zoom-choice')].every(b=>!b.checkVisibility())};
     })()`);
     assert.deepEqual(snapshot.actions,["open-sync","open-app-menu"]);
     assert.ok(snapshot.headerAligned,"brand and add control share one header line");
     assert.ok(snapshot.typicalRow <= 60,`a short account occupies ${snapshot.typicalRow}px at ${width}px`);
     assert.ok(snapshot.list >= height * .45 && snapshot.scrollable && snapshot.docked,`account list at ${width}×${height}: ${JSON.stringify(snapshot)}`);
-    assert.ok(snapshot.sameRow && snapshot.footer <= 65 && snapshot.hiddenTools && snapshot.syncLabel && snapshot.menuLabel,JSON.stringify(snapshot));
+    assert.ok(snapshot.footer <= 84 && snapshot.hiddenTools,JSON.stringify(snapshot));
     await evaluate('document.querySelector("#accounts .account-row:last-child [data-select]").scrollIntoView({block:"nearest"})');
     assert.ok(await evaluate(`document.querySelector('#accounts').scrollTop > 0 &&
       document.querySelector('#accounts .account-row:last-child [data-select]').getBoundingClientRect().bottom <= document.querySelector('.rail-footer').getBoundingClientRect().top + 1`));
+  }
+  // A regular rail, the narrowest two-column rail and a native 590px window at 200% zoom.
+  for (const width of [1080,704,295]) {
+    await send("Emulation.setDeviceMetricsOverride",{width,height:640,deviceScaleFactor:1,mobile:false});
+    for (const language of ["es","pt","it","de","uk","fr","en"]) {
+      await evaluate(`(() => {
+        const select = document.getElementById('language-choice');
+        select.value = ${JSON.stringify(language)};
+        select.dispatchEvent(new Event('change', {bubbles:true}));
+      })()`);
+      const footer = await evaluate(`(() => {
+        const bar = document.querySelector('.rail-footer');
+        const [sync,menu] = bar.querySelectorAll('button');
+        const dot = menu.querySelector('.update-dot').getBoundingClientRect();
+        const contained = (box, outer) => box.left >= outer.left - 1 && box.right <= outer.right + 1 &&
+          box.top >= outer.top - 1 && box.bottom <= outer.bottom + 1;
+        const fits = button => {
+          const label = button.querySelector('[data-i18n]');
+          if (!label?.checkVisibility() || label.scrollWidth > label.clientWidth + 1) return false;
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          const rects = [...range.getClientRects()];
+          return rects.length === 1 && rects.every(rect => rect.width > 0 && rect.height > 0 &&
+            contained(rect, button.getBoundingClientRect()) &&
+            (rect.right <= dot.left || rect.left >= dot.right || rect.bottom <= dot.top || rect.top >= dot.bottom));
+        };
+        const a = sync.getBoundingClientRect(), b = menu.getBoundingClientRect();
+        const outer = bar.getBoundingClientRect();
+        const icons = [sync,menu].map(button => button.querySelector('.preference-icon').getBoundingClientRect());
+        const labels = [sync,menu].map(button => button.querySelector('[data-i18n]').getBoundingClientRect());
+        const fullWidth = button => Math.abs(button.left - outer.left) < 1 && Math.abs(button.right - outer.right) < 1;
+        const locale = CusageLocales[${JSON.stringify(language)}];
+        return {labels:[sync.innerText.trim(),menu.innerText.trim()],
+          expected:[locale.syncMenu,locale.menuLabel], fits:fits(sync) && fits(menu),
+          stacked:a.bottom <= b.top && fullWidth(a) && fullWidth(b),
+          icons:icons.every((icon,i) => icon.width > 0 && icon.height > 0 && contained(icon,[a,b][i]) && icon.right <= labels[i].left),
+          aligned:Math.abs(icons[0].left - icons[1].left) < 1 && Math.abs(labels[0].left - labels[1].left) < 1,
+          badge:dot.width > 0 && dot.height > 0 && contained(dot,b),
+          accessibleMenu:menu.getAttribute('aria-label')};
+      })()`);
+      const context = `${language} at ${width}px: ${JSON.stringify(footer)}`;
+      assert.deepEqual(footer.labels,footer.expected,context);
+      if (language === "uk") assert.deepEqual(footer.labels,["Синхронізація","Меню"],context);
+      assert.ok(footer.accessibleMenu?.includes(footer.labels[1]) && footer.accessibleMenu.includes("1.0.1"),context);
+      assert.ok(footer.fits && footer.stacked && footer.icons && footer.aligned && footer.badge,context);
+    }
   }
   await send("Emulation.setDeviceMetricsOverride",{width:1080,height:760,deviceScaleFactor:1,mobile:false});
   await evaluate('document.querySelector("#open-sync").focus()');
