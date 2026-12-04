@@ -15,18 +15,42 @@ pub(in crate::chats) struct CatalogRows {
     pub(in crate::chats) issues: Vec<(String, String)>,
 }
 
+fn system_dirs() -> Option<directories::BaseDirs> {
+    // Exercise an unavailable Shell Known Folders provider in the Windows
+    // fixture, whose explicitly injected origins require no OS lookups.
+    #[cfg(all(test, windows))]
+    if super::super::sync::catalog_fixture_home().is_some() {
+        return None;
+    }
+    directories::BaseDirs::new()
+}
+
+fn default_config_in(base: Option<&directories::BaseDirs>) -> Option<PathBuf> {
+    #[cfg(all(test, windows))]
+    if let Some(home) = super::super::sync::catalog_fixture_home() {
+        return Some(home.join(".claude"));
+    }
+    base.map(|dirs| dirs.home_dir().to_owned())
+        .or_else(std::env::home_dir)
+        .map(|home| home.join(".claude"))
+}
+
+pub(in crate::chats) fn default_config() -> Option<PathBuf> {
+    default_config_in(system_dirs().as_ref())
+}
+
 pub(in crate::chats) fn discover(
     accounts: &[String],
     selected: Option<&HashSet<String>>,
 ) -> Result<CatalogRows> {
-    let base = directories::BaseDirs::new().context(UNSUPPORTED)?;
+    let base = system_dirs();
     let mut result = CatalogRows {
         rows: vec![],
         claimed: HashSet::new(),
         unreadable: HashSet::new(),
         issues: vec![],
     };
-    let roots = roots(accounts, &base, &mut result)?;
+    let roots = roots(accounts, base.as_ref(), &mut result);
     // All launcher indexes and Finder can share the same projects root. Even
     // excluded remote, Cowork and split cards may claim one of its main files.
     let mut claims = Claims::new();
@@ -111,11 +135,10 @@ type ProjectFiles = HashMap<String, Vec<Entry>>;
 
 fn roots(
     accounts: &[String],
-    base: &directories::BaseDirs,
+    base: Option<&directories::BaseDirs>,
     result: &mut CatalogRows,
-) -> Result<Vec<(String, Origin)>> {
-    #[cfg(target_os = "macos")]
-    let ordinary = base.home_dir().join(".claude");
+) -> Vec<(String, Origin)> {
+    let ordinary = default_config_in(base);
     let mut roots = vec![];
     for account in accounts {
         let key = format!("@desktop:{account}");
@@ -129,8 +152,14 @@ fn roots(
     } else {
         "@native"
     };
-    for origin in ordinary_origins(base)? {
-        roots.push((default.into(), origin));
+    match ordinary_origins(base) {
+        Ok(origins) => roots.extend(origins.into_iter().map(|origin| (default.into(), origin))),
+        Err(err) => {
+            // The OS may not provide AppData for this process. Managed roots
+            // and an independent terminal override can still be inspected.
+            result.unreadable.extend(ordinary.clone());
+            result.issues.push((default.into(), err.to_string()));
+        }
     }
     #[cfg(target_os = "macos")]
     match crate::multi_desktop::registered_launchers() {
@@ -140,18 +169,18 @@ fn roots(
                 match launcher_root(&name) {
                     Ok(origin) => roots.push((key, origin)),
                     Err(e) => {
-                        result.unreadable.insert(ordinary.clone());
+                        result.unreadable.extend(ordinary.clone());
                         result.issues.push((key, e.to_string()));
                     }
                 }
             }
         }
         Err(e) => {
-            result.unreadable.insert(ordinary.clone());
+            result.unreadable.extend(ordinary.clone());
             result.issues.push(("@launchers".into(), e.to_string()));
         }
     }
-    Ok(roots)
+    roots
 }
 
 impl CatalogRows {
@@ -272,16 +301,16 @@ struct NativeDirectory<'a> {
 /// between review and publication invalidates its snapshot.
 pub(super) fn snapshot(key: &str, source: &SyncSource) -> Result<Resolved> {
     ensure!(source.unavailable.is_none(), UNSUPPORTED);
-    let base = directories::BaseDirs::new().context(UNSUPPORTED)?;
+    let base = system_dirs();
     let origin = &source.session.origin;
     let check = || -> Result<()> {
         let mut current = if let Some(id) = key.strip_prefix("@desktop:") {
             crate::get_account(id)?;
-            profile_origin(id, &base)?
+            profile_origin(id, base.as_ref())?
         } else if let Some(name) = key.strip_prefix("@launcher:") {
             launcher_root(name)?
         } else {
-            ordinary_origins(&base)?
+            ordinary_origins(base.as_ref())?
                 .into_iter()
                 .find(|o| o.desktop == origin.desktop)
                 .context(STALE)?

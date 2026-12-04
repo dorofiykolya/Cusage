@@ -1,7 +1,7 @@
 //! An explicit transfer may use any local source and must write only the selected routes.
 use super::chat_accounts;
 use crate::chats::sync;
-use anyhow::Result;
+use anyhow::{Context, Result};
 use serde_json::json;
 use std::fs;
 
@@ -39,7 +39,8 @@ fn transfers_selected_histories_to_independent_destinations() -> Result<()> {
                 &json!({"sessionId":local,"cliSessionId":device_id,"cwd":root,"title":"Isolated Windows Desktop","recordKind":"ccd"}),
             )?,
         )?;
-        let inventory = sync::catalog()?;
+        let inventory = sync::catalog()
+            .context("Discover the isolated Windows Desktop chat without Shell Known Folders")?;
         assert!(inventory.errors.is_empty());
         assert_eq!(inventory.chats.len(), 1);
         assert_eq!(inventory.chats[0].id, device_id);
@@ -63,7 +64,8 @@ fn transfers_selected_histories_to_independent_destinations() -> Result<()> {
     fs::write(file(&pa, &ids[0]), &first)?;
     fs::write(file(&pa, &other), line(&other, "Unselected"))?;
     let targets = [b.clone()];
-    let plan = sync::preview_catalog(&ids, &targets)?;
+    let plan =
+        sync::preview_catalog(&ids, &targets).context("Preview the managed chat transfer")?;
     assert_eq!(plan.items.len(), 1);
     assert_eq!(
         (
@@ -80,8 +82,10 @@ fn transfers_selected_histories_to_independent_destinations() -> Result<()> {
     fs::write(file(&pa, &ids[0]), &extended)?;
     assert!(sync::apply_catalog(&ids, &targets, &plan.receipt)
         .is_err_and(|e| e.is::<sync::StalePreview>()));
-    let plan = sync::preview_catalog(&ids, &targets)?;
-    let done = sync::apply_catalog(&ids, &targets, &plan.receipt)?;
+    let plan =
+        sync::preview_catalog(&ids, &targets).context("Preview the managed chat transfer")?;
+    let done = sync::apply_catalog(&ids, &targets, &plan.receipt)
+        .context("Apply the reviewed managed chat transfer")?;
     assert_eq!(done.items.len(), 1);
     assert_eq!(done.items[0].state, "copied");
     assert_eq!(fs::read_to_string(file(&pb, &ids[0]))?, extended);

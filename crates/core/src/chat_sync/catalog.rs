@@ -122,17 +122,16 @@ pub(super) fn inventory(
         issue(errors, &key, detail);
     }
 
-    let default = directories::BaseDirs::new()
-        .context(UNSAFE)?
-        .home_dir()
-        .join(".claude");
-    #[cfg(all(test, windows))]
-    let default = super::catalog_fixture_home()
-        .map(|home| home.join(".claude"))
-        .unwrap_or(default);
-    let mut devices = vec![default.clone()];
+    let default = desktop_sessions::catalog::default_config();
+    let mut devices: Vec<_> = default.iter().cloned().collect();
     match local_profile() {
-        Ok(path) if path.canonicalize().ok() != default.canonicalize().ok() => devices.push(path),
+        Ok(path)
+            if default.as_ref().is_none_or(|d| {
+                path != *d && path.canonicalize().ok() != d.canonicalize().ok()
+            }) =>
+        {
+            devices.push(path)
+        }
         Ok(_) => {}
         Err(e) => issue(errors, DEVICE, e),
     }
@@ -171,7 +170,7 @@ pub(super) fn inventory(
             {
                 return Ok(());
             }
-            let ordinary = device == default;
+            let ordinary = default.as_ref() == Some(&device);
             read_raw(&device, DEVICE, selected, &mut result, errors, |entry| {
                 !native.claimed.contains(&entry.path()) && !(ordinary && former.contains(&entry.id))
             })

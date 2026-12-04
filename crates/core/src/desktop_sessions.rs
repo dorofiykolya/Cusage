@@ -160,8 +160,8 @@ fn origins(account: &str) -> Result<Vec<Origin>> {
     crate::get_account(account)?;
     let base =
         directories::BaseDirs::new().context("Cannot locate the local Claude Code profile")?;
-    let mut roots = vec![profile_origin(account, &base)?];
-    roots.extend(ordinary_origins(&base)?);
+    let mut roots = vec![profile_origin(account, Some(&base))?];
+    roots.extend(ordinary_origins(Some(&base))?);
     Ok(roots)
 }
 
@@ -173,12 +173,12 @@ fn origin_anchor(base: &directories::BaseDirs, path: &Path, fallback: &Path) -> 
     }
 }
 
-fn profile_origin(account: &str, base: &directories::BaseDirs) -> Result<Origin> {
+fn profile_origin(account: &str, base: Option<&directories::BaseDirs>) -> Result<Origin> {
     let profile = crate::launch::desktop_profile_path(account)?;
-    let anchor = origin_anchor(
-        base,
-        &profile,
-        profile.ancestors().nth(3).context(UNSUPPORTED)?,
+    let root = profile.ancestors().nth(3).context(UNSUPPORTED)?;
+    let anchor = base.map_or_else(
+        || root.to_owned(),
+        |base| origin_anchor(base, &profile, root),
     );
     Ok(Origin {
         desktop_anchor: anchor.clone(),
@@ -189,7 +189,7 @@ fn profile_origin(account: &str, base: &directories::BaseDirs) -> Result<Origin>
     })
 }
 
-fn ordinary_origins(base: &directories::BaseDirs) -> Result<Vec<Origin>> {
+fn ordinary_origins(base: Option<&directories::BaseDirs>) -> Result<Vec<Origin>> {
     #[cfg(all(test, windows))]
     if let Some(home) = super::sync::catalog_fixture_home() {
         return Ok(vec![Origin {
@@ -200,6 +200,7 @@ fn ordinary_origins(base: &directories::BaseDirs) -> Result<Vec<Origin>> {
             source: "default",
         }]);
     }
+    let base = base.context("Cannot locate the ordinary Claude Desktop profile")?;
     let mut roots = vec![];
     // The ordinary Desktop app is launched by the OS. A terminal's override
     // belongs to the caller and can point at a different signed-in account.
