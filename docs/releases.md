@@ -4,6 +4,8 @@ The release workflow builds installers and tests the bundled CLI on native runne
 
 ## Publish
 
+For a release with a new user-facing feature, add its first stable version to the release list in `ui/welcome.js`. Supply the highlight in all seven languages in `ui/welcome-locales.js` and link it to the relevant walkthrough and destination. Keep earlier entries so someone who skips a version can see its highlights on the next upgrade.
+
 1. Update the workspace package version in `Cargo.toml` and the matching `version` in `crates/desktop/tauri.conf.json`. Refresh and commit `Cargo.lock` and the release changes. Run the checks in [CONTRIBUTING.md](../CONTRIBUTING.md).
 2. Push the release commit to `main`. Create an annotated tag matching both version fields, such as `git tag -a v1.2.3 -m 'Cusage 1.2.3'`, then `git push origin v1.2.3`.
 3. Watch **Actions → Publish Cusage**. Each platform stages the companion CLI, builds the native bundles, verifies their contents and uploads build artifacts. The Windows job also tests the local Chocolatey package. The publishing job collects the complete set, checks signatures, creates `latest.json` and `SHA256SUMS`, uploads to a draft and publishes it.
