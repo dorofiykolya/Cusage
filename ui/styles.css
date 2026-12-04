@@ -284,6 +284,7 @@ code.path { word-break:break-all; user-select:all; }
 .app-link:not([hidden]) ~ .app-link, .theme-control + .theme-control { border-top:1px solid var(--line); }
 .theme-control { display:grid; grid-template-columns:18px minmax(0,1fr) minmax(7rem,12rem); padding:8px; font-size:var(--text-control); font-weight:550; overflow-wrap:anywhere; }
 .theme-control select { width:100%; min-width:0; min-height:32px; font-weight:400; }
+#zoom-choice { scroll-margin-block: 8px; }
 #menu-bar-setting { border-top:1px solid var(--line); }
 .menu-bar-control { display:grid; grid-template-columns:18px minmax(0,1fr) auto; align-items:center; gap:12px; min-height:46px; padding:8px; font-size:var(--text-control); font-weight:550; overflow-wrap:anywhere; cursor:pointer; }
 .zoom-control small, .menu-bar-control small { display:block; margin-top:2px; font-size:var(--text-caption); font-weight:400; color:var(--muted); }
