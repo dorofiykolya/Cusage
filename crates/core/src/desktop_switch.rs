@@ -1,5 +1,6 @@
 //! Open the selected account after publishing eligible synced chats to its native Code list.
 use crate::launch;
+use crate::launch::OpenTarget;
 use anyhow::Result;
 use serde::Serialize;
 
@@ -31,9 +32,19 @@ impl Outcome {
     }
 }
 
+pub fn open(id: &str, receipt: Option<&str>) -> Result<Outcome> {
+    open_account(id, receipt, OpenTarget::DesktopOrWeb)
+}
+
+/// Open the selected private Desktop profile, including its normal sync and
+/// restart checks. A missing compatible Desktop installation is an error.
+pub fn open_desktop(id: &str, receipt: Option<&str>) -> Result<Outcome> {
+    open_account(id, receipt, OpenTarget::Desktop)
+}
+
 #[cfg(not(target_os = "macos"))]
-pub fn open(id: &str, _receipt: Option<&str>) -> Result<Outcome> {
-    Ok(Outcome::opened(launch::open(id)?, "unsupported", 0))
+fn open_account(id: &str, _receipt: Option<&str>, target: OpenTarget) -> Result<Outcome> {
+    Ok(Outcome::opened(target.open(id)?, "unsupported", 0))
 }
 
 #[cfg(target_os = "macos")]
@@ -45,13 +56,13 @@ pub(crate) fn index(id: &str, desktop: &std::path::Path) -> Result<Option<std::p
 }
 
 #[cfg(target_os = "macos")]
-pub fn open(id: &str, receipt: Option<&str>) -> Result<Outcome> {
+fn open_account(id: &str, receipt: Option<&str>, target: OpenTarget) -> Result<Outcome> {
     if !crate::chats::sync::has_synced_target(id)?
         && !crate::finder::enabled_in(&crate::database()?)?
     {
-        return Ok(Outcome::opened(launch::open(id)?, "not_enrolled", 0));
+        return Ok(Outcome::opened(target.open(id)?, "not_enrolled", 0));
     }
-    switch(Some(id), true, receipt)
+    switch(Some(id), Some(target), receipt)
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -64,11 +75,11 @@ pub fn open_finder(receipt: Option<&str>) -> Result<Outcome> {
         crate::finder::enrolled()?.is_some(),
         "Include the Finder profile in the sync group first"
     );
-    switch(None, true, receipt)
+    switch(None, Some(OpenTarget::Desktop), receipt)
 }
 
 #[cfg(target_os = "macos")]
-fn switch(id: Option<&str>, open: bool, receipt: Option<&str>) -> Result<Outcome> {
+fn switch(id: Option<&str>, open: Option<OpenTarget>, receipt: Option<&str>) -> Result<Outcome> {
     use crate::{desktop_sessions, desktop_sessions::sidebar, finder};
     use anyhow::{ensure, Context};
     use std::{
@@ -223,7 +234,7 @@ pub(crate) fn publish_group(db: &rusqlite::Connection) -> Result<()> {
         .query_map([], |r| r.get::<_, String>(0))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     for target in std::iter::once(None).chain(accounts.iter().map(|s| Some(s.as_str()))) {
-        if let Err(error) = switch(target, false, None) {
+        if let Err(error) = switch(target, None, None) {
             let issue = crate::chats::sync::Issue {
                 source: target.unwrap_or("@finder").into(),
                 detail: error.to_string(),

@@ -79,10 +79,11 @@ fn perform(action: &str, p: &Value) -> Result<Value> {
         "workspace_pick"
         | "workspace_save"
         | "workspace_open_default"
+        | "workspace_open_desktop"
         | "workspace_open_web"
         | "workspace_open_editor"
         | "workspace_open_code"
-        | "workspace_login" => workspace::perform(action, p, &companion()?),
+        | "workspace_login" => workspace::perform(action, p),
         "cli_info" | "enable_cli" => terminal::info(&companion()?, action == "enable_cli"),
         "get_language" => Ok(json!(core::language::preferred())),
         "set_language" => {

@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::process::Command;
 
-pub fn perform(action: &str, params: &Value, cli: &Path) -> Result<Value> {
+pub fn perform(action: &str, params: &Value) -> Result<Value> {
     let id = params["id"].as_str().context("Missing account ID")?;
     let account = core::get_account(id)?;
     match action {
@@ -47,6 +47,10 @@ pub fn perform(action: &str, params: &Value, cli: &Path) -> Result<Value> {
             id,
             params["receipt"].as_str(),
         )?)),
+        "workspace_open_desktop" => Ok(json!(core::desktop_switch::open_desktop(
+            id,
+            params["receipt"].as_str(),
+        )?)),
         "workspace_open_web" => Ok(json!(core::launch::open_web(id)?)),
         "workspace_open_editor" => Ok(json!(core::launch::open_editor(id)?)),
         "workspace_open_code" | "workspace_login" => {
@@ -59,7 +63,11 @@ pub fn perform(action: &str, params: &Value, cli: &Path) -> Result<Value> {
                 );
                 "run"
             };
-            terminal(cli, &["code", action, id], &core::data_dir()?)?;
+            terminal(
+                &super::companion()?,
+                &["code", action, id],
+                &core::data_dir()?,
+            )?;
             Ok(Value::Null)
         }
         _ => anyhow::bail!("Unknown workspace action"),

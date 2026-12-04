@@ -12,19 +12,19 @@ pub(crate) enum SidebarOpen {
 
 pub(crate) fn with_synced_profile(
     account: Option<&str>,
-    open: bool,
+    open: Option<OpenTarget>,
     confirmed: Option<&str>,
     pending: impl FnOnce(&Path) -> Result<bool>,
     ensure_idle: impl FnOnce(&Path) -> Result<()>,
     publish: impl FnOnce(&Path, &dyn Fn() -> Result<()>) -> Result<()>,
 ) -> Result<SidebarOpen> {
     if let Some(id) = account {
-        if !open && !desktop_profile_path(id)?.try_exists()? {
+        if open.is_none() && !desktop_profile_path(id)?.try_exists()? {
             return Ok(passive());
         }
         let Some(program) = desktop_program() else {
-            return if open {
-                Ok(SidebarOpen::Opened(open_web(id)?))
+            return if let Some(target) = open {
+                Ok(SidebarOpen::Opened(target.unavailable(id)?))
             } else {
                 Ok(passive())
             };
@@ -33,7 +33,7 @@ pub(crate) fn with_synced_profile(
         return switch_profile(
             Target::Managed(&profile),
             &program,
-            open,
+            open.is_some(),
             confirmed,
             pending,
             |path| {
@@ -49,7 +49,7 @@ pub(crate) fn with_synced_profile(
         .map(|p| p.join("Contents/MacOS/Claude"))
         .find(|p| p.is_file())
     else {
-        return if open {
+        return if open.is_some() {
             Err(anyhow::anyhow!(DESKTOP_ERROR))
         } else {
             Ok(passive())
@@ -59,7 +59,7 @@ pub(crate) fn with_synced_profile(
     switch_profile(
         Target::Finder(&finder),
         &program,
-        open,
+        open.is_some(),
         confirmed,
         pending,
         ensure_idle,

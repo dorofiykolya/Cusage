@@ -24,6 +24,7 @@ use std::process::{Child, Command, Stdio};
 
 const PRIVATE_DIR: &str = "Could not create a private account launch directory";
 const DESKTOP_ERROR: &str = "Could not open Claude Desktop for this account";
+const PRIVATE_DESKTOP_REQUIRED: &str = "A profile-aware Claude Desktop installation is required";
 #[cfg(any(test, target_os = "macos"))]
 const FOCUS_ERROR: &str = "Could not bring this Claude Desktop window forward";
 
@@ -204,10 +205,28 @@ fn lock_profile(root: &Path, target: &str) -> Result<LockedProfile> {
 }
 
 pub fn open(id: &str) -> Result<Opened> {
-    if let Some(program) = desktop_program() {
-        launch_for(id, "desktop", |path, _| open_desktop(&program, path))
-    } else {
-        open_web(id)
+    OpenTarget::DesktopOrWeb.open(id)
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum OpenTarget {
+    DesktopOrWeb,
+    Desktop,
+}
+
+impl OpenTarget {
+    pub(crate) fn open(self, id: &str) -> Result<Opened> {
+        match desktop_program() {
+            Some(program) => launch_for(id, "desktop", |path, _| open_desktop(&program, path)),
+            None => self.unavailable(id),
+        }
+    }
+
+    fn unavailable(self, id: &str) -> Result<Opened> {
+        match self {
+            Self::DesktopOrWeb => open_web(id),
+            Self::Desktop => anyhow::bail!(PRIVATE_DESKTOP_REQUIRED),
+        }
     }
 }
 
@@ -325,8 +344,7 @@ pub(crate) fn resume_verified_process(
 
 #[cfg(target_os = "macos")]
 fn handoff_program() -> Result<PathBuf> {
-    let program =
-        desktop_program().context("A profile-aware Claude Desktop installation is required")?;
+    let program = desktop_program().context(PRIVATE_DESKTOP_REQUIRED)?;
     let archive = program
         .parent()
         .and_then(Path::parent)
@@ -669,6 +687,12 @@ fn focus_pid(pid: u32) -> Result<()> {
 mod tests {
     use super::*;
     use std::sync::Mutex;
+
+    #[test]
+    fn native_only_launch_reports_incompatible_desktop_without_opening_a_browser() {
+        let result = OpenTarget::Desktop.unavailable("missing-desktop-fixture");
+        assert!(result.is_err_and(|err| err.to_string() == PRIVATE_DESKTOP_REQUIRED));
+    }
 
     #[cfg(unix)]
     #[test]
