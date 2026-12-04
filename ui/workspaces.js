@@ -32,27 +32,35 @@
     return `<button type="button" class="btn${primary ? ' primary' : ''}" data-ws-action="${action}"${disabled ? ' disabled' : ''}>${label(text)}</button>`;
   }
   const outcomes = new Map();
-  function switchNote(account) {
-    const result = outcomes.get(account.id);
-    if (result?.error) return `<p class="error" role="alert" data-switch-note>${html(t('failed', {error:result.error}))}</p>`;
+  function switchDetails(account, result) {
     const notes = [];
     if (result?.sidebar_status === 'needs_identity') {
       notes.push(account.id === '@finder' ? t('syncFinderIdentity') : t('switchSignIn', {account:account.verified_email || account.name}));
     }
     if (result?.skipped_count > 0) notes.push(t('switchSkipped', {n:result.skipped_count}));
-    return `<p class="muted" role="status" data-switch-note${notes.length ? '' : ' hidden'}>${html(notes.join(' '))}</p>`;
+    return notes.join(' ');
+  }
+  function switchNote(account) {
+    const result = outcomes.get(account.id);
+    if (result?.error) return `<p class="error" role="alert" data-switch-note>${html(t('failed', {error:result.error}))}</p>`;
+    const detail = switchDetails(account, result);
+    return `<p class="muted" role="status" data-switch-note${detail ? '' : ' hidden'}>${html(detail)}</p>`;
   }
   function visibleSection(section) {
     return [...document.querySelectorAll('[data-ws-section]')].find(el =>
       el.id === section.id && el.dataset.wsSection === section.dataset.wsSection && el.getClientRects().length);
   }
-  function setSwitchOutcome(account, section, result) {
+  function setSwitchOutcome(account, result) {
     outcomes.set(account.id, result);
-    const note = visibleSection(section)?.querySelector('[data-switch-note]');
-    if (note) note.outerHTML = switchNote(account);
+    for (const note of document.querySelectorAll('[data-switch-note]')) {
+      if (note.closest('[data-ws-section]')?.dataset.wsSection === account.id) note.outerHTML = switchNote(account);
+    }
   }
-  function confirmRestart(account, {pending_count:count,migration}) {
+  async function confirmRestart(account, section, {pending_count:count,migration}) {
     const dialog = document.getElementById('desktop-restart');
+    // Each close event must authorize only the account named in that dialog.
+    while (dialog.open) await new Promise(resolve => dialog.addEventListener('close', resolve, {once:true}));
+    if (!visibleSection(section)) return false;
     const values = {account:account.verified_email || account.name, n:count};
     const reasons = [];
     if (count > 0) reasons.push(t('switchRestartDetail',values));
@@ -62,20 +70,21 @@
     dialog.showModal();
     return new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'restart'), {once:true}));
   }
-  async function openAccount(account, section) {
+  async function openAccount(account, section, desktopOnly) {
     const id = account.id;
-    const command = id === '@finder' ? 'code_chat_sync_open_finder' : 'workspace_open_default';
+    const command = desktopOnly ? 'workspace_open_desktop' : id === '@finder' ? 'code_chat_sync_open_finder' : 'workspace_open_default';
     const params = id === '@finder' ? {} : {id};
     let result = await dispatch(command, params);
     while (result?.mode === 'restart_required') {
       if (!result.receipt || !Number.isInteger(result.pending_count) || result.pending_count < 0 ||
           (!result.pending_count && result.migration !== true)) throw new Error(t('badResponse'));
-      if (!visibleSection(section) || !await confirmRestart(account, result)) return;
+      if (!await confirmRestart(account, section, result)) return;
       result = await dispatch(command, {...params, receipt:result.receipt});
     }
-    if (result?.mode !== 'opened' || !['desktop','web'].includes(result.target)) throw new Error(t('badResponse'));
-    setSwitchOutcome(account, section, result);
-    toast(`${label(result.target === 'web' ? 'web' : 'desktop')} · ${account.verified_email || account.name}`);
+    if (result?.mode !== 'opened' || !(result.target === 'desktop' || (!desktopOnly && result.target === 'web'))) throw new Error(t('badResponse'));
+    setSwitchOutcome(account, result);
+    const opened = `${label(result.target === 'web' ? 'web' : 'desktop')} · ${account.verified_email || account.name}`;
+    toast([opened, desktopOnly && switchDetails(account, result)].filter(Boolean).join(' · '));
     window.dispatchEvent(new Event('cusage-desktop-opened'));
   }
   async function linkWindow(account, section) {
@@ -106,7 +115,7 @@
     const choice = rows[picker.selectedIndex];
     if (dialog.returnValue !== 'bind' || !choice || !visibleSection(section)) return;
     await dispatch('workspace_bind_window', {id, receipt:choice.receipt});
-    setSwitchOutcome(account, section, {});
+    setSwitchOutcome(account, {});
     toast(t('bindDone', {account:name}));
     window.dispatchEvent(new Event('cusage-desktop-opened'));
   }
@@ -125,6 +134,13 @@
   }
   window.CusageWorkspaces = {
     openButton(disabled) { return button('open', 'open', false, disabled); },
+    sidebarButton(account) {
+      const name = html(t('sidebarOpenDesktop', {name: account.name}));
+      const busy = pending.get(account.id) === 'desktop' ? ' aria-disabled="true" aria-busy="true"' : '';
+      return `<button type="button" class="account-launch" data-ws-action="desktop" aria-label="${name}" title="${name}"${busy}>
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8M15 4h5v5m0-5-9 9"/></svg>
+      </button>`;
+    },
     switchNote,
     openCodeButton() { return button('code', 'code'); },
     loginButton() { return button('login', 'login'); },
@@ -156,21 +172,21 @@
     if (refreshRunning) await refreshRunning;
     await refresh();
   }
-  const pending = new Set();
+  const pending = new Map();
   document.addEventListener('click', async event => {
     const trigger = event.target.closest?.('[data-ws-action]');
     if (!trigger || trigger.disabled) return;
     const section = trigger.closest('[data-ws-section]');
     const id = section.dataset.wsSection;
     if (pending.has(id)) return;
-    pending.add(id);
+    const action = trigger.dataset.wsAction;
+    pending.set(id, action);
     document.body.dataset.wsBusy = '';
     const focusWasInput = document.activeElement?.matches('[data-ws-directory]');
     const fromSettings = !!section.querySelector('[data-ws-directory]');
     trigger.setAttribute('aria-busy', 'true');
     trigger.setAttribute('aria-disabled', 'true');
     const input = section.querySelector('[data-ws-directory]');
-    const action = trigger.dataset.wsAction;
     const account = id === '@finder' && section.dataset.finderName
       ? {id,name:section.dataset.finderName} : accounts.find(item => item.id === id);
     clearError();
@@ -183,8 +199,8 @@
         const path = action === 'clear' ? '' : input.value;
         await save(id, path, input);
         toast(label(path ? 'saved' : 'cleared'));
-      } else if (action === 'open') {
-        if (account) await openAccount(account, section);
+      } else if (action === 'open' || action === 'desktop') {
+        if (account) await openAccount(account, section, action === 'desktop');
       } else if (action === 'bind-window') {
         if (account) await linkWindow(account, section);
       } else if (action === 'web') {
@@ -205,13 +221,14 @@
         toast(action === 'editor' ? `VS Code · ${account?.name || id}` : label('terminal'));
       }
     } catch (error) {
-      if (action === 'open' && account) setSwitchOutcome(account, section, {error:error?.message || String(error)});
-      else showError(error);
+      if ((action === 'open' || action === 'desktop') && account) setSwitchOutcome(account, {error:error?.message || String(error)});
+      if (action !== 'open' || !account) showError(error);
     } finally {
       pending.delete(id);
       if (!pending.size) delete document.body.dataset.wsBusy;
       trigger.removeAttribute('aria-disabled');
       trigger.removeAttribute('aria-busy');
+      if (action === 'desktop' && !trigger.isConnected) renderAccounts();
       if (document.activeElement === document.body) {
         const current = visibleSection(section);
         if (current?.dataset.wsSection === id && !!current.querySelector('[data-ws-directory]') === fromSettings) {

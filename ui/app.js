@@ -95,9 +95,14 @@ function sidebarAccount(account, selected) {
     : '<span class="quota-ring" data-level="unknown" aria-hidden="true">–</span>';
   const readings = periods.map(p => `<span class="quota-reading"><span>${html(p.short)}</span> <b>${p.left === null ? '—' : html(percent(p.left))}</b></span>`).join('');
   const text = t('sidebarRemaining', {values: periods.map(p => `${p.title} ${p.status}`).join(', ')});
-  return `<button type="button" class="account" data-select="${html(account.id)}" aria-label="${html(`${account.name}. ${text}`)}" title="${html(text)}" ${selected ? 'aria-current="page"' : ''}>
-    ${ring}<span class="account-text"><strong>${html(account.name)}</strong><span class="quota-readings" aria-hidden="true">${readings}</span></span>
-  </button>`;
+  const description = html(`${account.name}. ${text}`);
+  const id = html(account.id);
+  return `<div class="account-row" id="account-row-${id}" data-ws-section="${id}">
+    <button type="button" class="account" data-select="${id}" aria-label="${description}" title="${description}" ${selected ? 'aria-current="page"' : ''}>
+      ${ring}<span class="account-text"><strong>${html(account.name)}</strong><span class="quota-readings" aria-hidden="true">${readings}</span></span>
+    </button>
+    ${CusageWorkspaces.sidebarButton(account)}
+  </div>`;
 }
 
 function renderAccounts() {
@@ -107,11 +112,15 @@ function renderAccounts() {
   const markup = rows.map(account => sidebarAccount(account, $('#content').hidden === false && page !== 'add' && account.id === selectedId)).join('')
     || `<p class="rail-note">${term ? t('noMatch') : t('emptyList')}</p>`;
   if (list._markup === markup) return;
-  const focusedId = document.activeElement?.closest('[data-select]')?.dataset.select;
+  const focused = document.activeElement;
+  const focusedRow = focused?.closest('.account-row');
   const position = list.scrollTop;
   list.innerHTML = markup;
   list._markup = markup;
-  if (focusedId) list.querySelector(`[data-select="${CSS.escape(focusedId)}"]`)?.focus({preventScroll:true});
+  if (focusedRow) {
+    const control = focused.hasAttribute('data-select') ? '[data-select]' : '.account-launch';
+    document.getElementById(focusedRow.id)?.querySelector(control)?.focus({preventScroll:true});
+  }
   list.scrollTop = position;
 }
 
