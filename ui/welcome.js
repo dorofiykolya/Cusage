@@ -1,7 +1,8 @@
 // Each version is the first stable release with this user-facing capability.
 (() => {
   const releases = [
-    {version:'0.11.0', detail:'welcomeReleaseTours', lesson:'handoff'},
+    {version:'0.11.1', detail:'welcomeReleaseLanguage', destination:'intro', focus:'language'},
+    {version:'0.11.0', detail:'welcomeReleaseTours', lesson:'handoff', destination:'intro'},
     {version:'0.10.0', detail:'welcomeReleasePreview', lesson:'continue'},
     {version:'0.8.0', detail:'welcomeReleaseFinder', lesson:'continue'},
     {version:'0.7.0', detail:'welcomeReleaseSidebar', lesson:'continue'},
@@ -113,10 +114,31 @@
     dialog.removeAttribute('aria-labelledby');
     dialog.setAttribute('aria-label', t(lessons[id].title));
     const stage = element('div', 'welcome-player');
-    dialog.replaceChildren(stage);
+    dialog.replaceChildren(stage, languageError());
     player = window.CusageLessons.mount(stage, id, {
       onClose: () => close(), onBack: () => render(sourceKey), onTry: () => tryLesson(id)
     });
+  }
+
+  function languageChoice() {
+    const label = element('label', 'welcome-language');
+    const settings = document.getElementById('language-choice');
+    const select = settings.cloneNode(true);
+    select.id = 'welcome-language-choice';
+    label.htmlFor = select.id;
+    select.dataset.welcomeKey = 'language';
+    select.value = window.CusageI18n.language;
+    label.title = t('language');
+    label.append(settings.closest('label').querySelector('svg').cloneNode(true), select);
+    return label;
+  }
+
+  function languageError() {
+    const alert = element('p', 'error');
+    alert.dataset.languageError = '';
+    alert.setAttribute('role', 'alert');
+    alert.hidden = true;
+    return alert;
   }
 
   function introChoices() {
@@ -139,13 +161,15 @@
       const item = element('li');
       item.append(element('span', 'welcome-version', entry.version), element('p', '', t(entry.detail)));
       const actions = element('div', 'welcome-actions');
-      const demo = button(t('welcomeDemo'), () => watch(entry.lesson, key));
-      demo.dataset.welcomeKey = key;
-      actions.append(demo);
-      if (entry.detail === 'welcomeReleaseTours') {
+      if (entry.lesson) {
+        const demo = button(t('welcomeDemo'), () => watch(entry.lesson, key));
+        demo.dataset.welcomeKey = key;
+        actions.append(demo);
+      }
+      if (entry.destination === 'intro') {
         actions.append(button(t('welcomeTry'), () => {
           mode = 'intro';
-          render();
+          render(entry.focus);
         }, 'btn primary'));
       } else {
         const launch = button(t('welcomeTry'), () => tryLesson(entry.lesson), 'btn primary');
@@ -171,7 +195,9 @@
     title.tabIndex = -1;
     const params = {version:visit?.version || releases[0].version, previous:visit?.previousVersion};
     const subtitle = mode === 'intro' ? 'welcomeIntroHint' : params.previous ? 'welcomeRange' : 'welcomeVersion';
-    header.append(title, element('p', '', t(subtitle, params)));
+    const top = element('div', 'welcome-heading-row');
+    top.append(title, languageChoice());
+    header.append(top, element('p', '', t(subtitle, params)), languageError());
     body.append(header, mode === 'intro' ? introChoices() : newsList());
     const footer = element('footer', 'welcome-footer');
     footer.append(element('p', '', t('welcomeReopen')),

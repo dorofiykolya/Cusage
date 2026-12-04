@@ -35,7 +35,8 @@ function installFixture(empty, launcherSupport, welcomeVisit) {
   ];
   records[0].name = "W".repeat(68) + " Ω кінець";
   if (empty) records.length = 0;
-  const fixture = window.fixture = {records, language:"en", polls:0, calls:[], auth:{state:"idle"}, receipt:null};
+  const fixture = window.fixture = {records, language:sessionStorage.getItem("fixture-native-language") || "en",
+    polls:0, calls:[], auth:{state:"idle"}, receipt:null};
   fixture.confirm = id => {
     let entry = records.find(row => row.id === id);
     if (!entry) { entry = {id, name:"verified@example.test", windows:[], sources:{}}; records.push(entry); }
@@ -107,7 +108,10 @@ function installFixture(empty, launcherSupport, welcomeVisit) {
     }
     if (action === "cli_info") return {command:"cusage", path:"/fixture/bin/cusage", shell:"Bash", on_path:true};
     if (action === "get_language") return fixture.language;
-    if (action === "set_language") fixture.language = params.language;
+    if (action === "set_language") {
+      fixture.language = params.language;
+      sessionStorage.setItem("fixture-native-language",fixture.language);
+    }
   }}};
   const interval = window.setInterval.bind(window);
   window.setInterval = (callback, delay, ...args) => {
@@ -155,7 +159,7 @@ function readSidebar() {
     overflow:document.documentElement.scrollWidth - window.innerWidth};
 }
 
-async function openDashboard(t, empty = false, launcherSupport = false, welcomeVisit = {version:"0.11.0",previousVersion:null,presentation:null}) {
+async function openDashboard(t, empty = false, launcherSupport = false, welcomeVisit = {version:"0.11.0",previousVersion:null,presentation:null}, setup) {
   const {send,evaluate} = await openPage(t);
   const waitFor = async predicate => {
     for (let attempt = 0; attempt < 100; attempt++) {
@@ -166,7 +170,8 @@ async function openDashboard(t, empty = false, launcherSupport = false, welcomeV
     assert.fail("Dashboard did not reach " + predicate + ": " + JSON.stringify(details));
   };
   await send("Page.enable");
-  await send("Page.addScriptToEvaluateOnNewDocument",{source:`(${installFixture})(${empty}, ${launcherSupport}, ${JSON.stringify(welcomeVisit)})`});
+  await send("Page.addScriptToEvaluateOnNewDocument",{source:`(${installFixture})(${empty}, ${launcherSupport}, ${JSON.stringify(welcomeVisit)});` +
+    (setup ? `(${setup})();` : "")});
   await send("Page.navigate",{url:new URL("../ui/index.html",import.meta.url).href});
   await send("Page.bringToFront");
   await waitFor(empty ? `!!document.querySelector('[data-auth="start"]')` :
@@ -241,6 +246,82 @@ test("first launch offers three offline lessons, respects reduced motion and ope
   await clickVisible('[data-lp="try"]');
   await waitFor("!document.querySelector('#sync-center').hidden");
   assert.equal(await evaluate("fixture.calls.some(c => c.action === 'code_chat_sync_run')"), false);
+});
+
+test("the first-launch language picker works by keyboard and the saved choice reaches lessons and future launches", async t => {
+  const visit = {version:"0.11.1",previousVersion:null,presentation:"intro"};
+  const {evaluate,send,waitFor,clickVisible,openTool} = await openDashboard(t,true,true,visit);
+  await waitFor("document.querySelector('#welcome-dialog')?.open");
+  const picker = "document.querySelector('#welcome-language-choice')";
+  assert.deepEqual(await evaluate(`Object.fromEntries([...${picker}.options].map(o => [o.value,o.text]))`),
+    {en:"English",es:"Español",pt:"Português",it:"Italiano",de:"Deutsch",uk:"Українська",fr:"Français"});
+  if (!await evaluate(`document.activeElement === ${picker}`)) {
+    for (const type of ["keyDown","keyUp"]) await send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
+  }
+  await waitFor(`document.activeElement === ${picker}`);
+  // Type the first letter of Українська in the native select.
+  await send("Input.dispatchKeyEvent",{type:"keyDown",key:"у",code:"KeyE",windowsVirtualKeyCode:69,text:"у"});
+  await send("Input.dispatchKeyEvent",{type:"keyUp",key:"у",code:"KeyE",windowsVirtualKeyCode:69});
+  await waitFor("fixture.language === 'uk' && document.documentElement.lang === 'uk'");
+  assert.equal(await evaluate("document.querySelector('#welcome-title').textContent"),"З чого хочете почати?");
+  assert.equal(await evaluate(`document.activeElement === ${picker} && ${picker}.value === 'uk'`),true);
+  assert.equal(await evaluate("document.querySelector('#language-choice').value"),"uk");
+  await clickVisible('[data-welcome-key="connect"]');
+  assert.equal(await evaluate("document.querySelector('.lp-frame.lp-current h3').textContent"),"Почніть вхід у Cusage");
+  await clickVisible('[data-lp="exit"]');
+  assert.equal(await evaluate(`${picker}.value`),"uk");
+  await clickVisible(".welcome-footer button");
+
+  // Remove the webview cache to verify restoration from the preference shared with the CLI.
+  await evaluate("fixture.beforeReload = true; localStorage.removeItem('cusage-language')");
+  await send("Page.reload");
+  await waitFor("window.fixture && !fixture.beforeReload && fixture.calls.some(c => c.action === 'get_language') && document.documentElement.lang === 'uk'");
+  await openTool("#open-user-guide");
+  await clickVisible('[data-open-welcome="intro"]');
+  assert.equal(await evaluate(`${picker}.value`),"uk");
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
+test("the release overview keeps an explicit language choice through a late initial read and a failed save", async t => {
+  function delayInitialRead() {
+    const invoke = window.__TAURI__.core.invoke;
+    window.__TAURI__.core.invoke = async (command, args) => {
+      if (args?.action === "get_language") {
+        const saved = await invoke(command,args);
+        await new Promise(resolve => { fixture.releaseLanguageRead = resolve; });
+        return saved;
+      }
+      if (args?.action === "set_language" && fixture.rejectLanguage) throw Error("Fixture preference store is locked");
+      return invoke(command,args);
+    };
+  }
+  const visit = {version:"0.11.1",previousVersion:"0.11.0",presentation:"news"};
+  const {evaluate,waitFor,clickVisible} = await openDashboard(t,true,true,visit,delayInitialRead);
+  await waitFor("document.querySelector('#welcome-dialog')?.open && typeof fixture.releaseLanguageRead === 'function'");
+  const picker = "document.querySelector('#welcome-language-choice')";
+  async function choose(code) {
+    await evaluate(`(() => { const select = ${picker}; select.focus(); select.value = ${JSON.stringify(code)};
+      select.dispatchEvent(new Event('change',{bubbles:true})); })()`);
+  }
+  await choose("fr");
+  await waitFor("fixture.language === 'fr' && document.querySelector('#welcome-title').textContent === 'Nouveautés'");
+  await evaluate("fixture.releaseLanguageRead(); new Promise(requestAnimationFrame)");
+  assert.equal(await evaluate("document.documentElement.lang"),"fr");
+  await evaluate("fixture.rejectLanguage = true");
+  await choose("de");
+  const error = "document.querySelector('#welcome-dialog [role=alert]')";
+  await waitFor(`${error}?.checkVisibility() && ${error}.textContent.trim() && !${picker}.disabled`);
+  assert.equal(await evaluate(`${picker}.value`),"fr");
+  assert.equal(await evaluate("fixture.language + '/' + document.documentElement.lang"),"fr/fr");
+  await evaluate("fixture.rejectLanguage = false");
+  await choose("de");
+  await waitFor("fixture.language === 'de' && document.documentElement.lang === 'de'");
+  assert.equal(await evaluate(`Boolean(${error}?.checkVisibility() && ${error}.textContent.trim())`),false);
+  await clickVisible(".welcome-releases .welcome-actions .primary");
+  await waitFor(`document.activeElement === ${picker} && ${picker}.value === 'de'`);
+  await clickVisible('[data-welcome-key="handoff"]');
+  assert.equal(await evaluate("document.querySelector('.lp-title').textContent"),await evaluate("CusageLocales.de.lessonHandoff"));
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
 });
 
 test("lessons from feature screens restore keyboard focus and take the user to the actual launchers", async t => {
