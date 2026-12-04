@@ -597,7 +597,7 @@ dependencies = [
 
 [[package]]
 name = "cusage"
-version = "0.9.3"
+version = "0.9.4"
 dependencies = [
  "anyhow",
  "chrono",
@@ -608,7 +608,7 @@ dependencies = [
 
 [[package]]
 name = "cusage-core"
-version = "0.9.3"
+version = "0.9.4"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -634,7 +634,7 @@ dependencies = [
 
 [[package]]
 name = "cusage-desktop"
-version = "0.9.3"
+version = "0.9.4"
 dependencies = [
  "anyhow",
  "cusage-core",
