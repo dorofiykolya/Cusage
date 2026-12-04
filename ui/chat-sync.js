@@ -340,5 +340,7 @@ const CusageChatSync = (() => {
   });
   window.addEventListener('cusage-desktop-support', () => { if (view) draw(view); });
   window.addEventListener('cusage-desktop-opened', () => { if (view) void refresh(view); });
-  return {mount,leave,selectChats,get busy() { return mutations > 0 || !!view?.preview || !!view?.requested; }};
+  return {mount,leave,selectChats,
+    get hasUnsavedSettings() { return !!view && !!dirty(view); },
+    get busy() { return mutations > 0 || !!view?.preview || !!view?.requested; }};
 })();

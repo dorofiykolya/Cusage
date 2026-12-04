@@ -18,7 +18,9 @@ A local dashboard and CLI for people who use several Claude subscriptions. See w
 
 The GUI and CLI come together. Click **⋯** beside **Sync** at the foot of the sidebar to open the app menu, then choose **CLI guide**. The guide opens in the right pane, where you can copy commands that work from any directory. Select an account to return to its details. **Enable cusage command** makes the short name available in a new terminal. The guide previews the user-level PATH or shell configuration change.
 
-For a visual walkthrough, open **⋯ → How to use Cusage** or **How to use this** beside a control. Pick a task to see its steps with screenshots in your language. Click a picture to enlarge it and press Escape to close it. **Back** returns to the screen you were on. The guide works offline, including before you connect your first account. On macOS it also shows how to open two Desktop accounts and continue a saved Code chat under another subscription.
+On first launch, choose a short walkthrough or skip straight to your accounts. The three demos cover connecting an account, continuing a Code chat under another subscription, and handing a task to a running session on macOS. You can pause, move one step at a time, and jump to the matching screen. The demos work offline and use fictional accounts.
+
+Open **⋯ → How to use Cusage → Getting started** to replay a demo. **What’s new** reopens the release overview. Upgrades show it once and include highlights since your last recorded version. For illustrated instructions, pick a topic in the same guide or choose **How to use this** beside a control. Click a picture to enlarge it and press Escape to close it.
 
 To enlarge the text and controls, open **Settings → Interface zoom** and choose a percentage. You can also adjust the zoom in the **⋯** menu before connecting an account. Cusage remembers the zoom for all accounts on this device when you reopen the app. Choose **100%** to return to the original size. You can also hold **⌘** on macOS or **Ctrl** on Windows and Linux and press **+**, **−** or **0** to zoom in, zoom out or reset.
 

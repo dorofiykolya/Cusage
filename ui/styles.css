@@ -461,6 +461,7 @@ body:is(.updates-open, :has(#remove-account-dialog[open], #chat-confirm[open], #
 .launcher-row-actions details[open] { flex:1 1 12em; }
 .launcher-more { align-items:stretch; padding:4px 0; }
 #launcher-peers { margin-top:10px; overflow-wrap:anywhere; }
+#launchers [data-launcher-action][aria-disabled=true] { opacity:.57; cursor:wait; }
 #launcher-peers table { width:100%; table-layout:fixed; border-collapse:collapse; font-size:14px; }
 #launcher-peers th, #launcher-peers td { text-align:start; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
 #launcher-peers th:first-child { width:42%; }

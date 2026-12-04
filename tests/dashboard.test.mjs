@@ -19,7 +19,7 @@ function assertContrast(foreground, background, minimum, label) {
   assert.ok(ratio >= minimum,`${label}: ${ratio.toFixed(2)}:1, expected at least ${minimum}:1`);
 }
 
-function installFixture(empty, launcherSupport) {
+function installFixture(empty, launcherSupport, welcomeVisit) {
   window.fixtureErrors = [];
   window.addEventListener("error",event => window.fixtureErrors.push(event.message));
   const timestamp = Math.floor(Date.now() / 1000);
@@ -44,6 +44,11 @@ function installFixture(empty, launcherSupport) {
     fixture.auth = {state:"connected", id};
   };
   window.__TAURI__ = {core:{invoke:async (command, {action,params} = {}) => {
+    if (command === "welcome_status") {
+      const presentation = sessionStorage.getItem('fixture-welcome-visited') ? null : welcomeVisit.presentation;
+      sessionStorage.setItem('fixture-welcome-visited','1');
+      return {...welcomeVisit, presentation};
+    }
     if (command !== "dispatch") return fixture.update || {mode:"portable", stage:"idle", current:"test"};
     fixture.calls.push({action,params});
     if (action === "code_chat_sync_status") return structuredClone(fixture.sync ||
@@ -150,7 +155,7 @@ function readSidebar() {
     overflow:document.documentElement.scrollWidth - window.innerWidth};
 }
 
-async function openDashboard(t, empty = false, launcherSupport = false) {
+async function openDashboard(t, empty = false, launcherSupport = false, welcomeVisit = {version:"0.11.0",previousVersion:null,presentation:null}) {
   const {send,evaluate} = await openPage(t);
   const waitFor = async predicate => {
     for (let attempt = 0; attempt < 100; attempt++) {
@@ -161,7 +166,7 @@ async function openDashboard(t, empty = false, launcherSupport = false) {
     assert.fail("Dashboard did not reach " + predicate + ": " + JSON.stringify(details));
   };
   await send("Page.enable");
-  await send("Page.addScriptToEvaluateOnNewDocument",{source:`(${installFixture})(${empty}, ${launcherSupport})`});
+  await send("Page.addScriptToEvaluateOnNewDocument",{source:`(${installFixture})(${empty}, ${launcherSupport}, ${JSON.stringify(welcomeVisit)})`});
   await send("Page.navigate",{url:new URL("../ui/index.html",import.meta.url).href});
   await send("Page.bringToFront");
   await waitFor(empty ? `!!document.querySelector('[data-auth="start"]')` :
@@ -202,6 +207,76 @@ async function openDashboard(t, empty = false, launcherSupport = false) {
   }
   return {send,evaluate,waitFor,clickVisible,openMenu,openTool,changeLanguageAndReturn};
 }
+
+test("first launch offers three offline lessons, respects reduced motion and opens the chosen screen", async t => {
+  const visit = {version:"0.11.0",previousVersion:null,presentation:"intro"};
+  const {evaluate,send,waitFor,clickVisible,openTool} = await openDashboard(t,true,true,visit);
+  await waitFor("document.querySelector('#welcome-dialog')?.open");
+  const choices = await evaluate("[...document.querySelectorAll('.welcome-choice')].map(b => b.dataset.welcomeKey)");
+  assert.deepEqual(choices.sort(), ["connect","continue","handoff"]);
+  await send("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
+  await clickVisible('[data-welcome-key="handoff"]');
+  await waitFor("document.querySelector('.lesson-player')?.dataset.playing === 'false'");
+  assert.equal(await evaluate("document.querySelector('.lp-frame.lp-current').innerText.includes('Atlas')"), true);
+  for (let i = 2; i <= 5; i++) {
+    await clickVisible('[data-lp="next"]');
+    await waitFor("document.querySelector('.lesson-player').dataset.step === '" + i + "'");
+  }
+  assert.match(await evaluate("document.querySelector('.lp-frame.lp-current').innerText"), /Notes/);
+  await clickVisible(".lp-trouble summary");
+  await clickVisible('[data-lp="play"]');
+  await waitFor("document.querySelector('.lesson-player').dataset.step === '1'");
+  await clickVisible('[data-lp="play"]');
+  await clickVisible('[data-lp="exit"]');
+  await waitFor("document.activeElement.dataset.welcomeKey === 'handoff'");
+  await clickVisible('[data-welcome-key="connect"]');
+  await clickVisible('[data-lp="try"]');
+  await waitFor("!document.querySelector('dialog[open]') && document.activeElement.dataset.auth === 'start'");
+  assert.equal(await evaluate("fixture.calls.some(c => c.action === 'auth_start' || c.action === 'desktop_launchers_action')"), false);
+  await send("Page.reload");
+  await waitFor("document.querySelector('[data-auth=start]') && window.CusageWelcome");
+  await openTool("#open-user-guide");
+  await clickVisible('[data-open-welcome="intro"]');
+  await clickVisible('[data-welcome-key="continue"]');
+  await clickVisible('[data-lp="try"]');
+  await waitFor("!document.querySelector('#sync-center').hidden");
+  assert.equal(await evaluate("fixture.calls.some(c => c.action === 'code_chat_sync_run')"), false);
+});
+
+test("lessons from feature screens restore keyboard focus and take the user to the actual launchers", async t => {
+  const {evaluate,send,waitFor,clickVisible,openTool} = await openDashboard(t,true,true);
+  await clickVisible('[data-lesson="connect"]');
+  await waitFor("document.querySelector('#lesson-dialog').open");
+  await send("Input.dispatchKeyEvent",{type:"keyDown",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+  await send("Input.dispatchKeyEvent",{type:"keyUp",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+  await waitFor("document.activeElement.dataset.lesson === 'connect' && !document.querySelector('#lesson-dialog').open");
+  await openTool("#open-launchers");
+  await clickVisible('[data-lesson="handoff"]');
+  await clickVisible('[data-lp="try"]');
+  await waitFor("!document.querySelector('#launchers').hidden && !document.querySelector('dialog[open]')");
+  assert.equal(await evaluate("document.activeElement.dataset.launcherAction"), "peers");
+});
+
+test("release overview spans skipped versions, can be reopened and keeps unavailable launchers out of actions", async t => {
+  const visit = {version:"0.11.0",previousVersion:"0.9.4",presentation:"news"};
+  const {evaluate,send,waitFor,clickVisible,openTool} = await openDashboard(t,true,false,visit);
+  await waitFor("document.querySelector('#welcome-dialog')?.open");
+  const versions = "[...document.querySelectorAll('.welcome-version')].map(v => v.textContent)";
+  assert.deepEqual(await evaluate(versions), ["0.11.0","0.10.0"]);
+  await clickVisible('[data-welcome-key="demo-0.11.0"]');
+  assert.equal(await evaluate("document.querySelector('[data-lp=try]').hidden && !!document.querySelector('.lp-mac-only').innerText"),true);
+  await clickVisible('[data-lp="exit"]');
+  await clickVisible(".welcome-footer button");
+  await send("Page.reload");
+  await waitFor("document.querySelector('[data-auth=start]') && window.CusageWelcome");
+  await openTool("#open-user-guide");
+  await clickVisible('[data-open-welcome="news"]');
+  assert.deepEqual(await evaluate(versions), ["0.11.0","0.10.0"]);
+  await clickVisible('[data-welcome-key="demo-0.10.0"]');
+  await clickVisible('[data-lp="try"]');
+  await waitFor("!document.querySelector('#sync-center').hidden");
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
 
 test("chat, browser and editor launch for the selected account", {timeout:45000}, async t => {
   const {evaluate,waitFor} = await openDashboard(t);
@@ -2198,4 +2273,95 @@ test("the guide takes a connected account to quota, workspace or local chats wit
   assert.equal(await last('code_chat_desktop_continue'),undefined);
   assert.equal(await last('workspace_open_default'),undefined);
   assert.deepEqual(await evaluate('fixtureErrors'),[]);
+});
+
+test("session lookup keeps keyboard focus and replaces stale recipients while loading, on failure and when empty", async t => {
+  const {evaluate,waitFor,openTool,send} = await openDashboard(t,false,true);
+  const peers = '[data-launcher-action="peers"]';
+  await openTool("#open-launchers");
+  await waitFor("!CusageLaunchers.busy");
+  const lookup = async () => {
+    await evaluate(`document.querySelector('${peers}').focus()`);
+    await send("Input.dispatchKeyEvent",{type:"keyDown",key:"Enter",code:"Enter",windowsVirtualKeyCode:13,text:"\r"});
+    await send("Input.dispatchKeyEvent",{type:"keyUp",key:"Enter",code:"Enter",windowsVirtualKeyCode:13});
+  };
+  await lookup();
+  await waitFor("!!document.querySelector('#launcher-peers td')");
+  assert.equal(await evaluate("document.activeElement.dataset.launcherAction"),"peers");
+
+  await evaluate(`const originalLookup = window.__TAURI__.core.invoke;
+    window.__TAURI__.core.invoke = (command,args) => args?.params?.operation === 'peers'
+      ? new Promise((resolve,reject) => { fixture.finishLookup=resolve; fixture.failLookup=reject; }) : originalLookup(command,args)`);
+  await lookup();
+  await waitFor("!!fixture.failLookup && CusageLaunchers.busy");
+  assert.equal(await evaluate("document.activeElement.dataset.launcherAction"),"peers");
+  assert.ok(await evaluate("!document.querySelector('#launcher-peers table') && document.querySelector('#launcher-peers [role=status]').checkVisibility()"));
+  await evaluate("fixture.failLookup(new Error('Local session list unavailable'))");
+  await waitFor("!CusageLaunchers.busy");
+  assert.ok(await evaluate("document.querySelector('#launcher-peers [role=alert]')?.textContent.includes('Local session list unavailable')"));
+  await lookup();
+  await evaluate("fixture.finishLookup({ok:true, rows:[], output:''})");
+  await waitFor("!CusageLaunchers.busy");
+  assert.equal(await evaluate("document.querySelector('#launcher-peers').textContent"),await evaluate("CusageI18n.t('launcherNoPeers')"));
+  assert.ok(await evaluate("!document.querySelector('#launcher-peers [role=alert]')"));
+  await evaluate("fixture.finishLookup=null; document.querySelector('[data-launcher-action=list]').click()");
+  await waitFor("typeof fixture.finishLookup === 'function'");
+  await evaluate("fixture.finishLookup({ok:true,rows:[{session:'Review',account:'?',status:'idle'}]})");
+  await waitFor("!CusageLaunchers.busy");
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('#launcher-peers td')].map(n=>n.textContent)"),
+    ["Review",await evaluate("CusageI18n.t('launcherUnknown')"),await evaluate("CusageI18n.t('launcherIdle')")]);
+});
+
+test("a downloaded update waits for changes to the sync group to be saved or reverted", async t => {
+  const {evaluate,waitFor,openTool,clickVisible} = await openDashboard(t);
+  await evaluate(`fixture.confirm('medium'); fixture.confirm('low');
+    fixture.update={mode:'self',stage:'ready',current:'1.0.0',version:'1.1.0'}; fixture.poll()`);
+  await clickVisible("#open-sync");
+  await waitFor("!!document.querySelector('#sync-select-all:not(:disabled)')");
+  await clickVisible("#sync-select-all");
+  await waitFor("!!document.querySelector('#sync-save:not(:disabled)')");
+  await openTool("#open-updates");
+  await waitFor("document.querySelector('#updates-primary').dataset.action === 'install'");
+  assert.equal(await evaluate("document.querySelector('#updates-primary').getAttribute('aria-disabled')"),"true");
+  assert.ok(await evaluate("document.querySelector('#updates-guard').checkVisibility()"));
+  await clickVisible("#updates-close");
+  await clickVisible("#app-menu-back");
+  await clickVisible("#sync-select-all");
+  await waitFor("!document.querySelector('#sync-save')");
+  await openTool("#open-updates");
+  await waitFor("document.querySelector('#updates-primary').getAttribute('aria-disabled') === 'false'");
+  assert.ok(await evaluate("document.querySelector('#updates-guard').hidden"));
+});
+
+test("Updates reports an unreadable initial status and retries detection before offering an install method", async t => {
+  const {evaluate,waitFor,send,openTool,clickVisible} = await openDashboard(t);
+  await send("Page.addScriptToEvaluateOnNewDocument",{source:`window.fixture.updaterActions=[];
+    const baseUpdater = window.__TAURI__.core.invoke;
+    window.__TAURI__.core.invoke = async (cmd,args) => {
+      if(cmd!=='updater_action') return baseUpdater(cmd,args);
+      fixture.updaterActions.push(args.action);
+      if(!fixture.updaterRecovered) throw new Error('Update service unavailable');
+      return {stage:'idle',mode:'homebrew',current:'1.0.0'};
+    }`});
+  await send("Page.reload");
+  await waitFor("fixture.updaterActions?.includes('status')");
+  await openTool("#open-updates");
+  await waitFor("document.querySelector('#updates-primary').checkVisibility()");
+  assert.ok(await evaluate("document.querySelector('#updates-state').textContent && document.querySelector('#updates-details pre').textContent.includes('Update service unavailable')"));
+  await evaluate("fixture.updaterRecovered=true");
+  await clickVisible("#updates-primary");
+  await waitFor("document.querySelector('#updates-panel').dataset.mode === 'homebrew'");
+  assert.ok(await evaluate("document.querySelector('#updates-package-command').textContent.includes('brew upgrade') && document.querySelector('#updates-primary').hidden"));
+  assert.ok(await evaluate("fixture.updaterActions.every(a=>a==='status')"));
+});
+
+test("a quota without an observation time displays its reset and adds a checked time when received", async t => {
+  const {evaluate,waitFor} = await openDashboard(t);
+  await evaluate("document.querySelector('[data-select=medium]').click()");
+  const stamps = "document.querySelectorAll('.meter .timestamp')";
+  await waitFor("!!document.querySelector('.meter progress')");
+  const windows = await evaluate("fixture.records.find(a=>a.id==='medium').windows.length");
+  assert.equal(await evaluate(stamps+".length"),windows);
+  await evaluate("fixture.records.find(a=>a.id==='medium').windows.forEach(w=>w.observed_at=Math.floor(Date.now()/1000)); fixture.poll()");
+  await waitFor(stamps+".length === "+windows*2);
 });

@@ -21,6 +21,7 @@
   const key = 'cusage-updates-automatic';
   const idleDelay = 2 * 60_000;
   let state = null;
+  let statusError = '';
   let running = '';
   let lastInteraction = Date.now();
   let readySince = Date.now();
@@ -34,7 +35,7 @@
 
   function dirty() {
     const inputs = document.querySelectorAll('#workspace form input:not([type=search]), [data-ws-directory]');
-    return window.CusageLaunchers?.busy || CusageChats.busy || [...inputs].some((input) => input.value !== input.defaultValue)
+    return window.CusageLaunchers?.busy || CusageChats.busy || CusageChatSync.hasUnsavedSettings || [...inputs].some((input) => input.value !== input.defaultValue)
       || !!document.querySelector('#remove-account-dialog[open], #chat-confirm[open], #launcher-dialog[open], [data-auth-busy], [data-ws-busy], [data-workspace-busy], #workspace form [type=submit]:disabled, #workspace [data-action]:disabled');
   }
 
@@ -50,7 +51,17 @@
     text($('#updates-auto-label'), t.auto);
     text($('#updates-policy'), t.policy);
     text($('#updates-releases'), t.release);
-    if (!state) return;
+    if (!state) {
+      text($('#updates-state'), statusError && !running ? t.failedCheck : CusageI18n.t('chatWorking'));
+      details.hidden = !statusError;
+      text(details.querySelector('summary'), t.details);
+      text(details.querySelector('pre'), statusError);
+      primary.hidden = !statusError;
+      primary.dataset.action = 'status';
+      primary.setAttribute('aria-disabled',String(!!running));
+      text(primary,t.retry);
+      return;
+    }
     const {stage, mode, failed, detail, version} = state;
     const managed = mode !== 'self';
     const busyAction = ({checking:'check', downloading:'download', installing:'install'})[stage];
@@ -106,7 +117,12 @@
     try {
       const next = await invoke('updater_action', {action:'status'});
       if (running === atRequest) accept(next);
-    } catch { /* The native process may be restarting. */ }
+    } catch (error) {
+      if (!state) {
+        statusError = String(error?.message || error);
+        render();
+      }
+    }
   }
 
   async function run(action) {
@@ -117,7 +133,8 @@
       progressTimer = setInterval(status, 450);
     }
     try {
-      accept(await invoke('updater_action', {action}));
+      if (action === 'status') await status();
+      else accept(await invoke('updater_action', {action}));
     } catch (error) {
       accept({...state, stage:'error', failed:action, detail:String(error)});
     } finally {

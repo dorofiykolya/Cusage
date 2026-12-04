@@ -130,7 +130,10 @@ function button(action, label, primary = false) {
 
 function guideLink(topic) {
   const title = t('guide' + topic[0].toUpperCase() + topic.slice(1) + 'Title');
-  return `<button type="button" class="guide-link" data-open-guide="${topic}" aria-controls="user-guide" aria-label="${html(t('guideOpen') + ' · ' + title)}">${html(t('guideOpen'))}</button>`;
+  const article = `<button type="button" class="guide-link" data-open-guide="${topic}" aria-controls="user-guide" aria-label="${html(t('guideOpen') + ' · ' + title)}">${html(t('guideOpen'))}</button>`;
+  const lesson = {account:'connect', sync:'continue'}[topic];
+  if (!lesson) return article;
+  return `<div class="guide-links">${article}<button type="button" class="lesson-link" data-lesson="${lesson}" aria-haspopup="dialog" aria-controls="lesson-dialog">${html(t(CusageLearning.titleKey(lesson)))}</button></div>`;
 }
 
 function removeAccountButton(a) {
@@ -159,6 +162,7 @@ function meter(w) {
   const current = usable(w);
   const expired = validTime(w.reset_at) && w.reset_at <= now();
   const left = current ? Math.max(0, Math.min(100, 100 - w.used_percent)) : 0;
+  const checked = validTime(w.observed_at) ? `<p class="timestamp">${html(t('checked',{time:age(w.observed_at)}))}</p>` : '';
   const counter = current ? `<p class="percent">${remaining(w)}<small>${t('left')}</small></p><progress data-level="${quotaLevel(left)}" max="100" value="${left}" aria-label="${html(t('meterLabel',{title}))}">${remaining(w)}</progress>` : `<p class="empty-meter">${expired ? t('ended') : t('waiting')}</p>`;
   let reset = t('unknownReset');
   if (expired) reset = t('nextData');
@@ -166,7 +170,7 @@ function meter(w) {
   else if (w.reset_text) reset = t('atCheck',{value:w.reset_text});
   const alert = current && ['warning','critical'].includes(w.severity)
     ? `<p class="limit-alert">${html(t('severity'))} · ${html(severityLabel(w.severity))}</p>` : '';
-  return `<article class="meter ${w.key.startsWith('seven_day') ? 'weekly' : ''} ${current && left <= 10 ? 'low' : ''}"><div class="meter-head"><h3>${html(title)}</h3><span class="source">${html(sourceLabel(w.source))}</span></div>${counter}<p class="meter-foot">${html(reset)}</p>${validTime(w.reset_at) ? `<p class="timestamp">${html(stamp(w.reset_at))}</p>` : ''}<p class="timestamp">${html(t('checked',{time:age(w.observed_at)}))}</p>${alert}${windowDetails(w)}</article>`;
+  return `<article class="meter ${w.key.startsWith('seven_day') ? 'weekly' : ''} ${current && left <= 10 ? 'low' : ''}"><div class="meter-head"><h3>${html(title)}</h3><span class="source">${html(sourceLabel(w.source))}</span></div>${counter}<p class="meter-foot">${html(reset)}</p>${validTime(w.reset_at) ? `<p class="timestamp">${html(stamp(w.reset_at))}</p>` : ''}${checked}${alert}${windowDetails(w)}</article>`;
 }
 
 function observed(x) {
@@ -380,7 +384,7 @@ function render(force = false) {
   if (content.contains(active)) {
     if (active.id) focusSelector = `#${CSS.escape(active.id)}`;
     else {
-      const attribute = ['data-page', 'data-action', 'data-auth', 'data-ws-action', 'data-chat-id', 'type'].find(name => active.hasAttribute(name));
+      const attribute = ['data-page', 'data-action', 'data-auth', 'data-ws-action', 'data-chat-id', 'data-lesson', 'data-open-guide', 'type'].find(name => active.hasAttribute(name));
       if (attribute) focusSelector = `[${attribute}="${CSS.escape(active.getAttribute(attribute))}"]`;
     }
     if (active instanceof HTMLInputElement && active.selectionStart !== null) caret = [active.selectionStart, active.selectionEnd];
@@ -524,7 +528,8 @@ async function refresh() {
       if (!loaded) page = accounts.length ? 'overview' : 'add';
       if (nativeError) clearError();
       nativeError = false;
-      const connected = await signIn.observe(data, !loaded);
+      const firstLoad = !loaded;
+      const connected = await signIn.observe(data, firstLoad);
       const focusAfterLogin = connected && $('#content .auth-view')?.contains(document.activeElement);
       loaded = true;
       if (connected) {
@@ -537,6 +542,7 @@ async function refresh() {
       }
       render();
       updateRemovalDialog();
+      if (firstLoad) void CusageWelcome.start();
       if (focusAfterLogin && !$('#content').hidden) $('#content h1')?.focus({preventScroll:true});
     } catch (err) {
       nativeError = true;

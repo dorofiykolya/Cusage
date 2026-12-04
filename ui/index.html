@@ -11,10 +11,14 @@
   <script src="./chat-locales.js"></script>
   <script src="./launcher-locales.js"></script>
   <script src="./guide-locales.js"></script>
+  <script src="./lesson-locales.js"></script>
+  <script src="./welcome-locales.js"></script>
   <script src="./language.js"></script>
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./workspace.css">
   <link rel="stylesheet" href="./guide.css">
+  <link rel="stylesheet" href="./lessons.css">
+  <link rel="stylesheet" href="./welcome.css">
   <script defer src="./workspaces.js"></script>
   <script defer src="./sign-in.js"></script>
   <script defer src="./account-details.js"></script>
@@ -23,6 +27,10 @@
   <script defer src="./sync-preview.js"></script>
   <script defer src="./chat-sync.js"></script>
   <script defer src="./chats.js"></script>
+  <script defer src="./lesson-scenes.js"></script>
+  <script defer src="./lesson-player.js"></script>
+  <script defer src="./guided-actions.js"></script>
+  <script defer src="./welcome.js"></script>
   <script defer src="./app.js"></script>
   <script defer src="./launchers.js"></script>
   <script defer src="./guide.js"></script>
@@ -113,6 +121,7 @@
         <div class="section launcher-sessions">
           <h2 data-i18n="launcherPeers"></h2><p class="muted" data-i18n="launcherPeersHelp"></p>
           <button type="button" class="btn" data-launcher-action="peers" data-i18n="launcherReadPeers"></button>
+          <button type="button" class="lesson-link" data-lesson="handoff" aria-haspopup="dialog" aria-controls="lesson-dialog" data-i18n="lessonHandoff"></button>
           <div id="launcher-peers" hidden></div>
         </div>
         <details class="cli-group" id="launcher-maintenance"><summary data-i18n="launcherTools"></summary><div class="cli-group-body">
@@ -126,6 +135,10 @@
       <section id="user-guide" aria-labelledby="guide-title" hidden>
         <header class="guide-head"><h1 id="guide-title" tabindex="-1" data-i18n="guideTitle"></h1>
           <button type="button" id="guide-back" class="btn"><span aria-hidden="true">←</span><span data-i18n="guideBack"></span></button></header>
+        <nav class="guide-tours" aria-labelledby="guide-title">
+          <button type="button" class="btn" data-open-welcome="intro" data-i18n="welcomeHome" aria-haspopup="dialog"></button>
+          <button type="button" class="btn" data-open-welcome="news" data-i18n="welcomeNews" aria-haspopup="dialog"></button>
+        </nav>
         <label id="guide-choice-label" for="guide-topic" data-i18n="guideChoose"></label>
         <div class="guide-picker"><select id="guide-topic" aria-controls="guide-article"></select><span id="guide-topic-label" aria-hidden="true"></span></div>
         <p id="guide-zoom-keys" class="muted"></p>
@@ -141,6 +154,7 @@
       </section>
     </main>
   </div>
+  <dialog id="lesson-dialog"></dialog>
   <dialog id="guide-image-dialog" aria-labelledby="guide-image-caption">
     <header class="cli-head"><h2 id="guide-image-caption"></h2><form method="dialog"><button id="guide-image-close" class="cli-close" autofocus data-tr-aria-label="guideClose" data-tr-title="guideClose"><span data-i18n="guideClose"></span></button></form></header>
     <div id="guide-image-scroll" tabindex="0" role="region" aria-labelledby="guide-image-caption"><img id="guide-image-full" alt=""></div>

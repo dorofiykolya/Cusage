@@ -6,6 +6,25 @@
 #guide-title:focus { outline:none; }
 #guide-back { gap:7px; margin:0; }
 #guide-go { margin-top:16px; }
+.guide-tours, .guide-links { display:flex; align-items:baseline; flex-wrap:wrap; gap:6px 18px; }
+.guide-tours { margin-bottom:20px; gap:8px; }
+.lesson-link {
+  display:inline-flex; align-items:center; gap:7px; max-width:100%; padding:5px 0;
+  background:transparent; color:var(--accent-ink); border:none; font:inherit;
+  text-align:start; font-size:var(--text-control); text-underline-offset:3px;
+}
+.lesson-link::before {
+  content:''; flex:none; width:0; height:0; border-block:5px solid transparent;
+  border-inline-start:8px solid currentColor;
+}
+.lesson-link:hover, .lesson-link:focus-visible { text-decoration:underline; }
+.launcher-sessions .lesson-link { margin-inline:8px; }
+#lesson-dialog {
+  width:min(55rem, calc(100% - 20px)); max-width:100%; max-height:calc(100% - 20px);
+  padding:0; overflow:auto; color:var(--ink); background:var(--dialog-surface);
+  border:1px solid var(--control-border); border-radius:14px; box-shadow:0 18px 65px var(--dialog-shadow);
+}
+#lesson-dialog::backdrop { background-color:rgba(15,18,25,.45); }
 #guide-choice-label { display:block; margin-bottom:6px; font-size:14px; font-weight:650; }
 .guide-picker { position:relative; max-width:38rem; }
 #guide-zoom-keys { margin-top:8px; max-width:68ch; }

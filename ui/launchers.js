@@ -44,12 +44,18 @@
         typeof r.running === 'boolean' && typeof r.is_default === 'boolean' && typeof r.broken === 'boolean')) throw new Error(t('badResponse'));
     items = rows;
     list();
+    if (peers) await readPeers();
   }
 
   function setBusy(value) {
     working = value;
     panel.setAttribute('aria-busy',String(value));
-    for (const b of panel.querySelectorAll('[data-launcher-action]')) b.disabled = value || b.hasAttribute('data-unavailable');
+    for (const b of panel.querySelectorAll('[data-launcher-action]')) {
+      // Keep the initiating button focused while a request is in flight.
+      b.disabled = b.hasAttribute('data-unavailable') || (value && b !== document.activeElement);
+      if (value && !b.disabled) b.setAttribute('aria-disabled','true');
+      else b.removeAttribute('aria-disabled');
+    }
     for (const control of form.elements) control.disabled = value;
     $('#launcher-feedback').textContent = value ? t('chatWorking') : feedbackKey ? t(feedbackKey) : '';
   }
@@ -63,12 +69,20 @@
     const node = $('#launcher-peers');
     if (!peers) return;
     node.hidden = false;
-    if (!peers.length) { node.textContent = t('launcherNoPeers'); return; }
+    if (peers.loading || peers.error || !peers.rows.length) {
+      const message = document.createElement('p');
+      message.className = peers.error ? 'error' : 'muted';
+      message.setAttribute('role',peers.error ? 'alert' : 'status');
+      message.textContent = peers.error ? t('failed',{error:peers.error}) : t(peers.loading ? 'chatWorking' : 'launcherNoPeers');
+      node.replaceChildren(message);
+      return;
+    }
     const statuses = new Map([['idle','launcherIdle'],['busy','launcherBusy'],['-','launcherUnknown']]);
     const headers = ['launcherPeerSession','launcherPeerAccount','launcherPeerStatus'].map(key => `<th scope="col">${html(t(key))}</th>`).join('');
-    const rows = peers.map(peer => {
+    const rows = peers.rows.map(peer => {
       const status = statuses.has(peer.status) ? t(statuses.get(peer.status)) : peer.status;
-      return `<tr><td>${html(peer.session === '(unnamed)' ? t('launcherUnnamed') : peer.session)}</td><td>${html(peer.account)}</td><td>${html(status)}</td></tr>`;
+      const account = peer.account === '?' ? t('launcherUnknown') : peer.account;
+      return `<tr><td>${html(peer.session === '(unnamed)' ? t('launcherUnnamed') : peer.session)}</td><td>${html(account)}</td><td>${html(status)}</td></tr>`;
     }).join('');
     node.innerHTML = `<table aria-label="${html(t('launcherPeers'))}"><thead><tr>${headers}</tr></thead><tbody>${rows}</tbody></table>`;
   }
@@ -77,6 +91,21 @@
     const node = $(id);
     node.hidden = !output;
     node.textContent = output;
+  }
+
+  async function readPeers() {
+    peers = {loading:true};
+    renderPeers();
+    try {
+      const result = await dispatch('desktop_launchers_action',{operation:'peers'});
+      if (result?.ok === false) throw new Error(result.output || t('badResponse'));
+      if (!Array.isArray(result?.rows) || !result.rows.every(row =>
+        row && [row.account,row.status,row.session].every(value => typeof value === 'string'))) throw new Error(t('badResponse'));
+      peers = {rows:result.rows};
+    } catch (error) {
+      peers = {error:String(error?.message || error || t('badResponse'))};
+    }
+    renderPeers();
   }
 
   async function run(operation, params = {}) {
@@ -88,17 +117,14 @@
     try {
       if (operation === 'list') {
         await readList();
+      } else if (operation === 'peers') {
+        await readPeers();
       } else {
         const result = await dispatch('desktop_launchers_action', {operation, ...params});
         if (!result || typeof result.output !== 'string') throw new Error(t('badResponse'));
-        if (operation === 'peers') {
-          if (!Array.isArray(result.rows) || !result.rows.every(r => r && [r.account,r.status,r.session].every(v => typeof v === 'string'))) throw new Error(t('badResponse'));
-          peers = result.rows;
-          renderPeers();
-        }
         if (operation === 'doctor' || operation === 'repair') setOutput('#launcher-doctor',result.output);
         if (dialog.open) dialog.close();
-        if (operation !== 'peers' && operation !== 'doctor') await readList();
+        if (operation !== 'doctor') await readList();
         feedbackKey = result.ok === false ? 'launcherAttention' : 'launcherDone';
         if (operation === 'add' && !params.default) feedbackKey = 'launcherCreated';
         if (!panel.hidden && (operation === 'add' || operation === 'rename')) {

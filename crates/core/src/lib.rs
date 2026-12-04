@@ -14,6 +14,7 @@ pub mod finder;
 pub mod integration;
 pub mod language;
 pub mod launch;
+pub mod learning;
 pub use launch::desktop_binding;
 #[cfg(target_os = "macos")]
 mod mac_process;

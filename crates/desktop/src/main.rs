@@ -264,6 +264,22 @@ fn set_theme(window: tauri::Window, mode: &str) -> std::result::Result<(), Strin
     window.set_theme(theme).map_err(|e| e.to_string())
 }
 
+struct ExistingInventory(bool);
+
+#[tauri::command]
+fn welcome_status(
+    app: tauri::AppHandle,
+    existing: tauri::State<'_, ExistingInventory>,
+    prior_gui: Option<bool>,
+) -> std::result::Result<core::learning::Visit, String> {
+    core::learning::visit(
+        &app.package_info().version.to_string(),
+        existing.0,
+        prior_gui.unwrap_or(false),
+    )
+    .map_err(|error| error.to_string())
+}
+
 fn main() {
     // The Windows task can use the GUI-subsystem executable to avoid flashing a console.
     if std::env::args_os()
@@ -276,7 +292,10 @@ fn main() {
             1
         });
     }
+    // The scheduler and the first account query can both initialize a fresh database.
+    let existing_inventory = core::data_dir().is_ok_and(|dir| dir.join("usage.sqlite3").is_file());
     tauri::Builder::default()
+        .manage(ExistingInventory(existing_inventory))
         .plugin(
             tauri_plugin_updater::Builder::new()
                 .pubkey(include_str!("../updater.pub").trim())
@@ -319,6 +338,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             dispatch,
             set_theme,
+            welcome_status,
             updates::updater_action
         ])
         .build(tauri::generate_context!())
