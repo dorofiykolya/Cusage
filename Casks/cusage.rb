@@ -1,9 +1,9 @@
 cask "cusage" do
   arch arm: "arm64", intel: "x86_64"
 
-  version "0.10.0"
-  sha256 arm:   "b54a37ebf928d8447d04b272acc3fede9323accc881dc0df8778b7084d022d10",
-         intel: "a84c46dba7a3434378649f1c8aa36329042a04d6fc58fc1490943bdb7e973f0f"
+  version "0.11.0"
+  sha256 arm:   "17655d826fab8a57f2583a5be2c5ff293a5422db8e891e1ba979f976988ceb91",
+         intel: "7a1dbbfb6da49408ccdf9a1807268085149dfcd7e57fac41273bac95e963167c"
 
   url "https://github.com/dorofiykolya/Cusage/releases/download/v#{version}/Cusage-#{version}-macos-#{arch}.dmg"
   name "Cusage"
