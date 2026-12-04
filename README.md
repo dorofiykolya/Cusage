@@ -181,13 +181,15 @@ cusage chats code continue work personal SESSION_ID
 
 ### Sync local Code chats between subscriptions
 
-Open **Sync → Accounts and schedule**. Choose the Code accounts that should share chats, or use **Select all accounts**. A group needs two profiles and at least one connected Cusage account. On macOS you can pair a single Cusage account with **Claude Desktop from Finder**. Under **Import and schedule**, you can include other local terminal, VS Code and Desktop sessions or turn on automatic sync. Click **Save** to keep these settings.
+Open **Sync → Accounts and schedule**. Choose the Code accounts that should share chats, or use **Select all accounts**. A group needs two profiles and at least one connected Cusage account. On macOS you can pair a single Cusage account with **Claude Desktop from Finder**. Under **Import and schedule**, you can include other local terminal, VS Code and Desktop sessions or turn on automatic sync.
 
 ![Select all connected accounts and set the schedule](ui/guide-images/en/sync-setup.webp)
 
-**To sync particular chats**, click **Preview sync** in **Sync**. Tick the conversations you want, then click **Preview sync** to see their routes. You can also start from an account’s **Chats → Claude Code** tab by checking conversations there and clicking **Preview sync**.
+**To sync particular chats**, open **Sync** and click **Preview sync**, even if your group is empty. If prompted, choose at least two profiles and click **Preview sync** again. Tick the conversations you want and preview their routes. Previewing leaves your settings and chats untouched. You can also start from an account’s **Chats → Claude Code** tab by checking conversations there and clicking **Preview sync**.
 
-Read each route from source to destination. A chat can be new in one profile and already present in another. **Check Desktop sidebar** means Cusage will check whether Finder can display the chat when the sync runs. Conflicting histories are flagged for review. You can go back to change the selection or cancel. Click **Sync selected chats** to apply the changes. If a chat changed after the preview, refresh it and review the new routes before confirming again.
+Read each route from source to destination. A chat can be new in one profile and already present in another. **Check Desktop sidebar** means Cusage will check whether Finder can display the chat when the sync runs. Conflicting histories are flagged for review. You can go back to change the selection or cancel. If a chat changes after the preview, refresh it and check the new routes.
+
+If you changed the profiles, click **Save settings** in the preview. This saves the group and schedule and refreshes the preview for the same chats. Review it, then click **Sync selected chats** to copy the changes. If you only edited the schedule, you can preview and sync immediately. Save the schedule separately to use it for future runs.
 
 ![Preview of the selected chats and their destinations](ui/guide-images/en/sync-preview.webp)
 

@@ -20,13 +20,19 @@ mod bound;
 #[cfg(target_os = "macos")]
 pub(super) fn bound_inventory(
     location: &crate::finder::Location,
-    kind: &'static str,
+    finder: Option<&crate::finder::Choice>,
     claim_foreign: bool,
 ) -> Result<SyncInventory> {
+    let kind = if finder.is_some() {
+        "finder"
+    } else {
+        "enrolled"
+    };
     let mut scan = bound::inventory(location, kind, claim_foreign)?;
     if !scan.rows.is_empty() {
         let busy = crate::code::busy_sessions(&location.config)?;
         for row in &mut scan.rows {
+            row.finder = finder.cloned();
             if busy.contains(&row.id) {
                 row.pending = true;
             }
@@ -76,6 +82,8 @@ pub struct Session {
 /// A read-only input from an explicitly chosen Desktop source. Keep the native
 /// descriptor so sync can revalidate it before publishing a changed transcript.
 pub(super) struct SyncSource {
+    #[cfg(target_os = "macos")]
+    finder: Option<crate::finder::Choice>,
     pub(super) id: String,
     pub(super) title: String,
     pub(super) entry: Option<Entry>,
@@ -984,6 +992,8 @@ fn sync_origins_scoped(
 
 fn sync_source(session: Session) -> SyncSource {
     SyncSource {
+        #[cfg(target_os = "macos")]
+        finder: None,
         id: session.cli_id.clone().unwrap_or_else(|| session.id.clone()),
         title: session.title.clone(),
         entry: session.transcript.as_ref().map(|(entry, _)| entry.clone()),
@@ -996,7 +1006,7 @@ fn sync_source(session: Session) -> SyncSource {
 pub(super) fn sync_snapshot(account: &str, source: &SyncSource) -> Result<Resolved> {
     #[cfg(target_os = "macos")]
     if matches!(source.session.origin.source, "finder" | "enrolled") {
-        return bound::resolve(account, &source.session);
+        return bound::resolve(account, source);
     }
     resolve_checked(account, &source.session)
 }

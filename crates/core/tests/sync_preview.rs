@@ -16,7 +16,6 @@ fn reviews_and_applies_only_the_confirmed_local_histories() -> Result<()> {
     let cli = chat_accounts::setup_cli(root.path())?;
     let (a, pa) = chat_accounts::account("Source", "a@example.test", &cli, &project)?;
     let (b, pb) = chat_accounts::account("Recipient", "b@example.test", &cli, &project)?;
-    sync::configure(&[a.clone(), b.clone()], true, false)?;
     let bucket = |path: &Path| path.join("projects/demo");
     let path = |dir: &Path, id: &str| bucket(dir).join(format!("{id}.jsonl"));
     let line = |id: &str, text: &str| {
@@ -30,7 +29,36 @@ fn reviews_and_applies_only_the_confirmed_local_histories() -> Result<()> {
     fs::write(path(&pa, SECOND), line(SECOND, "Another question"))?;
     let first = vec![FIRST.to_owned()];
     let second = vec![SECOND.to_owned()];
+    let draft = |accounts| sync::PreviewGroup {
+        accounts,
+        include_finder: false,
+        include_device: false,
+    };
+    let group = draft(vec![b.clone(), a.clone()]);
+    for invalid in [
+        vec![a.clone()],
+        vec![a.clone(), a.clone()],
+        vec![a.clone(), "unknown".into()],
+    ] {
+        assert!(sync::preview_group(None, Some(&draft(invalid))).is_err());
+    }
+    let proposed = sync::preview_group(Some(&first), Some(&group))?;
+    let all = sync::preview_group(None, Some(&group))?;
+    let status = sync::status()?;
+    assert!(
+        status.accounts.is_empty()
+            && !status.automatic
+            && !status.include_device
+            && !status.finder.enabled
+    );
+    assert!(sync::history(None, 10)?.runs.is_empty());
+    assert!(sync::apply_preview(&first, &proposed.receipt)
+        .unwrap_err()
+        .is::<sync::StalePreview>());
+    assert!(!bucket(&pb).exists());
+    sync::configure(&group.accounts, true, false)?;
     let review = sync::preview(None)?;
+    assert_eq!(all.receipt, review.receipt);
     assert!(review.errors.is_empty());
     assert_eq!(review.items.len(), 4);
     assert!(review.items.iter().any(|r| r.id == FIRST
@@ -43,6 +71,7 @@ fn reviews_and_applies_only_the_confirmed_local_histories() -> Result<()> {
         .iter()
         .any(|r| r.id == FIRST && r.target == a && r.state == "current"));
     let old = sync::preview(Some(&first))?;
+    assert_eq!(proposed.receipt, old.receipt);
     assert_eq!(old.items.len(), 2);
     assert!(
         !bucket(&pb).exists(),
@@ -139,7 +168,18 @@ fn reviews_and_applies_only_the_confirmed_local_histories() -> Result<()> {
     fs::write(pb.join("fixture-agents"), "[]")?;
     let snapshot = sync::preview(Some(&first))?;
     let (c, pc) = chat_accounts::account("Additional", "c@example.test", &cli, &project)?;
-    sync::configure(&[a, b, c], true, false)?;
+    core_api::chats::archive(&a, SECOND)?;
+    core_api::chats::delete_archived(&a, SECOND)?;
+    let replacement = draft(vec![a.clone(), c.clone()]);
+    let subset = sync::preview_group(None, Some(&replacement))?;
+    assert!(subset
+        .items
+        .iter()
+        .any(|r| r.id == SECOND && r.target == a && r.state == "deleted"));
+    assert!(subset.items.iter().all(|r| r.target != b && r.source != b));
+    assert!(sync::status()?.accounts.contains(&b));
+    sync::configure(&replacement.accounts, true, false)?;
+    assert_eq!(subset.receipt, sync::preview(None)?.receipt);
     assert!(sync::apply_preview(&first, &snapshot.receipt)
         .unwrap_err()
         .is::<sync::StalePreview>());

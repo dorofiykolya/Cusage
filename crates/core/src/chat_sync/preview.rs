@@ -1,7 +1,14 @@
-//! Inspect a saved group's actual transcript plan; confirmation only consumes that selection.
+//! Inspect a saved or proposed group's transcript plan. Confirmation uses the saved group.
 use super::*;
 use rusqlite::OptionalExtension;
 use std::fmt;
+
+#[derive(Deserialize)]
+pub struct PreviewGroup {
+    pub accounts: Vec<String>,
+    pub include_finder: bool,
+    pub include_device: bool,
+}
 
 #[derive(Debug, Serialize)]
 pub struct PreviewItem {
@@ -58,12 +65,12 @@ struct Review {
 impl Review {
     fn new(db: &Connection, run: &Run) -> Result<Self> {
         let mut hash = Sha256::new();
-        let finder = crate::finder::selection(db)?;
-        let device = store::device(db)?;
+        let finder = run.group.finder.clone();
+        let device = &run.group.device;
         digest(
             &mut hash,
             (
-                &run.accounts,
+                &run.group.accounts,
                 &finder,
                 device.as_ref().map(|p| p.as_os_str().as_encoded_bytes()),
             ),
@@ -197,15 +204,28 @@ impl Review {
 }
 
 pub fn preview(ids: Option<&[String]>) -> Result<Preview> {
+    preview_group(ids, None)
+}
+
+pub fn preview_group(ids: Option<&[String]>, draft: Option<&PreviewGroup>) -> Result<Preview> {
     let db = store::open()?;
     let _lock = operation_lock()?;
     let selected = ids.map(selection).transpose()?;
     let prior = store::read(&db)?;
+    let group = match draft {
+        Some(draft) => resolve_group(
+            &db,
+            &draft.accounts,
+            draft.include_device,
+            Some(draft.include_finder),
+        )?,
+        None => Group::saved(&db, prior.accounts)?,
+    };
     ensure!(
-        prior.accounts.len() + usize::from(prior.finder.enabled) >= 2,
+        group.accounts.len() + usize::from(group.finder.is_some()) >= 2,
         MIN_GROUP
     );
-    let (mut run, inventory) = scan(&db, prior, selected.as_ref())?;
+    let (mut run, inventory) = scan(&db, prior.items, group, selected.as_ref())?;
     let mut review = Review::new(&db, &run)?;
     for (id, group) in &inventory {
         let inspected = run.inspect(id, group, false)?;
@@ -227,7 +247,8 @@ pub fn apply_preview(ids: &[String], receipt: &str) -> Result<Status> {
         prior.accounts.len() + usize::from(prior.finder.enabled) >= 2,
         StalePreview
     );
-    let (mut run, inventory) = scan(&db, prior, Some(&selected))?;
+    let group = Group::saved(&db, prior.accounts)?;
+    let (mut run, inventory) = scan(&db, prior.items, group, Some(&selected))?;
     let mut review = Review::new(&db, &run)?;
     #[cfg(target_os = "macos")]
     let finder = review.finder.clone();
@@ -246,7 +267,7 @@ pub fn apply_preview(ids: &[String], receipt: &str) -> Result<Status> {
         run.apply(id, group, inspected)?;
     }
     #[cfg(target_os = "macos")]
-    let accounts = run.accounts.clone();
+    let accounts = run.group.accounts.clone();
     let (results, errors, changes) = run.finish();
     store::finish(
         &mut db,

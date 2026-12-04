@@ -53,7 +53,7 @@ window.CusageLessonScenes = (() => {
   }
 
   function resume(step) {
-    if (step === 0) return pane('Cusage', label('syncMenu'), pick('Atlas') + pick('Cedar') + action('save'));
+    if (step === 0) return pane('Cusage', label('syncMenu'), pick('Atlas') + pick('Cedar') + action('syncPreview'));
     if (step === 1) return pane('Cusage', label('previewChoose'), pick('Draft') + pick('Notes', false) + action('syncPreview'));
     if (step === 2) return pane('Cusage', 'Draft', route('Atlas','Cedar') + compactRow('Draft', label('previewAdd'), true) + action('previewApply'));
     return pane('Claude Desktop <span class="ls-owner">Cedar</span>', '<span class="ls-code">Code</span>',

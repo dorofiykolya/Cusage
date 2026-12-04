@@ -12,8 +12,8 @@ const CusageSyncPreview = (() => {
   const button = (id,key,primary = false,disabled = false) =>
     `<button type="button" id="${id}" class="btn${primary ? ' primary' : ''}" ${disabled ? 'disabled' : ''}>${html(t(key))}</button>`;
 
-  function create({initialIds = [], automatic, name, active, repaint, close, applying, applied}) {
-    let phase = 'choose', loading = false, saving = false, stale = false, error = '';
+  function create({initialIds = [], group, automatic, draftAutomatic, saveGroup, name, active, repaint, close, applying, applied}) {
+    let phase = 'choose', loading = false, saving = false, stale = false, error = '', saveError = '';
     let receipt = '', chats = [], issues = [], unavailable = [], query = '', limit = pageSize;
     const selected = new Set(initialIds);
     const heading = () => phase === 'choose' ? 'previewChoose' : 'syncPreview';
@@ -54,11 +54,13 @@ const CusageSyncPreview = (() => {
     async function load(toReview) {
       if (!active() || loading || saving || toReview && !selected.size) return;
       phase = toReview ? 'review' : 'choose';
-      loading = true; stale = false; error = ''; receipt = ''; chats = []; issues = []; unavailable = []; limit = pageSize;
+      loading = true; stale = false; error = saveError = ''; receipt = ''; chats = []; issues = []; unavailable = []; limit = pageSize;
       repaint();
       focus('sync-preview-heading');
       try {
-        const data = await dispatch('code_chat_sync_preview',toReview ? {ids:[...selected]} : {});
+        const params = toReview ? {ids:[...selected]} : {};
+        if (group) params.group = group;
+        const data = await dispatch('code_chat_sync_preview',params);
         if (active()) read(data);
       } catch (err) {
         if (active()) error = t('failed',{error:err?.message || String(err)});
@@ -67,8 +69,23 @@ const CusageSyncPreview = (() => {
         if (active()) repaint();
       }
     }
+    async function saveReviewedGroup() {
+      if (!group || phase !== 'review' || !canApply() || !active()) return;
+      saving = true; saveError = ''; applying(1); repaint();
+      try {
+        await saveGroup();
+        group = undefined;
+      } catch (err) {
+        saveError = t('failed',{error:err?.message || String(err)});
+      } finally {
+        applying(-1); saving = false;
+      }
+      if (!active()) return;
+      if (!group) await load(true);
+      else { repaint(); focus('sync-preview-save-group'); }
+    }
     async function apply() {
-      if (phase !== 'review' || !canApply() || !active()) return;
+      if (group || phase !== 'review' || !canApply() || !active()) return;
       saving = true; applying(1); repaint();
       try {
         const result = await dispatch('code_chat_sync_apply_preview',{ids:[...selected],receipt});
@@ -138,16 +155,17 @@ const CusageSyncPreview = (() => {
       panel.innerHTML = `<section id="sync-preview-panel" aria-labelledby="sync-preview-heading">
         <header class="preview-heading"><h2 id="sync-preview-heading" tabindex="-1">${html(t(heading()))}</h2>
         ${button('sync-preview-close','cancel',false,saving)}</header>
-        <p class="muted preview-intro">${html(t(choosing ? 'previewChooseHelp' : 'previewReviewHelp'))}</p>
-        ${automatic ? '<p class="muted preview-schedule">' + html(t('previewScheduled')) + '</p>' : ''}
+        <p class="muted preview-intro">${html(t(choosing ? 'previewChooseHelp' : group ? 'previewSaveHelp' : 'previewReviewHelp'))}</p>
+        ${group && !choosing && draftAutomatic ? '<p class="muted preview-schedule">' + html(t('previewDraftSchedule')) + '</p>' :
+          automatic() ? '<p class="muted preview-schedule">' + html(t('previewScheduled')) + '</p>' : ''}
         ${loading ? '<p class="muted" role="status">' + html(t('chatWorking')) + '</p>' : ''}
-        ${warning}${error ? '<p class="error" role="alert">' + html(error) + '</p>' : ''}
+        ${warning}${error || saveError ? '<p class="error" role="alert">' + html(error || saveError) + '</p>' : ''}
         ${issues.map(e => '<p class="error">' + html([name(e.source),e.detail].filter(Boolean).join(' · ')) + '</p>').join('')}
         ${!loading && (receipt || stale || chats.length) ? (choosing ? chooser() : review()) : ''}
         <footer class="actions preview-actions">
           ${!loading && (error || stale) ? button('sync-preview-refresh','previewRefresh',true) : ''}
           ${!loading && !error && !stale ? (choosing ? button('sync-preview','syncPreview',true,!selected.size) :
-            button('sync-apply',saving ? 'chatWorking' : 'previewApply',true,!canApply())) : ''}
+            button(group ? 'sync-preview-save-group' : 'sync-apply',saving ? 'chatWorking' : group ? 'previewSaveSettings' : 'previewApply',true,!canApply())) : ''}
           ${!choosing && !loading ? button('sync-preview-back','previewEdit',false,saving) : ''}
         </footer></section>`;
       if (choosing && receipt) filterControls();
@@ -165,6 +183,7 @@ const CusageSyncPreview = (() => {
       if (id === 'sync-preview') void load(true);
       if (id === 'sync-preview-back') void load(false);
       if (id === 'sync-preview-refresh') void load(phase === 'review');
+      if (id === 'sync-preview-save-group') void saveReviewedGroup();
       if (id === 'sync-apply') void apply();
       if (id === 'sync-preview-more') { limit += pageSize; draw(); }
     }

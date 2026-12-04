@@ -1,6 +1,7 @@
 // Each version is the first stable release with this user-facing capability.
 (() => {
   const releases = [
+    {version:'0.11.4', detail:'welcomeReleaseDraftPreview', lesson:'continue'},
     {version:'0.11.3', detail:'welcomeReleaseMenu', destination:'menu'},
     {version:'0.11.2', detail:'welcomeReleaseLanguage', destination:'intro', focus:'language'},
     {version:'0.11.0', detail:'welcomeReleaseTours', lesson:'handoff', destination:'intro'},

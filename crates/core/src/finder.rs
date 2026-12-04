@@ -84,14 +84,18 @@ pub(crate) fn enrolled() -> Result<Option<Location>> {
     let Some(pinned) = selection(&crate::database()?)? else {
         return Ok(None);
     };
-    let Some((observed, location)) = current(false)? else {
-        anyhow::bail!(INITIALIZE)
-    };
-    ensure!(
-        pinned.person == observed.person && pinned.org == observed.org,
-        CHANGED
-    );
-    Ok(Some(location))
+    Ok(Some(pinned.location()?))
+}
+
+impl Choice {
+    pub(crate) fn location(&self) -> Result<Location> {
+        let (observed, location) = current(false)?.ok_or_else(|| anyhow::anyhow!(INITIALIZE))?;
+        ensure!(
+            self.person == observed.person && self.org == observed.org,
+            CHANGED
+        );
+        Ok(location)
+    }
 }
 
 #[cfg(not(target_os = "macos"))]

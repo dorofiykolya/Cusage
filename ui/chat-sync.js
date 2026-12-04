@@ -42,19 +42,49 @@ const CusageChatSync = (() => {
     return '<input type="checkbox" id="' + html(id) + '"' + member + (checked ? ' checked' : '') + (disabled ? ' disabled' : '') + '>';
   }
 
-  function previewEnabled(v) {
-    const {status} = v;
-    return status && !dirty(v) && (!v.requested || status.accounts.includes(v.requested.account))
-      && status.accounts.length + Number(!!status.finder?.enabled && !!status.finder?.available) >= 2;
+  function hasPair(v) {
+    return v.draft.accounts.length + Number(v.draft.include_finder && !!v.status.finder?.available) >= 2;
+  }
+
+  function canReadPreview(v) {
+    return v.status && hasPair(v) && (!v.requested || v.draft.accounts.includes(v.requested.account));
+  }
+
+  function draftGroup(v) {
+    const {accounts,include_device,include_finder} = v.draft;
+    const saved = preferences(v.status);
+    if (include_device === saved.include_device && include_finder === saved.include_finder &&
+        accounts.length === saved.accounts.length && accounts.every((id,i) => id === saved.accounts[i])) return;
+    return {accounts:[...accounts],include_device,include_finder};
+  }
+
+  async function saveSettings(v) {
+    const {include_finder, ...settings} = v.draft;
+    if (include_finder !== !!v.status.finder?.enabled) settings.include_finder = include_finder;
+    accept(v,await dispatch('code_chat_sync_configure',settings),true);
+  }
+
+  function chooseProfiles(v) {
+    document.getElementById('sync-settings').open = v.expanded = true;
+    v.choosingProfiles = true;
+    draw(v);
+    const settings = document.getElementById('sync-settings');
+    const source = v.requested && !v.draft.accounts.includes(v.requested.account)
+      && document.getElementById('sync-member-' + v.requested.account);
+    const enough = eligible(v).length + Number(!!v.status.finder?.available) >= 2;
+    const next = source && !source.disabled ? source : settings.querySelector('.sync-profiles input:not(:disabled):not(:checked)');
+    (enough && next ? next : document.getElementById('add')).focus();
   }
 
   function openPreview(v) {
-    if (v !== view || v.busy || v.preview || !previewEnabled(v)) return;
+    if (v !== view || v.busy || v.preview || !v.status) return;
+    if (!canReadPreview(v)) { chooseProfiles(v); return; }
     const request = v.requested;
     v.revision++;
     v.error = v.message = '';
     const preview = CusageSyncPreview.create({
-      initialIds:request?.ids, automatic:v.status.automatic, name:id => name(v,id),
+      initialIds:request?.ids, group:draftGroup(v), automatic:() => v.status.automatic,
+      draftAutomatic:v.draft.automatic, saveGroup:() => saveSettings(v), name:id => name(v,id),
       active:() => view === v && v.preview === preview,
       repaint:() => draw(v),
       applying:delta => { mutations += delta; },
@@ -63,7 +93,7 @@ const CusageChatSync = (() => {
         document.getElementById('sync-pick')?.focus(); void refresh(v);
       },
       applied:(status,selected,planned) => {
-        accept(v,status,true);
+        accept(v,status);
         const expected = new Set(planned.map(routeKey));
         const unresolved = status.items.filter(row => selected.has(row.id) && (
           ['pending','conflict','error'].includes(row.state) || expected.has(routeKey(row)) && states[row.state]?.[1] !== 'ready'
@@ -88,7 +118,7 @@ const CusageChatSync = (() => {
     view.expanded = true;
     const settings = document.getElementById('sync-settings');
     if (settings) settings.open = true;
-    if (previewEnabled(view)) openPreview(view);
+    if (canReadPreview(view)) openPreview(view);
     else draw(view);
   }
 
@@ -99,7 +129,7 @@ const CusageChatSync = (() => {
     const finder = status.finder;
     const saved = status.accounts.length + Number(!!finder?.enabled && !!finder.available) >= 2;
     const count = draft.accounts.length + Number(draft.include_finder);
-    const canSync = draft.accounts.length + Number(draft.include_finder && !!finder?.available) >= 2;
+    const canSync = hasPair(v);
     const stopPair = finder?.enabled && !draft.include_finder && count === 1;
     const autoInfo = status.automatic && status.background === 'installed' ? 'syncInstalled' :
       status.automatic ? 'syncAppOnly' : 'syncAutoInfo';
@@ -107,10 +137,10 @@ const CusageChatSync = (() => {
     const minimum = connected.length + Number(!!finder?.available) < 2
       ? (finder?.available ? 'syncNeedFinderAccount' : 'syncNeedAccounts')
       : (finder?.available ? 'syncChooseFinder' : 'syncChoose');
-    const canPreview = previewEnabled(v);
     const needSource = v.requested && !draft.accounts.includes(v.requested.account);
-    const previewHint = needSource ? t('previewSource',{account:name(v,v.requested.account)}) :
-      dirty(v) ? t('previewSaveFirst') : '';
+    const previewHint = needSource ? t('previewSource',{account:name(v,v.requested.account)}) : '';
+    const guiding = v.choosingProfiles && !canReadPreview(v);
+    const hintId = guiding ? 'sync-profile-help' : previewHint ? 'sync-preview-hint' : !canSync ? 'sync-minimum' : '';
     return `<div id="sync-configuration">
       <details id="sync-settings" ${(v.expanded ?? !saved) ? 'open' : ''}>
         <summary id="sync-settings-heading">${html(t('syncSettings'))}</summary>
@@ -120,6 +150,7 @@ const CusageChatSync = (() => {
             <span role="status">${html(t('syncSelected',{n:count}))}</span>
             <button type="button" id="sync-select-all" ${connected.length && !v.busy ? '' : 'disabled'}>${html(t(allSelected ? 'syncClearAccounts' : 'syncSelectAccounts'))}</button>
           </div>
+          ${guiding ? '<p id="sync-profile-help" role="status">' + html(previewHint || t(connected.length + Number(!!finder?.available) >= 2 ? 'previewPickProfiles' : minimum)) + '</p>' : ''}
           <div class="sync-accounts">${records.map(a => `<label>${checkbox('sync-member-' + a.id,draft.accounts.includes(a.id),a.id,!connected.includes(a) && !draft.accounts.includes(a.id))}<span>${html(CusageChats.accountLabel(a,v.records))}</span></label>`).join('')}</div>
           ${finder?.available || finder?.enabled ? `<label class="sync-finder-option">${checkbox('sync-finder',draft.include_finder)}<span>${html(t('syncFinder'))}
             ${finder.email ? '<small>' + html(finder.email) + '</small>' : ''}<small>${html(t(finder.available ? 'syncFinderInfo' : 'syncFinderMacOnly'))}</small></span></label>` : ''}
@@ -132,13 +163,13 @@ const CusageChatSync = (() => {
         </fieldset>
       </details>
       <div class="actions sync-actions">
-        <button type="button" class="btn${canPreview ? ' primary' : ''}" id="sync-pick" ${previewHint || !canSync ? 'aria-describedby="' + (previewHint ? 'sync-preview-hint' : 'sync-minimum') + '"' : ''} ${!canPreview || v.busy ? 'disabled' : ''}>${html(t('syncPreview'))}</button>
-        ${dirty(v) ? '<button type="button" id="' + (stopPair ? 'sync-stop' : 'sync-save') + '" class="btn primary"' + ((count === 1 && !stopPair) || v.busy ? ' disabled' : '') + '>' + html(t(stopPair ? 'syncStop' : 'save')) + '</button>' : ''}
+        <button type="button" class="btn primary" id="sync-pick" ${hintId ? 'aria-describedby="' + hintId + '"' : ''} ${v.busy ? 'disabled' : ''}>${html(t('syncPreview'))}</button>
+        ${dirty(v) ? '<button type="button" id="' + (stopPair ? 'sync-stop' : 'sync-save') + '" class="btn"' + ((count === 1 && !stopPair) || v.busy ? ' disabled' : '') + '>' + html(t(stopPair ? 'syncStop' : 'save')) + '</button>' : ''}
         ${v.requested ? '<button type="button" class="btn" id="sync-preview-forget">' + html(t('cancel')) + '</button>' :
-          `<button type="button" class="btn" id="sync-run" ${!canSync ? 'aria-describedby="sync-minimum"' : ''} ${!canSync || v.busy ? 'disabled' : ''}>${html(t(v.busy === 'run' ? 'chatWorking' : dirty(v) ? 'syncSaveRun' : 'syncAll'))}</button>`}
+          `<button type="button" class="btn" id="sync-run" ${!canSync ? 'aria-describedby="' + (guiding ? 'sync-profile-help' : 'sync-minimum') + '"' : ''} ${!canSync || v.busy ? 'disabled' : ''}>${html(t(v.busy === 'run' ? 'chatWorking' : dirty(v) ? 'syncSaveRun' : 'syncAll'))}</button>`}
         ${v.requested ? '<p class="preview-request">' + html(t('previewRequested',{n:v.requested.ids.length,account:name(v,v.requested.account)})) + '</p>' : ''}
-        ${previewHint ? '<p id="sync-preview-hint" class="muted">' + html(previewHint) + '</p>' : ''}
-        ${!canSync ? '<p id="sync-minimum" class="muted">' + html(t(minimum)) + '</p>' : ''}
+        ${previewHint && !guiding ? '<p id="sync-preview-hint" class="muted">' + html(previewHint) + '</p>' : ''}
+        ${!canSync && !guiding ? '<p id="sync-minimum" class="muted">' + html(t(minimum)) + '</p>' : ''}
       </div>
     </div>`;
   }
@@ -239,7 +270,7 @@ const CusageChatSync = (() => {
       if (v !== view || revision !== v.revision) return;
       const changed = accept(v,status);
       if (changed || v.readError) { v.readError = false; v.error = ''; draw(v); }
-      if (v.requested && previewEnabled(v)) openPreview(v);
+      if (v.requested && !dirty(v) && canReadPreview(v)) openPreview(v);
       else if (v.tab === 'history') void v.history.refresh();
     } catch (err) {
       if (v === view && revision === v.revision) {
@@ -253,18 +284,14 @@ const CusageChatSync = (() => {
     v.busy = run ? 'run' : 'save'; v.revision++; mutations++;
     v.error = ''; v.message = ''; draw(v);
     try {
-      if (dirty(v)) {
-        const {include_finder, ...settings} = v.draft;
-        if (include_finder !== !!v.status.finder?.enabled) settings.include_finder = include_finder;
-        accept(v,await dispatch('code_chat_sync_configure',settings),true);
-      }
+      if (dirty(v)) await saveSettings(v);
       if (run) accept(v,await dispatch('code_chat_sync_run',{}),true);
       v.message = run ? 'syncFinished' : 'syncSaved';
     } catch (err) {
       v.error = t('failed',{error:err?.message || String(err)});
     } finally {
       mutations--; v.busy = ''; draw(v);
-      if (v === view && v.requested && !v.error && previewEnabled(v)) openPreview(v);
+      if (v === view && v.requested && !v.error && canReadPreview(v)) openPreview(v);
       else if (run && v === view) void v.history.refresh(false,true);
     }
   }

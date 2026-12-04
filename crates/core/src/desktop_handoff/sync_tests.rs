@@ -482,7 +482,28 @@ fn finder_round_trip_keeps_its_original_card_and_syncs_new_managed_desktop_chats
     let older = serde_json::to_vec(&older)?;
     fs::write(&cross_person[0], &older)?;
     fs::write(finder.join("claude_desktop_config.json"),json!({"preferences":{"keptLaunchDiskLatched":"first","keptLaunchLatchedOrganization":org}}).to_string())?;
+    let draft = chats::sync::PreviewGroup {
+        accounts: vec![a.clone()],
+        include_finder: true,
+        include_device: false,
+    };
+    let proposed = chats::sync::preview_group(None, Some(&draft))?;
+    assert!(proposed.errors.is_empty(), "{:?}", proposed.errors);
+    assert!(proposed.items.iter().any(|r| r.id == from_finder
+        && r.source == "@finder"
+        && r.target == a
+        && r.state == "copied"));
+    assert!(proposed
+        .items
+        .iter()
+        .any(|r| r.id == new_managed && r.target == "@finder" && r.state == "sidebar"));
+    assert!(proposed.items.iter().all(|r| r.id != private));
+    assert!(crate::finder::enrolled()?.is_none());
+    assert!(chats::sync::status()?.accounts.is_empty());
+    assert!(!chat_path(&managed, &from_finder).exists());
+    assert!(!index.join(format!("local_{new_managed}.json")).exists());
     chats::sync::configure_with_finder(std::slice::from_ref(&a), false, false, Some(true))?;
+    assert_eq!(proposed.receipt, chats::sync::preview(None)?.receipt);
     let selected = crate::finder::enrolled()?.context("fixture Finder was not enrolled")?;
     let sync = || -> Result<()> {
         let result = chats::sync::run(false)?;

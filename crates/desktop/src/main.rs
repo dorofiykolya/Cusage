@@ -160,9 +160,13 @@ async fn dispatch(
                     #[derive(serde::Deserialize)]
                     struct Request {
                         ids: Option<Vec<String>>,
+                        group: Option<core::chats::sync::PreviewGroup>,
                     }
                     let request: Request = serde_json::from_value(params)?;
-                    let mut preview = core::chats::sync::preview(request.ids.as_deref())?;
+                    let mut preview = core::chats::sync::preview_group(
+                        request.ids.as_deref(),
+                        request.group.as_ref(),
+                    )?;
                     let language = core::language::preferred();
                     for issue in &mut preview.errors {
                         issue.detail = core::language::localize_error(&issue.detail, &language);

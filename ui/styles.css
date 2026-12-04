@@ -494,6 +494,7 @@ body:is(.updates-open, :has(#remove-account-dialog[open], #chat-confirm[open], #
 .sync-bulk { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; margin-bottom:8px; }
 #sync-select-all { margin-inline-start:auto; min-height:26px; padding:3px 5px; border:0; border-radius:4px; background:transparent; color:var(--accent-ink); font-size:var(--text-caption); font-weight:600; }
 #sync-select-all:hover:enabled { background:var(--soft); }
+#sync-profile-help { margin:0 0 8px; color:var(--accent-ink); font-size:var(--text-control); }
 .sync-accounts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 6px; max-height:12rem; overflow-y:auto; }
 .sync-accounts label, .sync-finder-option { display:flex; gap:9px; align-items:flex-start; padding:8px 10px; border:1px solid var(--line); border-radius:6px; font-size:var(--text-control); line-height:1.4; cursor:pointer; }
 .sync-accounts label:has(:checked), .sync-finder-option:has(:checked) { border-color:var(--selected-border); background:var(--selected); }

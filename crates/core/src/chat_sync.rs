@@ -11,7 +11,9 @@ pub(super) use history::remove_archived;
 pub use history::{events, history, Event, EventPage, HistoryRun, RunPage};
 #[path = "chat_sync/preview.rs"]
 mod preview;
-pub use preview::{apply_preview, preview, Preview, PreviewItem, StalePreview};
+pub use preview::{
+    apply_preview, preview, preview_group, Preview, PreviewGroup, PreviewItem, StalePreview,
+};
 #[path = "chat_sync/store.rs"]
 mod store;
 
@@ -96,7 +98,42 @@ pub fn configure_with_finder(
 ) -> Result<Status> {
     let mut db = store::open()?;
     let _lock = operation_lock()?;
-    let prior = crate::finder::selection(&db)?;
+    let group = resolve_group(&db, accounts, include_device, include_finder)?;
+    ensure!(!group.accounts.is_empty() || !automatic, MIN_GROUP);
+    store::configure(
+        &mut db,
+        &group.accounts,
+        automatic,
+        group.device.as_deref(),
+        group.finder.as_ref(),
+    )?;
+    store::read(&db)
+}
+
+struct Group {
+    accounts: Vec<String>,
+    finder: Option<crate::finder::Choice>,
+    device: Option<PathBuf>,
+}
+
+impl Group {
+    fn saved(db: &Connection, accounts: Vec<String>) -> Result<Self> {
+        Ok(Self {
+            accounts,
+            finder: crate::finder::selection(db)?,
+            device: store::device(db)?,
+        })
+    }
+}
+
+// Resolve a candidate group exactly as it would be saved, without enrolling any profile.
+fn resolve_group(
+    db: &Connection,
+    accounts: &[String],
+    include_device: bool,
+    include_finder: Option<bool>,
+) -> Result<Group> {
+    let prior = crate::finder::selection(db)?;
     let finder = match (include_finder, prior) {
         (Some(false), _) => None,
         (Some(true), None) => Some(crate::finder::choose()?),
@@ -107,11 +144,11 @@ pub fn configure_with_finder(
     ids.dedup();
     ensure!(
         ids.len() + usize::from(finder.is_some()) >= 2
-            || (ids.is_empty() && !automatic && !include_device && finder.is_none()),
+            || (ids.is_empty() && !include_device && finder.is_none()),
         MIN_GROUP
     );
     ensure!(ids.len() == accounts.len(), MIN_GROUP);
-    let old = store::selection(&db)?;
+    let old = store::selection(db)?;
     // Disabling the timer and removing an inaccessible profile must work offline.
     if ids.iter().any(|id| !old.contains(id)) {
         let mut paths = Vec::<PathBuf>::new();
@@ -127,15 +164,18 @@ pub fn configure_with_finder(
         }
     }
     let device = if include_device {
-        match store::device(&db)? {
+        match store::device(db)? {
             some @ Some(_) => some,
             None => Some(local_profile()?),
         }
     } else {
         None
     };
-    store::configure(&mut db, &ids, automatic, device.as_deref(), finder.as_ref())?;
-    store::read(&db)
+    Ok(Group {
+        accounts: ids,
+        device,
+        finder,
+    })
 }
 
 /// The background runner need not read a potentially large journal while idle.
@@ -294,11 +334,12 @@ fn collect_desktop(
 fn external_inventory(
     db: &Connection,
     accounts: &[String],
-    device: Option<&Path>,
+    group: &Group,
     inventory: &mut Inventory,
     errors: &mut Vec<Issue>,
     selected: Option<&HashSet<String>>,
 ) -> HashSet<String> {
+    let device = group.device.as_deref();
     let mut unreadable = HashSet::new();
     let filter = |mut scan: desktop_sessions::SyncInventory| {
         if let Some(selected) = selected {
@@ -309,20 +350,12 @@ fn external_inventory(
     let mut desktop_paths = HashSet::new();
     let mut shared_index_readable = true;
     #[cfg(target_os = "macos")]
-    let with_finder = match crate::finder::enabled_in(db) {
-        Ok(enabled) => enabled,
-        Err(err) => {
-            issue(errors, "@finder", err);
-            unreadable.insert("@finder".into());
-            return unreadable;
-        }
-    };
+    let with_finder = group.finder.is_some();
     #[cfg(target_os = "macos")]
-    if with_finder {
-        let scan = crate::finder::enrolled().and_then(|location| {
-            let location = location.context("The enrolled Finder account is unavailable")?;
+    if let Some(choice) = &group.finder {
+        let scan = choice.location().and_then(|location| {
             let mut scan =
-                desktop_sessions::bound_inventory(&location, "finder", device.is_some())?;
+                desktop_sessions::bound_inventory(&location, Some(choice), device.is_some())?;
             if device.is_some() {
                 // After a native card is removed, Desktop can retain its JSONL
                 // under a different UUID from the tombstone's wrapper. A prior
@@ -406,8 +439,7 @@ fn external_inventory(
                 desktop,
                 index,
             };
-            let mut scan =
-                desktop_sessions::bound_inventory(&location, "enrolled", device.is_some())?;
+            let mut scan = desktop_sessions::bound_inventory(&location, None, device.is_some())?;
             if !with_finder && device.is_none() {
                 let ids = desktop_sessions::library::prepared_ids(db, account)?;
                 scan.rows.retain(|row| ids.contains(&row.id));
@@ -726,7 +758,7 @@ struct Inspection<'a> {
 
 struct Run<'a> {
     db: &'a Connection,
-    accounts: Vec<String>,
+    group: Group,
     profiles: BTreeMap<String, Profile>,
     previous: BTreeMap<(String, String), Item>,
     results: Vec<Item>,
@@ -840,7 +872,7 @@ impl Run<'_> {
             .or_else(|| versions.as_ref().map(|v| v.versions[0].title.as_str()))
             .map(str::to_owned)
             .or_else(|| {
-                self.accounts.iter().find_map(|t| {
+                self.group.accounts.iter().find_map(|t| {
                     self.previous
                         .get(&(t.clone(), id.to_owned()))
                         .map(|v| v.title.clone())
@@ -864,6 +896,7 @@ impl Run<'_> {
             .unwrap_or(DEVICE);
         let mut path_errors = Vec::new();
         let routes = self
+            .group
             .accounts
             .iter()
             .map(|target| {
@@ -1060,7 +1093,8 @@ fn reconcile_group(
     automatic: bool,
     started: i64,
 ) -> Result<()> {
-    let (mut run, inventory) = scan(db, prior, None)?;
+    let group = Group::saved(db, prior.accounts)?;
+    let (mut run, inventory) = scan(db, prior.items, group, None)?;
     for (id, group) in &inventory {
         let inspected = run.inspect(id, group, true)?;
         run.apply(id, group, inspected)?;
@@ -1072,25 +1106,26 @@ fn reconcile_group(
 
 fn scan<'a>(
     db: &'a Connection,
-    prior: Status,
+    previous: Vec<Item>,
+    group: Group,
     selected: Option<&HashSet<String>>,
 ) -> Result<(Run<'a>, Inventory)> {
     let mut run = Run {
         db,
-        accounts: prior.accounts,
         profiles: BTreeMap::new(),
-        previous: prior
-            .items
+        previous: previous
             .into_iter()
+            .filter(|item| group.accounts.binary_search(&item.target).is_ok())
             .map(|i| ((i.target.clone(), i.id.clone()), i))
             .collect(),
+        group,
         results: vec![],
         errors: vec![],
         changes: vec![],
         unreadable_desktops: HashSet::new(),
     };
     let mut inventory = Inventory::new();
-    for id in &run.accounts {
+    for id in &run.group.accounts {
         let result = Profile::new(id, db).and_then(|profile| {
             managed_inventory(&profile, &mut inventory)?;
             Ok(profile)
@@ -1104,11 +1139,10 @@ fn scan<'a>(
     }
     if !run.profiles.is_empty() {
         let verified = run.profiles.keys().cloned().collect::<Vec<_>>();
-        let device = store::device(db)?;
         run.unreadable_desktops = external_inventory(
             db,
             &verified,
-            device.as_deref(),
+            &run.group,
             &mut inventory,
             &mut run.errors,
             selected,

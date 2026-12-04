@@ -126,11 +126,12 @@ pub(super) fn inventory(
     Ok(scan)
 }
 
-pub(super) fn resolve(account: &str, session: &Session) -> Result<Resolved> {
+pub(super) fn resolve(account: &str, source: &SyncSource) -> Result<Resolved> {
+    let session = &source.session;
     let check = || -> Result<()> {
         let origin = &session.origin;
         let location = if origin.source == "finder" {
-            crate::finder::enrolled()?.context(STALE)?
+            source.finder.as_ref().context(STALE)?.location()?
         } else {
             let desktop = crate::launch::desktop_profile_path(account)?;
             let index = crate::desktop_switch::index(account, &desktop)?.context(STALE)?;
