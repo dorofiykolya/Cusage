@@ -130,8 +130,8 @@ function readSidebar() {
   const errors = [];
   const rows = {};
   for (const row of document.querySelectorAll("#accounts [data-select]")) {
-    const ring = row.querySelector(".quota-ring");
-    const name = row.querySelector("strong");
+    const name = row.querySelector(".account-name");
+    const fullName = fixture.records.find(a => a.id === row.dataset.select).name;
     const box = row.getBoundingClientRect();
     const wrapper = row.closest(".account-row");
     const launch = wrapper.querySelector('button[data-ws-action="desktop"]');
@@ -139,29 +139,44 @@ function readSidebar() {
     if (row.contains(launch) || hitArea.left < box.right - 1 || hitArea.right > outer.right + 1 ||
         hitArea.top < outer.top - 1 || hitArea.bottom > outer.bottom + 1 || hitArea.width < 24 || hitArea.height < 24)
       errors.push([row.dataset.select,"overlapping, clipped or undersized Desktop button"]);
-    if (!launch.title.includes(name.textContent) || !launch.getAttribute("aria-label")?.includes(name.textContent))
+    if (!launch.title.includes(fullName) || !launch.getAttribute("aria-label")?.includes(fullName))
       errors.push([row.dataset.select,"Desktop button missing the account name"]);
-    if (name.scrollWidth > name.clientWidth && (getComputedStyle(name).textOverflow !== "ellipsis" ||
-        !row.title.includes(name.textContent) || !row.getAttribute("aria-label").includes(name.textContent)))
-      errors.push([row.dataset.select,"truncated name missing its full accessible name or tooltip"]);
-    for (const element of [ring, ...row.querySelectorAll(".quota-reading")]) {
+    if (name.title !== fullName || !row.getAttribute("aria-label")?.includes(fullName))
+      errors.push([row.dataset.select,"missing full accessible name or tooltip"]);
+    const parts = [...name.querySelectorAll(".account-local, .account-domain")];
+    const [local,domain] = parts.map(part => part.getBoundingClientRect());
+    const wrapped = !!domain && domain.top >= local.bottom - 1;
+    if (parts.length && (parts.length !== 2 || parts.map(n => n.textContent).join("") !== fullName ||
+        (!wrapped && domain.left < local.right - 1)))
+      errors.push([row.dataset.select,"overlapping or incomplete email"]);
+    for (const part of parts.length ? parts : [name]) {
+      if (part.scrollWidth > part.clientWidth + 1 || part.scrollHeight > part.clientHeight + 1)
+        errors.push([row.dataset.select,"account name does not fit",part.textContent]);
+    }
+    const readings = [...row.querySelectorAll(".quota-reading")];
+    for (const reading of readings) {
       const range = document.createRange();
-      range.selectNodeContents(element);
+      range.selectNodeContents(reading);
       for (const rect of range.getClientRects()) {
         if (rect.left < box.left - 1 || rect.right > box.right + 1 ||
             rect.top < box.top - 1 || rect.bottom > box.bottom + 1)
-          errors.push([row.dataset.select, element.className || element.tagName]);
+          errors.push([row.dataset.select, "quota outside its button",reading.textContent]);
       }
-      if (element.clientWidth && element.scrollWidth > element.clientWidth + 1)
-        errors.push([row.dataset.select,"horizontal clipping",element.textContent]);
+      if (reading.scrollWidth > reading.clientWidth + 1)
+        errors.push([row.dataset.select,"clipped quota",reading.textContent]);
     }
     rows[row.dataset.select] = {
-      level:ring.dataset.level, angle:parseFloat(ring.style.getPropertyValue("--quota-angle")) || 0,
-      label:row.getAttribute("aria-label"), name:name.textContent,
-      values:[...row.querySelectorAll(".quota-reading b")].map(n => n.textContent)
+      name:fullName, label:row.getAttribute("aria-label"), parts:parts.map(n => n.textContent), wrapped,
+      values:readings.map(reading => reading.querySelector("b").textContent),
+      bars:readings.map(reading => {
+        const track = reading.querySelector(".quota-track");
+        const fill = track.querySelector("i");
+        return {level:reading.dataset.level, width:track.getBoundingClientRect().width,
+          fill:fill?.getBoundingClientRect().width || 0, decorative:!!track.closest('[aria-hidden="true"]')};
+      })
     };
   }
-  return {rows, errors, full:format.format(1), decimal:format.format(0.805), zero:format.format(0),
+  return {rows, errors, full:format.format(1), decimal:format.format(0.805), tiny:format.format(0.001), zero:format.format(0),
     waiting:CusageI18n.t("waiting"), ended:CusageI18n.t("ended"),
     overflow:document.documentElement.scrollWidth - window.innerWidth};
 }
@@ -699,7 +714,7 @@ test("the sidebar launches the named Desktop profile by keyboard without losing 
   await waitFor('typeof fixture.finishLaunch === "function"');
   // A fresh quota changes the live sidebar DOM while the native app is still starting.
   await evaluate('fixture.records[1].windows[1].used_percent = 95; fixture.poll()');
-  await waitFor(`document.querySelector('[data-select="medium"] .quota-ring').dataset.level === "low"`);
+  await waitFor(`!!document.querySelector('[data-select="medium"] .quota-reading[data-level="low"]')`);
   assert.ok(await evaluate(`document.activeElement === ${launchButton}`));
   assert.equal(await evaluate(`${launchButton}.getAttribute("aria-busy")`),"true");
   await press("Enter","Enter",13);
@@ -808,19 +823,20 @@ test("dark quota bars follow the sidebar thresholds on a darker workspace", asyn
   await evaluate(`const windows = fixture.records[1].windows;
     windows[0].used_percent = 54;
     windows[1].used_percent = 55;
+    fixture.records.find(a => a.id === "low").windows[1].used_percent = 85;
     windows.push({...windows[1],key:"seven_day_sonnet",used_percent:85},
                  {...windows[1],key:"seven_day_opus",reset_at:1});
     fixture.poll()`);
   await evaluate(`document.querySelector('[data-select="medium"]').click()`);
   await waitFor(`document.documentElement.dataset.theme === "dark" && document.querySelectorAll(".meter").length === 4`);
   const samples = await evaluate(`Array.from(document.querySelectorAll(".meter progress"), bar => {
-    const ring = document.querySelector('.quota-ring[data-level="' + bar.dataset.level + '"]');
-    return [bar.value,bar.dataset.level,getComputedStyle(bar).color,getComputedStyle(ring,"::before").backgroundImage,getComputedStyle(bar).backgroundColor];
+    const fill = document.querySelector('.quota-reading[data-level="' + bar.dataset.level + '"] .quota-track i');
+    return [bar.value,bar.dataset.level,getComputedStyle(bar).color,getComputedStyle(fill).backgroundColor,getComputedStyle(bar).backgroundColor];
   })`);
   assert.deepEqual(samples.map(([value,level]) => [value,level]), [[46,"high"],[45,"medium"],[15,"low"]]);
   assert.equal(new Set(samples.map(sample => sample[2])).size,3);
-  for (const [,level,fill,ring,track] of samples) {
-    assert.ok(ring.includes(fill),level + " fill must match its ring");
+  for (const [,level,fill,sidebarFill,track] of samples) {
+    assert.equal(sidebarFill,fill,level + " uses the same fill in the account list and detail view");
     assertContrast(fill,track,3,level + " quota fill against its track");
     const channels = fill.match(/\d+/g).map(Number);
     assert.ok(Math.max(...channels) > Math.min(...channels),level + " fill must have color");
@@ -1006,9 +1022,15 @@ test("desktop zoom works without accounts and the focused menu picker stays reac
   assert.deepEqual(await evaluate("fixtureErrors"),[]);
 });
 
-test("sidebar rings, narrow translated layouts, and keyboard state across polls", {timeout:45000}, async t => {
+test("sidebar shows both quotas, accessible names and bounded account rows across translated layouts", {timeout:45000}, async t => {
   const {send,evaluate,waitFor,openMenu,clickVisible} = await openDashboard(t);
   await clickVisible('[data-select="long"]');
+  await evaluate(`fixture.records[1].name = "marta+studio@northshore-mail.example.test";
+    fixture.records[5].name = "hi@ox.test";
+    fixture.records[3].name = "long-alias-".repeat(5) + "user@" + "regional-support-domain.".repeat(5) + "example.test";
+    fixture.records[2].windows[1].used_percent = 99.9; fixture.poll()`);
+  await waitFor(`document.querySelector('[data-select="medium"] .account-domain')?.textContent === "@northshore-mail.example.test"`);
+  assert.equal(await evaluate('document.querySelectorAll("#accounts ul > li.account-row").length'),6);
   const addInsets = await evaluate(`(() => {
     const button = document.querySelector('#add').getBoundingClientRect();
     const mark = document.querySelector('#add .plus-mark').getBoundingClientRect();
@@ -1017,36 +1039,54 @@ test("sidebar rings, narrow translated layouts, and keyboard state across polls"
   assert.equal(addInsets[0], addInsets[1]);
   assert.equal(addInsets[2], addInsets[3]);
   await openMenu();
-  for (const width of [320,590,800]) {
+  const wrapStates = new Set();
+  for (const width of [295,590,800]) {
     await send("Emulation.setDeviceMetricsOverride",{width,height:760,deviceScaleFactor:1,mobile:false});
     for (const language of ["en","es","pt","it","de","uk","fr"]) {
       await evaluate(`(() => { const input = document.querySelector("#language-choice");
         input.value = "${language}"; input.dispatchEvent(new Event("change")); })()`);
       await waitFor(`document.documentElement.lang === "${language}" && !document.querySelector("#language-choice").disabled`);
       const snapshot = await evaluate(`(${readSidebar})()`);
-      const {rows,errors,full,decimal,zero,waiting,ended,overflow} = snapshot;
+      const {rows,errors,full,decimal,tiny,zero,waiting,ended,overflow} = snapshot;
       const layout = language + " at " + width + "px";
       assert.deepEqual(errors,[],layout);
       assert.ok(overflow <= 1,layout + " page overflow " + overflow);
       assert.deepEqual(rows.long.values,[decimal,full]);
       assert.ok(rows.long.label.startsWith(rows.long.name));
-      assert.deepEqual(rows.low.values[0],zero);
+      assert.deepEqual(rows.medium.parts,["marta+studio","@northshore-mail.example.test"]);
+      wrapStates.add(rows.medium.wrapped);
+      assert.deepEqual(rows.partial.parts,["hi","@ox.test"]);
+      assert.equal(rows.partial.wrapped,false,layout + " short email stays on one line");
+      assert.equal(rows.missing.wrapped,true,layout + " long email wraps at the domain");
+      assert.deepEqual(rows.low.values,[zero,tiny]);
       assert.ok(rows.expired.label.includes(ended));
       assert.ok(rows.missing.label.includes(waiting));
       assert.deepEqual(rows.expired.values,["—","—"]);
       assert.deepEqual(rows.missing.values,["—","—"]);
       assert.equal(rows.partial.values[0],"—");
-      for (const [id,level,remaining] of [["long","high",80.5],["medium","medium",30],["low","low",0],
-        ["partial","medium",45],["expired","unknown",0],["missing","unknown",0]]) {
-        assert.equal(rows[id].level,level,layout + " " + id);
-        assert.ok(Math.abs(rows[id].angle - remaining*3.6) < 0.01,layout + " " + id);
+      const expected = {
+        long:[["high",80.5],["high",100]], medium:[["high",55],["medium",30]], low:[["low",0],["low",0.1]],
+        partial:[["unknown",0],["medium",45]], expired:[["unknown",0],["unknown",0]],
+        missing:[["unknown",0],["unknown",0]]
+      };
+      for (const [id,periods] of Object.entries(expected)) {
+        assert.equal(rows[id].bars.length,2);
+        for (const [index,[level,remaining]] of periods.entries()) {
+          const bar = rows[id].bars[index];
+          const label = layout + " " + id + " period " + index;
+          assert.equal(bar.level,level,label);
+          assert.ok(bar.decorative && bar.width > 0,label);
+          assert.ok(Math.abs(bar.fill - bar.width * remaining / 100) < 2,label + " inaccurate fill " + bar.fill);
+          assert.equal(bar.fill > 0,remaining > 0,label + " tiny positive and zero quotas stay distinct");
+        }
       }
     }
   }
+  assert.equal(wrapStates.size,2,"the same address wraps or fits on one line as the sidebar width changes");
   await clickVisible("#app-menu-back");
   await evaluate(`document.querySelector('[data-select="medium"]').focus();
     fixture.records[1].windows[1].used_percent = 95; fixture.poll()`);
-  await waitFor(`document.querySelector('[data-select="medium"] .quota-ring').dataset.level === "low"`);
+  await waitFor(`!!document.querySelector('[data-select="medium"] .quota-reading[data-level="low"]')`);
   assert.equal(await evaluate("document.activeElement.dataset.select"),"medium");
   await evaluate(`document.querySelector('[data-page="settings"]').click();
     const input = document.querySelector("#account-name");
@@ -1097,6 +1137,9 @@ test("compact sidebar gives accounts the available height and keeps sync and the
   }
   await evaluate(`const filter = document.querySelector("#search"); filter.value = "team-member-27"; filter.dispatchEvent(new Event("input"))`);
   await waitFor('document.querySelector("#account-count").textContent === "1 / 34" && document.querySelectorAll("#accounts [data-select]").length === 1');
+  await evaluate('filter.value = "unmatched@example.test"; filter.dispatchEvent(new Event("input"))');
+  await waitFor('document.querySelector("#account-count").textContent === "0 / 34" && document.querySelector("#accounts .rail-note")?.textContent === CusageI18n.t("noMatch")');
+  assert.equal(await evaluate('document.querySelector("#accounts .account-group")'),null);
   await evaluate('filter.value = ""; filter.dispatchEvent(new Event("input"))');
   await waitFor('document.querySelector("#account-count").textContent === "34"');
   // A regular rail, the narrowest two-column rail and a native 590px window at 200% zoom.
@@ -1227,7 +1270,7 @@ test("CLI menu opens in the workspace and preserves the account across polls, tr
     [false,false,false,true,"none"]);
 
   await evaluate(`fixture.records[1].windows[0].used_percent = 100; fixture.poll()`);
-  await waitFor(`document.querySelector('[data-select="medium"] .quota-ring').dataset.level === "low"`);
+  await waitFor(`!!document.querySelector('[data-select="medium"] .quota-reading[data-level="low"]')`);
   assert.ok(await evaluate(`${guideActive} && ${commands}.includes("cusage watch medium --interval 5")`));
   await openMenu();
   await evaluate(`const language = document.querySelector("#language-choice");

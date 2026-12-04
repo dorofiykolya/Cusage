@@ -85,6 +85,14 @@ function quotaReading(window) {
   return {left:null, status:t(expired ? 'ended' : 'waiting')};
 }
 
+function sidebarName(name) {
+  const address = /^([^@\s]+)(@[^@\s]+)$/.exec(name);
+  const text = address
+    ? `<span class="account-local">${html(address[1])}</span><span class="account-domain">${html(address[2])}</span>`
+    : html(name);
+  return `<strong class="account-name" title="${html(name)}" dir="auto">${text}</strong>`;
+}
+
 function sidebarAccount(account, selected) {
   const windows = account.windows || [];
   const width = lang() === 'uk' ? 'short' : 'narrow';
@@ -95,21 +103,20 @@ function sidebarAccount(account, selected) {
     const window = windows.find(w => w.key === period.key);
     return { ...period, ...quotaReading(window) };
   });
-  const available = periods.filter(p => p.left !== null);
-  const limiting = available.sort((a, b) => a.left - b.left)[0];
-  const ring = limiting
-    ? `<span class="quota-ring" data-level="${quotaLevel(limiting.left)}" style="--quota-angle:${limiting.left * 3.6}deg" aria-hidden="true">${html(limiting.short)}</span>`
-    : '<span class="quota-ring" data-level="unknown" aria-hidden="true">–</span>';
-  const readings = periods.map(p => `<span class="quota-reading"><span>${html(p.short)}</span> <b>${p.left === null ? '—' : html(percent(p.left))}</b></span>`).join('');
+  const readings = periods.map(({short, left, status}) => {
+    const level = left === null ? 'unknown' : quotaLevel(left);
+    const fill = left > 0 ? `<i style="width:${left}%"></i>` : '';
+    return `<span class="quota-reading" data-level="${level}"><span>${html(short)}</span><b>${left === null ? '—' : html(status)}</b><span class="quota-track" aria-hidden="true">${fill}</span></span>`;
+  }).join('');
   const text = t('sidebarRemaining', {values: periods.map(p => `${p.title} ${p.status}`).join(', ')});
   const description = html(`${account.name}. ${text}`);
   const id = html(account.id);
-  return `<div class="account-row" id="account-row-${id}" data-ws-section="${id}">
+  return `<li class="account-row" id="account-row-${id}" data-ws-section="${id}">
     <button type="button" class="account" data-select="${id}" aria-label="${description}" title="${description}" ${selected ? 'aria-current="page"' : ''}>
-      ${ring}<span class="account-text"><strong>${html(account.name)}</strong><span class="quota-readings" aria-hidden="true">${readings}</span></span>
+      ${sidebarName(account.name)}<span class="quota-readings" aria-hidden="true">${readings}</span>
     </button>
     ${CusageWorkspaces.sidebarButton(account)}
-  </div>`;
+  </li>`;
 }
 
 function renderAccounts() {
@@ -120,8 +127,10 @@ function renderAccounts() {
   const total = accounts.length.toLocaleString(lang());
   const visibleCount = term ? `${rows.length.toLocaleString(lang())} / ${total}` : total;
   if (loaded && count.textContent !== visibleCount) count.textContent = visibleCount;
-  const markup = rows.map(account => sidebarAccount(account, $('#content').hidden === false && page !== 'add' && account.id === selectedId)).join('')
-    || `<p class="rail-note">${term ? t('noMatch') : t('emptyList')}</p>`;
+  const showSelection = !$('#content').hidden && page !== 'add';
+  const markup = rows.length
+    ? `<ul class="account-group" role="list">${rows.map(account => sidebarAccount(account, showSelection && account.id === selectedId)).join('')}</ul>`
+    : `<p class="rail-note">${term ? t('noMatch') : t('emptyList')}</p>`;
   if (list._markup === markup) return;
   const focused = document.activeElement;
   const focusedRow = focused?.closest('.account-row');

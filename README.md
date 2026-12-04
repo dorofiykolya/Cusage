@@ -89,7 +89,7 @@ Cusage removes the local account, its imported chat library, saved quota and bil
 
 Expand a five-hour or weekly window to compare the share of the period elapsed with the share of quota used at the last reading. For example, halfway through a week you might already have used 65% of the weekly quota. The comparison also appears in `cusage show <id>` when the reset time is known and still ahead.
 
-The ring beside each account shows its lowest known remaining quota. Its center identifies the period. The two figures under the name show both windows. Green, amber and coral indicate above 45%, up to 45%, and up to 15% remaining. In dark mode, each progress bar uses the same colors for the quota remaining in its own window. A dashed ring means neither window has a current percentage.
+The two bars under each account name show how much of the five-hour and weekly quotas remains. Each bar is green above 45%, amber above 15% through 45%, and coral at 15% or less. A dash means the current reading for that period is unavailable. A value of 0% means the quota is exhausted.
 
 The collector recognizes English labels on personal subscription pages. Workspace names, account identifiers and amounts shown by Claude keep their original spelling. Open **Menu** and use the globe to choose English, Spanish, Portuguese, Italian, German, Ukrainian or French. The theme selector in the same menu switches between system, light and dark themes. [Claude usage limits](https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work) · [Subscription invoices](https://support.claude.com/en/articles/16607638-understanding-your-pro-max-or-ultra-plan-invoices)
 
