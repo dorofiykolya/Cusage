@@ -85,7 +85,9 @@ The collector recognizes English labels on personal subscription pages. Workspac
 
 ## Open Claude with the selected account
 
-Select the account in the sidebar and open **Overview → Workspace**.
+Click the window-and-arrow button at the right of an account in the sidebar to open its Claude Desktop profile. You can keep another account’s settings or the sync history open in Cusage.
+
+For the other launch options, select the account and open **Overview → Workspace**.
 
 - **Open Claude** opens or activates a Claude Desktop profile dedicated to that Cusage account on supported installations. On first use, sign in with the account shown in Cusage.
 - **Open in browser** opens Claude in a separate, saved Chrome, Edge or Chromium profile for the account. Cusage also uses this route when it cannot launch a supported isolated Desktop installation.
@@ -177,7 +179,7 @@ cusage chats code continue work personal SESSION_ID
 
 ### Sync all local Code chats between subscriptions
 
-Open **Sync → Accounts and schedule**. Choose the Code accounts that should share chats, or use **Select all accounts**. A group needs two profiles and at least one connected Cusage account. On macOS you can pair a single Cusage account with **Claude Desktop from Finder**. Save the group and sync all chats. To import other local terminal, VS Code and Desktop sessions, enable the additional local source.
+Open **Sync → Accounts and schedule**. Choose the Code accounts that should share chats, or use **Select all accounts**. A group needs two profiles and at least one connected Cusage account. On macOS you can pair a single Cusage account with **Claude Desktop from Finder**. Save the group and sync all chats. Under **Import and schedule**, you can include other local terminal, VS Code and Desktop sessions or turn on automatic sync.
 
 ![Select all connected accounts and set the schedule](ui/guide-images/en/sync-setup.webp)
 
