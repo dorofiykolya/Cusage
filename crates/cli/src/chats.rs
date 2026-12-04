@@ -147,13 +147,14 @@ fn desktop_sessions_for(
     }
 }
 
-fn desktop_issue<'a>(code: &str, l: &'a Catalog) -> &'a str {
+pub(crate) fn desktop_issue<'a>(code: &str, l: &'a Catalog) -> &'a str {
     l.text(match code {
         "missing" => "desktop_missing",
         "split" => "desktop_split",
         "unsupported" => "desktop_unsupported",
         "ambiguous" => "desktop_ambiguous",
         "active" => "desktop_active",
+        "conflict" => "sync_conflict",
         _ => "desktop_unavailable",
     })
 }

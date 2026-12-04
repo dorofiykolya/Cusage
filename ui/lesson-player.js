@@ -33,7 +33,7 @@ window.CusageLessons = (() => {
     const command = name => find(`[data-lp="${name}"]`);
     const steps = lesson.steps;
     const last = steps.length - 1;
-    const params = () => ({sessions:t('launcherReadPeers'), launchers:t('launcherTitle'), sync:t('syncMenu'), preview:t('syncPreview'), apply:t('previewApply'), signIn:t('authSignIn')});
+    const params = () => ({sessions:t('launcherReadPeers'), launchers:t('launcherTitle'), sync:t('syncMenu'), catalog:t('catalogOpen'), preview:t('syncPreview'), apply:t('previewApply'), signIn:t('authSignIn')});
     const stepLabel = () => t('lessonStep',{n:index+1,total:steps.length});
     function platform() {
       const launchers = document.getElementById('open-launchers');

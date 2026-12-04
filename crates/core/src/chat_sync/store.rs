@@ -19,6 +19,16 @@ pub(super) fn open() -> Result<Connection> {
         CREATE TABLE IF NOT EXISTS code_sync_ready (
             target TEXT NOT NULL REFERENCES code_sync_accounts(account) ON DELETE CASCADE,
             id TEXT NOT NULL, PRIMARY KEY(target,id));
+        CREATE TABLE IF NOT EXISTS code_manual_sidebar (
+            target TEXT NOT NULL, id TEXT NOT NULL, namespace TEXT NOT NULL, hash BLOB NOT NULL,
+            PRIMARY KEY(target,id));
+        CREATE TABLE IF NOT EXISTS code_manual_restart (
+            target TEXT PRIMARY KEY, pending_count INTEGER NOT NULL, migration INTEGER NOT NULL);
+        CREATE TRIGGER IF NOT EXISTS finish_manual_restart AFTER DELETE ON code_manual_sidebar
+            WHEN NOT EXISTS (SELECT 1 FROM code_manual_sidebar WHERE target=OLD.target)
+            BEGIN DELETE FROM code_manual_restart WHERE target=OLD.target; END;
+        CREATE TRIGGER IF NOT EXISTS forget_manual_sidebar AFTER DELETE ON accounts
+            BEGIN DELETE FROM code_manual_sidebar WHERE target=OLD.id; END;
         CREATE TABLE IF NOT EXISTS code_sync_seen (
             target TEXT REFERENCES accounts(id) ON DELETE CASCADE, id TEXT NOT NULL,
             PRIMARY KEY(target,id));
@@ -94,7 +104,10 @@ pub(super) fn read(db: &Connection) -> Result<Status> {
         .collect::<rusqlite::Result<_>>()?;
     let finder = crate::finder::member(db)?;
     let mut pending = db.prepare_cached(
-        "SELECT target,pending_count,migration FROM code_sync_sidebar_actions ORDER BY target",
+        "SELECT target,MAX(pending_count),MAX(migration) FROM (
+            SELECT target,pending_count,migration FROM code_sync_sidebar_actions
+            UNION ALL SELECT target,pending_count,migration FROM code_manual_restart
+        ) GROUP BY target ORDER BY target",
     )?;
     let pending_restarts = pending
         .query_map([], |r| {

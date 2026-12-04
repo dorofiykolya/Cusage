@@ -5,6 +5,21 @@ use cusage_core::{chat_schedule, chats::sync};
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// List local Code conversations and all places where each one was found.
+    Catalog {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Preview a one-time transfer as JSON. To apply it, repeat with its receipt.
+    Transfer {
+        #[arg(value_name = "CHAT_ID", required = true)]
+        chats: Vec<String>,
+        /// Destination account ID or @finder on macOS. May be repeated.
+        #[arg(long = "to", value_name = "DESTINATION", required = true)]
+        targets: Vec<String>,
+        #[arg(long, value_name = "RECEIPT")]
+        confirm: Option<String>,
+    },
     Status {
         #[arg(long)]
         json: bool,
@@ -216,6 +231,48 @@ fn display(view: chat_schedule::View, json: bool, l: &Catalog) -> Result<()> {
 
 pub fn run(command: Command, l: &Catalog) -> Result<()> {
     match command {
+        Command::Catalog { json } => {
+            let catalog = sync::catalog()?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&catalog)?);
+            } else {
+                for chat in catalog.chats {
+                    let fields = [
+                        chat.id,
+                        chat.title,
+                        chat.sources.join(", "),
+                        chat.unavailable
+                            .map(|code| crate::chats::desktop_issue(code, l))
+                            .unwrap_or_default()
+                            .to_owned(),
+                    ];
+                    println!("{}", fields.join("  ").replace(char::is_control, " "));
+                }
+                for issue in catalog.errors {
+                    eprintln!(
+                        "{}  {}",
+                        profile_name(&issue.source, l),
+                        l.native_message(&issue.detail)
+                            .replace(char::is_control, " ")
+                    );
+                }
+            }
+            Ok(())
+        }
+        Command::Transfer {
+            chats,
+            targets,
+            confirm,
+        } => {
+            let report = match confirm {
+                Some(receipt) => {
+                    serde_json::to_string_pretty(&sync::apply_catalog(&chats, &targets, &receipt)?)?
+                }
+                None => serde_json::to_string_pretty(&sync::preview_catalog(&chats, &targets)?)?,
+            };
+            println!("{report}");
+            Ok(())
+        }
         Command::Configure {
             mut accounts,
             all,
@@ -296,6 +353,16 @@ pub fn run(command: Command, l: &Catalog) -> Result<()> {
 mod tests {
     use crate::Cli;
     use clap::{error::ErrorKind, Parser};
+
+    #[test]
+    fn transfer_requires_chats_and_explicit_destinations() {
+        let transfer = ["cusage", "chats", "code", "sync", "transfer"];
+        let parse = |args: &[&str]| Cli::try_parse_from([&transfer[..], args].concat());
+        assert!(parse(&["first", "second", "--to", "work", "--to", "@finder"]).is_ok());
+        assert!(parse(&["first", "--to", "work", "--confirm", "review"]).is_ok());
+        assert!(parse(&["first"]).is_err());
+        assert!(parse(&["--to", "work"]).is_err());
+    }
 
     #[test]
     fn finder_opt_in_and_opt_out_are_explicit_and_mutually_exclusive() {

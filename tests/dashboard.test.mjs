@@ -1391,10 +1391,12 @@ test("sync settings group profiles and preferences and keep the focused checkbox
     fixture.poll()`);
   await clickVisible("#open-sync");
   await waitFor('document.querySelectorAll(".sync-profiles [data-sync-account]").length === 26');
+  assert.ok(await evaluate('!document.querySelector("#sync-settings").open && document.querySelector("#sync-pick").checkVisibility()'));
+  await clickVisible("#sync-settings summary");
   assert.ok(await evaluate(`document.querySelector("#sync-configuration > details#sync-settings").open &&
     [".sync-accounts","#sync-finder","#sync-select-all"].every(sel=>document.querySelector("fieldset.sync-profiles "+sel)?.checkVisibility()) &&
     ["#sync-device","#sync-auto"].every(sel=>document.querySelector("fieldset.sync-preferences "+sel)?.checkVisibility()) &&
-    document.querySelector("#sync-configuration > .sync-actions #sync-run")?.disabled &&
+    document.querySelector("#sync-settings .sync-actions #sync-run")?.disabled &&
     document.getElementById("sync-run").getAttribute("aria-describedby")?.split(/\\s+/).includes("sync-minimum") &&
     document.getElementById("sync-minimum").checkVisibility()`));
   for (const width of [1100,704,320]) {
@@ -1436,7 +1438,7 @@ test("sync settings group profiles and preferences and keep the focused checkbox
   assert.ok(await evaluate(selected(2)),"device history and scheduling are preferences, not profiles");
   await clickVisible("#sync-settings summary");
   assert.ok(await evaluate(`!document.getElementById("sync-settings").open &&
-    ["#sync-save","#sync-run"].every(sel=>document.querySelector(sel)?.checkVisibility())`));
+    ["#sync-save","#sync-run"].every(sel=>!document.querySelector(sel)?.checkVisibility())`));
   assert.deepEqual(await evaluate('fixtureErrors'),[]);
 });
 
@@ -1570,7 +1572,8 @@ test("syncs all Code chats only between chosen accounts and shows a verified des
       return structuredClone(fixture.sync);
     };`);
   await click('#chat-sync');
-  await waitFor('document.querySelector("#sync-settings")?.open');
+  await waitFor('!!document.querySelector("#sync-settings")');
+  await click("#sync-settings summary");
   assert.equal(await evaluate('document.querySelector("#sync-auto").checked'),false);
   assert.equal(await evaluate('document.querySelector("#sync-device").checked'),false);
   await click('[data-sync-account="medium"]');
@@ -1634,283 +1637,150 @@ test("syncs all Code chats only between chosen accounts and shows a verified des
 const reviewFirst = "11111111-1111-4111-8111-111111111111";
 const reviewSecond = "22222222-2222-4222-8222-222222222222";
 
-function installSyncReviewFixture(first,second) {
-  fixture.sync = {accounts:["low","medium"], automatic:false, include_device:false, items:[], errors:[],
-    finder:{available:true,enabled:true,email:"home@example.test"}};
-  // Identical titles are common. The third profile needs a different change for the same chat.
-  fixture.codeData = [first,second].map(id => ({id,title:"<img> Notes",project:"/demo"}));
-  const routes = [
-    {id:first,title:"<img> Notes",source:"medium",target:"low",state:"copied"},
-    {id:first,title:"<img> Notes",source:"medium",target:"medium",state:"current"},
-    {id:first,title:"<img> Notes",source:"medium",target:"@finder",state:"sidebar"},
-    {id:second,title:"<img> Notes",source:"low",target:"medium",state:"updated"}
+function installSyncReviewFixture(first, second) {
+  fixture.sync = {accounts:[], automatic:false, include_device:false, items:[], errors:[],
+    finder:{available:true,enabled:false,email:"home@example.test"}};
+  fixture.catalog = [
+    {id:first, title:"<img> Notes",sources:["medium","@finder-history","@launcher:Atlas"],modified_at:1700000000},
+    {id:second,title:"<img> Notes",sources:["@finder","@device"],modified_at:1699999990},
+    {id:"incomplete",title:"Unfinished",sources:["@finder"],unavailable:"missing",modified_at:1699999980}
   ];
+  fixture.codeData = fixture.catalog.slice(0,2).map(({id,title}) => ({id,title,project:"/demo"}));
+  fixture.catalogErrors = [];
   fixture.previewNumber = 0;
   const normal = __TAURI__.core.invoke;
   __TAURI__.core.invoke = async (command,args) => {
     const {action,params} = args || {};
-    if (!["code_chat_sync_preview","code_chat_sync_apply_preview","code_chat_sync_configure"].includes(action)) return normal(command,args);
+    if (!["code_chat_sync_catalog","code_chat_catalog_preview","code_chat_catalog_apply"].includes(action)) return normal(command,args);
     fixture.calls.push({action,params});
-    if (action === "code_chat_sync_configure") {
-      if (fixture.configureError) throw new Error(fixture.configureError);
-      const {include_finder,...preferences} = params;
-      Object.assign(fixture.sync,preferences);
-      if (typeof include_finder === "boolean") fixture.sync.finder.enabled = include_finder;
-      return structuredClone(fixture.sync);
+    if (action === "code_chat_sync_catalog") {
+      if (fixture.catalogError) throw new Error(fixture.catalogError);
+      return structuredClone({chats:fixture.catalog,errors:fixture.catalogErrors});
     }
-    if (action === "code_chat_sync_preview") {
-      if (fixture.holdPreview) await new Promise(resolve => {fixture.releasePreview=resolve;});
+    const items = params.ids.flatMap(id=>params.targets.map(target=>({
+      id,target,title:"<img> Notes",source:id===first ? "medium":"@device",
+      state:target === "medium" ? "current" : id === first ? "copied" : "updated"
+    })));
+    if (action === "code_chat_catalog_preview") {
       if (fixture.previewError) throw new Error(fixture.previewError);
-      const accounts = params.group?.accounts ?? fixture.sync.accounts;
-      const finder = params.group?.include_finder ?? fixture.sync.finder.enabled;
-      return {receipt:"review-" + ++fixture.previewNumber,
-        items:routes.filter(r => (!params.ids || params.ids.includes(r.id)) &&
-          accounts.includes(r.source) && (r.target === "@finder" ? finder : accounts.includes(r.target))), errors:[]};
+      return {receipt:"review-" + ++fixture.previewNumber,items,errors:[]};
     }
     if (fixture.stale) return {stale:true};
-    fixture.sync.items = routes.filter(r => params.ids.includes(r.id));
-    if (fixture.partialError) {
-      fixture.sync.items = fixture.sync.items.map(r => ({...r,state:"pending"}));
-      fixture.sync.errors = [{source:"@finder", detail:fixture.partialError}];
-    }
-    fixture.sync.last_run = 1700000000;
-    return structuredClone(fixture.sync);
+    if (fixture.partialError) return {items:items.map(r=>({...r,state:"pending"})),errors:[{source:"@finder",detail:fixture.partialError}],pending_restarts:[]};
+    return {items,errors:[],pending_restarts:[]};
   };
 }
 
 async function reviewFixture(t) {
   const browser = await openChats(t,true);
   await browser.evaluate(`(${installSyncReviewFixture})(${JSON.stringify(reviewFirst)},${JSON.stringify(reviewSecond)})`);
-  return browser;
+  async function choose() {
+    await browser.clickVisible("#open-sync");
+    await browser.waitFor('document.querySelector("#sync-pick")?.disabled === false');
+    await browser.clickVisible("#sync-pick");
+    await browser.waitFor('document.querySelector("#sync-preview-filter")?.checkVisibility()');
+  }
+  return {...browser,choose};
 }
 
-test("sync preview shows selected chat routes, cancels without writes, and applies only the reviewed IDs", async t => {
-  const {evaluate,send,clickVisible,waitFor,last} = await reviewFixture(t);
-  await clickVisible("#open-sync");
-  await waitFor('document.querySelector("#sync-pick")?.disabled === false');
-  await clickVisible("#sync-pick");
-  const first = `[data-preview-id="${reviewFirst}"]`;
-  await waitFor(`document.querySelector(${JSON.stringify(first)})?.checkVisibility()`);
-  assert.deepEqual(await last("code_chat_sync_preview"),{});
-  assert.equal(await evaluate('document.querySelectorAll("[data-preview-id]").length'),2);
-  assert.equal(await evaluate('document.querySelector("#sync-preview").disabled'),true);
-  await clickVisible(first);
-  await clickVisible("#sync-preview");
-  await waitFor('document.querySelectorAll("[data-preview-route]").length === 3');
-  assert.deepEqual(await last("code_chat_sync_preview"),{ids:[reviewFirst]});
-  const review = await evaluate('document.getElementById("sync-preview-panel").innerText');
-  assert.match(review,/source@example.test/);
-  assert.match(review,/target@example.test/);
-  assert.match(review,/Finder/);
-  assert.match(review,/<img> Notes/);
-  const diffText = (state,key) => evaluate(`document.querySelector('[data-preview-route][data-state="${state}"]').innerText.includes(CusageI18n.t("${key}"))`);
-  assert.ok(await diffText("copied","previewAdd"));
-  assert.ok(await diffText("current","syncNoChanges"));
-  assert.ok(await diffText("sidebar","previewSidebar"));
-  assert.equal(await evaluate('document.querySelectorAll("#sync-preview-panel img").length'),0);
-  await send("Emulation.setDeviceMetricsOverride",{width:320,height:740,deviceScaleFactor:1,mobile:false});
-  for (const language of ["uk","de","fr","es","it","pt","en"]) {
-    await evaluate(`{
-      const input = document.getElementById("language-choice");
-      input.value=${JSON.stringify(language)}; input.dispatchEvent(new Event("change",{bubbles:true}));
-    }`);
-    await waitFor(`document.documentElement.lang === ${JSON.stringify(language)} && !document.getElementById("language-choice").disabled`);
-    assert.ok(await diffText("copied","previewAdd"),language);
-    assert.ok(await evaluate(`document.documentElement.scrollWidth <= innerWidth &&
-      [...document.querySelectorAll("#sync-preview-panel button, [data-preview-route]")].every(el => {
-        const rect=el.getBoundingClientRect();
-        return el.scrollWidth <= el.clientWidth+1 && rect.left>=-1 && rect.right<=innerWidth+1;
-      })`),language);
-  }
-  await clickVisible("#sync-preview-close");
-  for (const action of ["code_chat_sync_configure","code_chat_sync_run","code_chat_sync_apply_preview"])
-    assert.equal(await last(action),undefined);
-  assert.equal(await evaluate('fixture.sync.last_run'),undefined);
+const chatChoice = id => `[data-preview-id="${id}"]`;
+const recipient = id => `[data-preview-target="${id}"]`;
 
-  if (!await evaluate('document.querySelector("#sync-settings").open')) await clickVisible("#sync-settings summary");
-  await clickVisible("#sync-auto");
-  await clickVisible("#sync-pick");
-  const second = `[data-preview-id="${reviewSecond}"]`;
-  await waitFor(`document.querySelector(${JSON.stringify(second)})?.checkVisibility()`);
-  await clickVisible(second);
+test("one catalog lists the sources of each chat independently of Finder, recipients and group settings", async t => {
+  const {evaluate,clickVisible,last,choose,waitFor} = await reviewFixture(t);
+  await choose();
+  const ids = () => evaluate('[...document.querySelectorAll("[data-preview-id]")].map(el=>el.dataset.previewId)');
+  assert.deepEqual((await ids()).sort(),[reviewFirst,reviewSecond,"incomplete"].sort());
+  assert.equal(await evaluate('document.querySelector("[data-preview-id=incomplete]").disabled'),true);
+  const content = await evaluate('document.querySelector("#sync-preview-panel").innerText');
+  assert.match(content,/Atlas/);
+  assert.match(content,/source@example.test/);
+  assert.match(content,/Finder/);
+  assert.match(content,/<img> Notes/);
+  assert.equal(await evaluate('document.querySelectorAll("#sync-preview-panel img").length'),0);
+  await clickVisible(chatChoice(reviewFirst));
+  assert.ok(await evaluate('document.querySelector("#sync-preview").disabled'));
+  for (const id of ["@finder","low","@finder"]) await clickVisible(recipient(id));
+  assert.deepEqual((await ids()).sort(),[reviewFirst,reviewSecond,"incomplete"].sort());
+  assert.equal(await evaluate('fixture.calls.filter(c=>c.action==="code_chat_sync_catalog").length'),1);
   await clickVisible("#sync-preview");
   await waitFor('document.querySelector("#sync-apply")?.disabled === false');
+  assert.deepEqual(await last("code_chat_catalog_preview"),{ids:[reviewFirst],targets:["low"]});
   assert.equal(await evaluate('document.querySelectorAll("[data-preview-route]").length'),1);
-  assert.ok(await diffText("updated","previewUpdate"));
-  assert.deepEqual(await last("code_chat_sync_preview"),{ids:[reviewSecond]});
-  const receipt = await evaluate('"review-" + fixture.previewNumber');
-  await clickVisible("#sync-apply");
-  await waitFor('fixture.sync.last_run === 1700000000');
-  assert.deepEqual(await last("code_chat_sync_apply_preview"),{ids:[reviewSecond],receipt});
-  assert.equal(await last("code_chat_sync_run"),undefined);
-  assert.equal(await last("code_chat_sync_configure"),undefined);
-  assert.ok(await evaluate('document.getElementById("sync-auto").checked && !fixture.sync.automatic'));
-  assert.deepEqual(await evaluate('fixture.sync.items.map(r => r.id)'),[reviewSecond]);
-  assert.deepEqual(await evaluate('fixtureErrors'),[]);
+  await clickVisible("#sync-preview-close");
+  for (const action of ["code_chat_catalog_apply","code_chat_sync_run","code_chat_sync_configure"])
+    assert.equal(await last(action),undefined);
 });
 
-test("selected account chats enter review directly and stale changes require a fresh preview and confirmation", async t => {
+test("the picker preserves selections across searches and confirms only the checked chats and destinations", async t => {
+  const {evaluate,clickVisible,waitFor,last,choose,send} = await reviewFixture(t);
+  await choose();
+  await clickVisible("#sync-preview-all");
+  await clickVisible(recipient("low"));
+  await clickVisible(recipient("@finder"));
+  await evaluate('const q=document.querySelector("#sync-preview-filter");q.value="absent chat";q.dispatchEvent(new Event("input",{bubbles:true}))');
+  await waitFor('!document.querySelector("[data-preview-id]")');
+  await evaluate('const search=document.querySelector("#sync-preview-filter");search.value="";search.dispatchEvent(new Event("input",{bubbles:true}))');
+  await waitFor('document.querySelectorAll("[data-preview-id]:checked").length === 2');
+  await clickVisible(chatChoice(reviewSecond));
+  await clickVisible("#sync-preview");
+  await waitFor('document.querySelectorAll("[data-preview-route]").length === 2');
+  assert.deepEqual((await last("code_chat_catalog_preview")).targets.sort(),["@finder","low"]);
+  await send("Emulation.setDeviceMetricsOverride",{width:320,height:740,deviceScaleFactor:1,mobile:false});
+  for (const language of ["uk","de","fr","es","it","pt","en"]) {
+    await evaluate(`{const el=document.querySelector("#language-choice"); el.value=${JSON.stringify(language)}; el.dispatchEvent(new Event("change",{bubbles:true}));}`);
+    await waitFor(`document.documentElement.lang===${JSON.stringify(language)} && !document.getElementById("language-choice").disabled`);
+    assert.ok(await evaluate(`document.documentElement.scrollWidth<=innerWidth+1 && [...document.querySelectorAll("[data-preview-route]")].every(el=>el.scrollWidth<=el.clientWidth+1 && el.textContent.includes(CusageI18n.t("previewAdd")))`),language);
+  }
+  await clickVisible("#sync-apply");
+  await waitFor('document.querySelector("[data-sync-outcome]")?.checkVisibility()');
+  const applied = await last("code_chat_catalog_apply");
+  assert.deepEqual(applied.ids,[reviewFirst]);
+  assert.deepEqual(applied.targets.sort(),["@finder","low"]);
+  assert.equal(applied.receipt,"review-1");
+  assert.deepEqual(await evaluate('fixture.sync.accounts'),[]);
+  assert.equal(await last("code_chat_sync_configure"),undefined);
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
+test("account selection enters the unified picker and a stale receipt requires another review", async t => {
   const {evaluate,clickVisible,waitFor,last} = await reviewFixture(t);
   await clickVisible("#chat-refresh");
-  const row = `[data-chat-id="${reviewFirst}"]`;
-  await waitFor(`document.querySelector(${JSON.stringify(row)})?.disabled === false`);
-  await clickVisible(row);
+  await waitFor(`document.querySelector('${chatChoice(reviewFirst).replace("data-preview-id","data-chat-id")}')?.disabled===false`);
+  await clickVisible(`[data-chat-id="${reviewFirst}"]`);
   await clickVisible("#chat-sync");
+  await waitFor(`document.querySelector('${chatChoice(reviewFirst)}')?.checked`);
+  await clickVisible(recipient("low"));
+  await clickVisible("#sync-preview");
   await waitFor('document.querySelector("#sync-apply")?.disabled === false');
-  assert.deepEqual(await last("code_chat_sync_preview"),{ids:[reviewFirst]});
   await evaluate('fixture.stale=true');
   await clickVisible("#sync-apply");
   await waitFor('document.querySelector("#sync-preview-refresh")?.checkVisibility()');
   assert.ok(await evaluate('!document.querySelector("#sync-apply:not(:disabled)")'));
-  assert.deepEqual(await last("code_chat_sync_apply_preview"),{ids:[reviewFirst],receipt:"review-1"});
   await evaluate('fixture.stale=false');
   await clickVisible("#sync-preview-refresh");
   await waitFor('document.querySelector("#sync-apply")?.disabled === false');
-  assert.equal(await evaluate('fixture.calls.filter(c=>c.action==="code_chat_sync_apply_preview").length'),1);
+  assert.equal(await evaluate('fixture.calls.filter(c=>c.action==="code_chat_catalog_apply").length'),1);
   await clickVisible("#sync-apply");
-  await waitFor('fixture.sync.last_run === 1700000000');
-  assert.deepEqual(await last("code_chat_sync_apply_preview"),{ids:[reviewFirst],receipt:"review-2"});
-  assert.equal(await last("code_chat_sync_configure"),undefined);
-  assert.equal(await last("code_chat_sync_run"),undefined);
-  assert.deepEqual(await evaluate('fixtureErrors'),[]);
-});
-
-test("a first-time sync group can review selected chats without saving or syncing", async t => {
-  const {evaluate,clickVisible,waitFor,last} = await reviewFixture(t);
-  const saved = await evaluate('fixture.sync.accounts = []; fixture.sync.finder.enabled = false; structuredClone(fixture.sync)');
-  await clickVisible("#open-sync");
-  await waitFor('document.querySelector("#sync-settings")?.open');
-  await clickVisible("#sync-settings summary");
-  await clickVisible("#sync-pick");
-  await waitFor('document.getElementById("sync-settings").open && document.activeElement.matches("[data-sync-account]:enabled")');
-  assert.equal(await last("code_chat_sync_preview"),undefined);
-  await clickVisible("[data-sync-account=medium]");
-  await clickVisible("[data-sync-account=low]");
-  await clickVisible("#sync-device");
-  await clickVisible("#sync-pick");
-  const group = {accounts:["low","medium"],include_device:true,include_finder:false};
-  const selected = `[data-preview-id="${reviewSecond}"]`;
-  await waitFor(`document.querySelector(${JSON.stringify(selected)})?.checkVisibility()`);
-  assert.deepEqual(await last("code_chat_sync_preview"),{group});
-  await clickVisible(selected);
-  await clickVisible("#sync-preview");
-  await waitFor('document.querySelector(\'[data-preview-route][data-source="low"][data-target="medium"][data-state="updated"]\')?.checkVisibility()');
-  assert.deepEqual(await last("code_chat_sync_preview"),{ids:[reviewSecond],group});
-  assert.ok(await evaluate('!document.querySelector("#sync-apply:not(:disabled)") && document.getElementById("sync-preview-save-group")?.checkVisibility()'));
-  await clickVisible("#sync-preview-close");
-  assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[data-sync-account]:checked"), el => el.dataset.syncAccount).sort()'),["low","medium"]);
-  assert.ok(await evaluate('document.getElementById("sync-device").checked'));
-  assert.deepEqual(await evaluate("fixture.sync"),saved);
-  for (const action of ["code_chat_sync_configure","code_chat_sync_run","code_chat_sync_apply_preview"]) {
-    assert.equal(await last(action),undefined);
-  }
+  await waitFor('document.querySelector("[data-sync-outcome]")?.checkVisibility()');
+  assert.deepEqual(await last("code_chat_catalog_apply"),{ids:[reviewFirst],targets:["low"],receipt:"review-2"});
   assert.deepEqual(await evaluate("fixtureErrors"),[]);
 });
 
-test("preview leaves schedule edits unsaved and cannot apply a failed read", async t => {
-  const {evaluate,clickVisible,waitFor,last} = await reviewFixture(t);
-  await clickVisible("#open-sync");
-  await waitFor('document.querySelector("#sync-pick")?.disabled === false');
-  if (!await evaluate('document.querySelector("#sync-settings").open')) await clickVisible("#sync-settings summary");
-  await clickVisible("#sync-auto");
-  assert.equal(await evaluate('document.querySelector("#sync-pick").disabled'),false);
-  await evaluate('fixture.holdPreview=true');
-  await clickVisible("#sync-pick");
-  await waitFor('typeof fixture.releasePreview === "function"');
-  await clickVisible("#sync-preview-close");
-  await evaluate('fixture.holdPreview=false; fixture.releasePreview()');
-  await waitFor('fixture.previewNumber === 1');
-  assert.ok(await evaluate('!document.querySelector("#sync-preview-panel")'));
-  assert.ok(await evaluate('document.getElementById("sync-auto").checked && !fixture.sync.automatic'));
-  await evaluate('fixture.previewError="Read interrupted <local chat>"');
-  await clickVisible("#sync-pick");
-  await waitFor('document.querySelector("#chat-sync-panel").innerText.includes("Read interrupted <local chat>")');
-  assert.ok(await evaluate('!document.querySelector("#sync-apply:not(:disabled)")'));
-  assert.equal(await last("code_chat_sync_apply_preview"),undefined);
-  assert.equal(await last("code_chat_sync_configure"),undefined);
-  assert.equal(await last("code_chat_sync_run"),undefined);
-  assert.deepEqual(await evaluate('fixtureErrors'),[]);
-});
-
-test("account chat selection survives explicitly adding its source to the saved sync group", async t => {
-  const {evaluate,clickVisible,waitFor,last} = await reviewFixture(t);
-  await evaluate('fixture.sync.accounts=["low"]');
-  await clickVisible("#chat-refresh");
-  const row = `[data-chat-id="${reviewFirst}"]`;
-  await waitFor(`document.querySelector(${JSON.stringify(row)})?.disabled === false`);
-  await clickVisible(row);
-  await clickVisible("#chat-sync");
-  await waitFor('document.querySelector("#sync-preview-hint")?.textContent.includes("source@example.test")');
-  assert.equal(await last("code_chat_sync_preview"),undefined);
-  assert.ok(await evaluate('!document.querySelector("#sync-run:not(:disabled)")'));
-  await clickVisible("[data-sync-account=medium]");
-  assert.equal(await last("code_chat_sync_configure"),undefined);
-  await clickVisible("#sync-pick");
-  await waitFor('document.getElementById("sync-preview-save-group")?.checkVisibility()');
-  const group = {accounts:["low","medium"],include_device:false,include_finder:true};
-  assert.deepEqual(await last("code_chat_sync_preview"),{ids:[reviewFirst],group});
-  assert.equal(await last("code_chat_sync_configure"),undefined);
-  assert.ok(await evaluate('!document.querySelector("#sync-apply:not(:disabled)")'));
-  await clickVisible("#sync-preview-save-group");
-  await waitFor('document.querySelector("#sync-apply")?.disabled === false');
-  assert.deepEqual((await last("code_chat_sync_configure")).accounts,["low","medium"]);
-  assert.deepEqual(await last("code_chat_sync_preview"),{ids:[reviewFirst]});
-  assert.equal(await last("code_chat_sync_apply_preview"),undefined);
-  assert.equal(await last("code_chat_sync_run"),undefined);
-  await clickVisible("#sync-apply");
-  await waitFor('fixture.sync.last_run === 1700000000');
-  assert.deepEqual(await last("code_chat_sync_apply_preview"),{ids:[reviewFirst],receipt:"review-2"});
-  assert.deepEqual(await evaluate('fixtureErrors'),[]);
-});
-
-test("a failed group save or reread cannot apply a draft review", async t => {
-  const {evaluate,clickVisible,waitFor,last} = await reviewFixture(t);
-  await clickVisible("#open-sync");
-  await waitFor('!!document.getElementById("sync-settings")');
-  if (!await evaluate('document.getElementById("sync-settings").open')) await clickVisible("#sync-settings summary");
-  await clickVisible("#sync-finder");
-  await clickVisible("#sync-pick");
-  const selected = `[data-preview-id="${reviewFirst}"]`;
-  await waitFor(`document.querySelector(${JSON.stringify(selected)})?.checkVisibility()`);
-  await clickVisible(selected);
+test("a partial transfer names its destination and preserves the recurring group", async t => {
+  const {evaluate,clickVisible,waitFor,choose,last} = await reviewFixture(t);
+  await evaluate('fixture.partialError="Finder profile is unavailable"; fixture.sync.accounts=["medium","low"];fixture.sync.automatic=true');
+  await choose();
+  await clickVisible(chatChoice(reviewSecond));
+  await clickVisible(recipient("@finder"));
   await clickVisible("#sync-preview");
-  await waitFor('document.getElementById("sync-preview-save-group")?.checkVisibility()');
-  assert.equal(await evaluate('document.querySelectorAll("[data-preview-route]").length'),2);
-  await evaluate('fixture.configureError="Group save interrupted"');
-  await clickVisible("#sync-preview-save-group");
-  await waitFor('document.getElementById("sync-preview-panel").innerText.includes("Group save interrupted")');
-  assert.ok(await evaluate('!document.querySelector("#sync-apply:not(:disabled)") && fixture.sync.finder.enabled'));
-  await evaluate('fixture.configureError=""; fixture.previewError="Cannot reread group"');
-  await clickVisible("#sync-preview-save-group");
-  await waitFor('document.getElementById("sync-preview-panel").innerText.includes("Cannot reread group")');
-  assert.deepEqual(await last("code_chat_sync_preview"),{ids:[reviewFirst]});
-  assert.ok(await evaluate('!document.querySelector("#sync-apply:not(:disabled)") && !fixture.sync.finder.enabled'));
-  await evaluate('fixture.previewError=""');
-  await clickVisible("#sync-preview-refresh");
   await waitFor('document.querySelector("#sync-apply")?.disabled === false');
-  assert.deepEqual(await last("code_chat_sync_preview"),{ids:[reviewFirst]});
-  assert.equal(await last("code_chat_sync_apply_preview"),undefined);
-  assert.equal(await last("code_chat_sync_run"),undefined);
-  assert.deepEqual(await evaluate("fixtureErrors"),[]);
-});
-
-test("the result of a confirmed preview shows pending chats and the Desktop error when only part succeeds", async t => {
-  const {evaluate,clickVisible,waitFor} = await reviewFixture(t);
-  await evaluate('fixture.partialError="Finder profile is unavailable"');
-  await clickVisible("#open-sync");
-  await waitFor('document.getElementById("sync-pick")?.disabled === false');
-  await clickVisible("#sync-pick");
-  const row = `[data-preview-id="${reviewSecond}"]`;
-  await waitFor(`document.querySelector(${JSON.stringify(row)})?.disabled === false`);
-  await clickVisible(row);
-  await clickVisible("#sync-preview");
-  await waitFor('document.getElementById("sync-apply")?.disabled === false');
   await clickVisible("#sync-apply");
-  await waitFor('document.getElementById("sync-results-view")?.checkVisibility()');
-  const text = await evaluate('document.getElementById("sync-results-view").innerText');
-  assert.match(text,/Finder profile is unavailable/);
-  assert.ok(text.includes(await evaluate('CusageI18n.t("syncPending")')));
-  assert.deepEqual(await evaluate('fixtureErrors'),[]);
+  await waitFor('document.querySelector("[data-sync-outcome=partial]")?.checkVisibility()');
+  assert.match(await evaluate('document.getElementById("sync-preview-panel").innerText'),/Finder profile is unavailable/);
+  assert.equal(await last("code_chat_sync_configure"),undefined);
+  assert.deepEqual(await evaluate('fixture.sync.accounts'),["medium","low"]);
+  assert.ok(await evaluate('fixture.sync.automatic'));
 });
 
 test("chat library imports and transfers only the selected conversations", async t => {
@@ -2396,7 +2266,7 @@ test("the offline illustrated guide displays every topic in seven languages and 
   const illustrations = {
     account:['signin.webp'], desktopChats:['chats.webp','verify.webp'],
     launchers:['launcher-setup.webp','launchers.webp'], quota:['quota.webp'],
-    sync:['sync-desktop.webp','sync-history.webp','sync-preview.webp','sync-results.webp','sync-setup.webp'], workspace:['workspace.webp']
+    sync:['sync-catalog.webp','sync-desktop.webp','sync-history.webp','sync-preview.webp','sync-results.webp'], workspace:['workspace.webp']
   };
   const topics = Object.keys(illustrations);
 
@@ -2557,6 +2427,7 @@ test("a downloaded update waits for changes to the sync group to be saved or rev
     fixture.update={mode:'self',stage:'ready',current:'1.0.0',version:'1.1.0'}; fixture.poll()`);
   await clickVisible("#open-sync");
   await waitFor("!!document.querySelector('#sync-select-all:not(:disabled)')");
+  await clickVisible("#sync-settings summary");
   await clickVisible("#sync-select-all");
   await waitFor("!!document.querySelector('#sync-save:not(:disabled)')");
   await openTool("#open-updates");
@@ -2603,4 +2474,68 @@ test("a quota without an observation time displays its reset and adds a checked 
   assert.equal(await evaluate(stamps+".length"),windows);
   await evaluate("fixture.records.find(a=>a.id==='medium').windows.forEach(w=>w.observed_at=Math.floor(Date.now()/1000)); fixture.poll()");
   await waitFor(stamps+".length === "+windows*2);
+});
+
+test("catalog paging keeps keyboard focus and selects all available source matches across pages", async t => {
+  const {evaluate,clickVisible,waitFor,choose,last} = await reviewFixture(t);
+  await evaluate(`fixture.catalog=Array.from({length:105},(_,i)=>({
+    id:'chat'+i,title:'Session '+i,sources:i<98?['@launcher:Atlas']:['@finder'],
+    modified_at:1700000000-i,unavailable:i===1?'active':null
+  }));
+  fixture.catalogErrors=[1,2,3].map(n=>({source:'@finder',detail:'Source issue '+n}));`);
+  await choose();
+  assert.equal(await evaluate('document.querySelectorAll("[data-preview-id]").length'),40);
+  const count = () => evaluate('document.querySelector("#sync-preview-count").textContent');
+  assert.equal(await count(),"Total 105 · Available 104 · Selected 0");
+  assert.ok(await evaluate(`document.querySelector(".catalog-diagnostics > p").textContent.includes("Source issue 1") &&
+    !document.querySelector("#catalog-issues").open && document.querySelector("#catalog-issues summary").textContent.includes("(2)")`));
+  await clickVisible("#catalog-issues summary");
+  assert.ok(await evaluate('document.querySelector("#catalog-issues li:last-child").checkVisibility()'));
+  await clickVisible("#catalog-issues summary");
+  await clickVisible("#sync-preview-more");
+  assert.equal(await evaluate("document.activeElement.dataset.previewId"),"chat40");
+  await clickVisible("#sync-preview-more");
+  assert.equal(await evaluate("document.activeElement.dataset.previewId"),"chat80");
+  await evaluate(`{const search=document.querySelector("#sync-preview-filter");search.value="atlas";
+    search.dispatchEvent(new Event("input",{bubbles:true}));}`);
+  await clickVisible("#sync-preview-all");
+  assert.equal(await count(),"Matches 98 of 105 · Available in results 97 · Selected overall 97");
+  await clickVisible(recipient("low"));
+  await clickVisible("#sync-preview");
+  await waitFor('document.querySelector("#sync-apply")?.disabled === false');
+  const plan = await last("code_chat_catalog_preview");
+  assert.equal(plan.ids.length,97);
+  assert.deepEqual(plan.targets,["low"]);
+  assert.ok(!plan.ids.includes("chat1") && !plan.ids.includes("chat98"));
+  assert.equal(await last("code_chat_catalog_apply"),undefined);
+  await clickVisible("#sync-preview-back");
+  await waitFor('document.querySelector("#sync-preview-filter")?.checkVisibility()');
+  assert.equal(await count(),"Matches 98 of 105 · Available in results 97 · Selected overall 97");
+  assert.ok(await evaluate('document.querySelector("[data-preview-target=low]").checked'));
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
+test("catalog reads can be retried and a failed preview cannot authorize a transfer", async t => {
+  const {evaluate,clickVisible,waitFor,last} = await reviewFixture(t);
+  await evaluate('fixture.catalogError="Test catalog offline"');
+  await clickVisible("#open-sync");
+  await waitFor('document.querySelector("#sync-pick")?.disabled === false');
+  await clickVisible("#sync-pick");
+  await waitFor('document.querySelector("#sync-preview-panel [role=alert]")?.textContent.includes("Test catalog offline")');
+  assert.equal(await last("code_chat_catalog_apply"),undefined);
+  await evaluate('fixture.catalogError=null');
+  await clickVisible("#sync-preview-refresh");
+  await waitFor(`document.querySelector('${chatChoice(reviewFirst)}')?.disabled === false`);
+  await clickVisible(chatChoice(reviewFirst));
+  await clickVisible(recipient("low"));
+  await evaluate('fixture.previewError="Test preview unavailable"');
+  await clickVisible("#sync-preview");
+  await waitFor('document.querySelector("#sync-preview-panel [role=alert]")?.textContent.includes("Test preview unavailable")');
+  assert.ok(await evaluate('!document.querySelector("#sync-apply:not(:disabled)")'));
+  await evaluate('fixture.previewError=null');
+  await clickVisible("#sync-preview-refresh");
+  await waitFor('document.querySelector("#sync-apply")?.disabled === false');
+  assert.deepEqual(await last("code_chat_catalog_preview"),{ids:[reviewFirst],targets:["low"]});
+  assert.equal(await last("code_chat_catalog_apply"),undefined);
+  assert.equal(await last("code_chat_sync_configure"),undefined);
 });

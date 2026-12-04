@@ -124,7 +124,10 @@
     <div id="cli-access">${accessPanel(data)}</div>
     ${section(t.examples, accounts)}
     ${section(t.chatHelp, [
-      commandRow(window.CusageI18n.t('syncSettings'), cmd(`chats code sync configure ${id} DESTINATION_ID --automatic`)),
+      commandRow(window.CusageI18n.t('catalogTitle'), cmd('chats code sync catalog')),
+      commandRow(window.CusageI18n.t('syncPreview'), cmd(`chats code sync transfer CHAT_ID --to ${id}`)),
+      commandRow(window.CusageI18n.t('previewApply'), cmd(`chats code sync transfer CHAT_ID --to ${id} --confirm RECEIPT`)),
+      commandRow(window.CusageI18n.t('catalogSchedule'), cmd(`chats code sync configure ${id} DESTINATION_ID --automatic`)),
       commandRow(window.CusageI18n.t('syncSelectAccounts'), cmd('chats code sync configure --all --automatic')),
       ...($('#open-launchers').hidden ? [] : [
         commandRow(window.CusageI18n.t('syncFinder'), cmd(`chats code sync configure ${id} --include-finder --automatic`)),

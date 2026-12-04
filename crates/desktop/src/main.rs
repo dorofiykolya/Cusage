@@ -154,6 +154,14 @@ async fn dispatch(
                         params["receipt"].as_str()
                     )?))
                 }
+                "code_chat_sync_catalog" => {
+                    let mut catalog = core::chats::sync::catalog()?;
+                    let language = core::language::preferred();
+                    for issue in &mut catalog.errors {
+                        issue.detail = core::language::localize_error(&issue.detail, &language);
+                    }
+                    return Ok(json!(catalog));
+                }
                 "code_chat_sync_status" => return sync_view(core::chat_schedule::status()?),
                 "code_chat_sync_run" => return sync_view(core::chat_schedule::run()?),
                 "code_chat_sync_preview" => {
@@ -172,6 +180,44 @@ async fn dispatch(
                         issue.detail = core::language::localize_error(&issue.detail, &language);
                     }
                     return Ok(json!(preview));
+                }
+                "code_chat_catalog_preview" | "code_chat_catalog_apply" => {
+                    #[derive(serde::Deserialize)]
+                    struct Transfer {
+                        ids: Vec<String>,
+                        targets: Vec<String>,
+                        receipt: Option<String>,
+                    }
+                    let request: Transfer = serde_json::from_value(params)?;
+                    let language = core::language::preferred();
+                    let localize = |issues: &mut Vec<core::chats::sync::Issue>| {
+                        for issue in issues {
+                            issue.detail = core::language::localize_error(&issue.detail, &language);
+                        }
+                    };
+                    if action == "code_chat_catalog_preview" {
+                        let mut plan =
+                            core::chats::sync::preview_catalog(&request.ids, &request.targets)?;
+                        localize(&mut plan.errors);
+                        return Ok(json!(plan));
+                    }
+                    return match core::chats::sync::apply_catalog(
+                        &request.ids,
+                        &request.targets,
+                        request
+                            .receipt
+                            .as_deref()
+                            .context("Missing preview receipt")?,
+                    ) {
+                        Ok(mut report) => {
+                            localize(&mut report.errors);
+                            Ok(json!(report))
+                        }
+                        Err(error) if error.is::<core::chats::sync::StalePreview>() => {
+                            Ok(json!({"stale":true}))
+                        }
+                        Err(error) => Err(error),
+                    };
                 }
                 "code_chat_sync_apply_preview" => {
                     #[derive(serde::Deserialize)]

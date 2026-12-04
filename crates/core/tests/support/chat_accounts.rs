@@ -20,7 +20,7 @@ fn main() {
 }
 "#;
 
-pub(super) fn account(
+pub(crate) fn account(
     name: &str,
     email: &str,
     program: &Path,
@@ -42,7 +42,7 @@ pub(super) fn account(
     Ok((id, dir))
 }
 
-pub(super) fn setup_cli(root: &Path) -> Result<PathBuf> {
+pub(crate) fn setup_cli(root: &Path) -> Result<PathBuf> {
     let program = root.join(if cfg!(windows) {
         "claude.exe"
     } else {
@@ -64,4 +64,49 @@ pub(super) fn setup_cli(root: &Path) -> Result<PathBuf> {
     );
     env::set_var("CUSAGE_DATA_DIR", root.join("data"));
     Ok(program)
+}
+
+/// Compile the CLI fixture before giving the test process its own OS home.
+/// Several tests include this shared module but only catalog tests enumerate
+/// every standard native source directory.
+#[allow(dead_code)]
+pub(crate) fn isolated_catalog_test(test: &str) -> Result<Option<(PathBuf, PathBuf)>> {
+    const ROOT: &str = "CUSAGE_CATALOG_FIXTURE_ROOT";
+    if let Some(root) = env::var_os(ROOT) {
+        let root = PathBuf::from(root);
+        let program = root.join(if cfg!(windows) {
+            "claude.exe"
+        } else {
+            "claude"
+        });
+        // Child processes inherit the fixture CLI on PATH and a temporary
+        // Cusage database. Refuse a misconfigured environment before scanning.
+        anyhow::ensure!(
+            env::var_os("CUSAGE_DATA_DIR").map(PathBuf::from) == Some(root.join("data"))
+                && env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from)
+                    == Some(root.join("user/.claude"))
+                && program.is_file(),
+            "Invalid isolated catalog fixture"
+        );
+        return Ok(Some((root, program)));
+    }
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path();
+    setup_cli(root)?;
+    let home = root.join("user");
+    fs::create_dir(&home)?;
+    let status = Command::new(env::current_exe()?)
+        .args(["--exact", test, "--nocapture"])
+        .env(ROOT, root)
+        .env("HOME", &home)
+        .env("USERPROFILE", &home)
+        .env("APPDATA", home.join("AppData/Roaming"))
+        .env("LOCALAPPDATA", home.join("AppData/Local"))
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("XDG_DATA_HOME", home.join(".local/share"))
+        .env("CUSAGE_TEST_FINDER_HOME", &home)
+        .env("CLAUDE_CONFIG_DIR", home.join(".claude"))
+        .status()?;
+    anyhow::ensure!(status.success(), "Isolated catalog fixture failed");
+    Ok(None)
 }

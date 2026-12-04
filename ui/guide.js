@@ -19,8 +19,8 @@ function pointToGuideControl(control) {
     'launcher-setup': ['LauncherSetup', 848, 752], launchers: ['Launchers', 1068, 480],
     chats: ['DesktopChats', 1068, 332], verify: ['Verify', 1068, 524],
     workspace: ['Workspace', 1016, 322],
-    'sync-preview': ['SyncPreview', 1040, 1046],
-    'sync-setup': ['SyncSetup', 1040, 1356], 'sync-results': ['SyncResults', 1068, 554],
+    'sync-catalog': ['SyncCatalog', 1040, 1104], 'sync-preview': ['SyncPreview', 1040, 846],
+    'sync-setup': ['SyncSetup', 1040, 1176], 'sync-results': ['SyncResults', 1068, 554],
     'sync-history': ['SyncHistory', 1068, 634], 'sync-desktop': ['SyncDesktop', 944, 540]
   };
   // Each key places the illustration directly after the step that it demonstrates.
@@ -29,7 +29,7 @@ function pointToGuideControl(control) {
     quota: {prefix:'Quota', pictures:{2:'quota'}},
     launchers: {prefix:'Launchers', mac:true, pictures:{2:'launcher-setup', 3:'launchers'}},
     desktopChats: {prefix:'DesktopChats', mac:true, pictures:{2:'chats', 3:'verify'}},
-    sync: {prefix:'Sync', steps:[1,'Preview',2,3], pictures:{1:'sync-setup', Preview:'sync-preview', 2:'sync-history', 3:'sync-results'}},
+    sync: {prefix:'Sync', steps:[1,'Preview',2,3], pictures:{1:'sync-catalog', Preview:'sync-preview', 2:'sync-history', 3:'sync-results'}},
     workspace: {prefix:'Workspace', pictures:{1:'workspace'}}
   };
   let topic = 'account';

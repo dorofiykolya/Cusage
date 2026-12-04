@@ -1933,5 +1933,23 @@
     "Öffne dieses Desktop-Profil und wechsle zu Code, um das Konto zu bestätigen.",
     "Відкрийте цей профіль Desktop і перейдіть у вкладку Code, щоб перевірити його акаунт.",
     "Ouvrez ce profil Desktop et accédez à Code pour vérifier le compte."
+  ],
+  "Select one or more distinct destinations": [
+    "Select one or more distinct destinations",
+    "Selecciona uno o más destinos distintos",
+    "Selecione um ou mais destinos distintos",
+    "Seleziona una o più destinazioni distinte",
+    "Wähle ein oder mehrere unterschiedliche Ziele",
+    "Виберіть одного або кількох різних одержувачів",
+    "Sélectionnez une ou plusieurs destinations distinctes"
+  ],
+  "The selected chats or sync profiles changed. Preview the changes again": [
+    "The selected chats or sync profiles changed. Preview the changes again",
+    "Los chats o perfiles seleccionados han cambiado. Vuelve a abrir la vista previa",
+    "As conversas ou os perfis selecionados mudaram. Abra a prévia novamente",
+    "Le chat o i profili selezionati sono cambiati. Controlla di nuovo l’anteprima",
+    "Die ausgewählten Chats oder Profile haben sich geändert. Prüfe die Vorschau erneut",
+    "Вибрані чати або профілі змінилися. Перегляньте зміни ще раз",
+    "Les discussions ou les profils sélectionnés ont changé. Vérifiez de nouveau l’aperçu"
   ]
 }

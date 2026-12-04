@@ -19,6 +19,7 @@ use tempfile::NamedTempFile;
 pub(crate) struct Report {
     pub ready: usize,
     pub changed: usize,
+    pub changed_ids: HashSet<String>,
     pub skipped: Vec<library::Skipped>,
 }
 
@@ -254,6 +255,81 @@ mod finder;
 #[cfg(target_os = "macos")]
 pub(crate) use finder::reconcile_finder;
 
+/// Publish exactly the reviewed transcripts from a private, immutable staging directory.
+#[cfg(target_os = "macos")]
+pub(crate) fn manual_batch(
+    db: &rusqlite::Connection,
+    target: &str,
+    location: &crate::finder::Location,
+    source: &Path,
+    items: Vec<chats::sync::Item>,
+    apply: bool,
+    mut verify: impl FnMut() -> Result<()>,
+) -> Result<Report> {
+    let org = location
+        .index
+        .file_name()
+        .and_then(|p| p.to_str())
+        .context(INVALID)?;
+    let person = location
+        .index
+        .parent()
+        .and_then(Path::file_name)
+        .and_then(|p| p.to_str())
+        .context(INVALID)?;
+    let finder = target == "@finder";
+    let mut query = db.prepare_cached(if finder {
+        "SELECT session_id,native_id FROM code_sync_finder_cards WHERE namespace_account=?2 AND namespace_org=?3 AND ?1='@finder'"
+    } else {
+        "SELECT session_id,native_id FROM code_sync_sidebar_cards WHERE account_id=?1 AND namespace_account=?2 AND namespace_org=?3"
+    })?;
+    let previous = query
+        .query_map(params![target, person, org], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut checked = None;
+    let mut active = HashSet::new();
+    let check = |id: &str| {
+        verify()?;
+        if checked.is_none_or(|t: Instant| t.elapsed() >= Duration::from_secs(2)) {
+            active = if apply {
+                code::active_sessions(&location.config)?
+            } else {
+                code::busy_sessions(&location.config)?
+            };
+            checked = Some(Instant::now());
+        }
+        Ok(!active.contains(id))
+    };
+    let remember = |id: &str, local: &str| -> Result<()> {
+        if apply {
+            if finder {
+                db.execute(
+                    "INSERT OR IGNORE INTO code_sync_finder_cards VALUES(?1,?2,?3,?4)",
+                    params![person, org, id, local],
+                )?;
+            } else {
+                let tx = db.unchecked_transaction()?;
+                library::remember(&tx, target, id)?;
+                tx.execute(
+                    "INSERT OR IGNORE INTO code_sync_sidebar_cards VALUES(?1,?2,?3,?4,?5)",
+                    params![target, person, org, id, local],
+                )?;
+                tx.commit()?;
+            }
+        }
+        Ok(())
+    };
+    Batch {
+        finder_config: finder.then_some(&location.config),
+        source,
+        desktop: &location.desktop,
+        org: &location.index,
+        previous: &previous,
+        apply,
+    }
+    .run(items.into_iter(), check, remember)
+}
+
 // An error from the caller's identity/liveness check invalidates the whole operation.
 // A blocked individual conversation is instead included in the per-chat report.
 #[derive(Debug)]
@@ -374,6 +450,9 @@ impl Batch<'_> {
                     }
                     report.ready += 1;
                     report.changed += usize::from(changed);
+                    if changed {
+                        report.changed_ids.insert(item.id);
+                    }
                 }
                 Err(err) if err.is::<VerificationFailed>() => return Err(err),
                 Err(err) => {

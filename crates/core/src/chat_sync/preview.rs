@@ -36,7 +36,7 @@ impl fmt::Display for StalePreview {
 }
 impl std::error::Error for StalePreview {}
 
-fn selection(ids: &[String]) -> Result<HashSet<String>> {
+pub(super) fn selection(ids: &[String]) -> Result<HashSet<String>> {
     let selected = ids
         .iter()
         .map(|id| valid_id(id))
@@ -48,22 +48,22 @@ fn selection(ids: &[String]) -> Result<HashSet<String>> {
     Ok(selected)
 }
 
-fn digest(hash: &mut Sha256, value: impl Serialize) -> Result<()> {
+pub(super) fn digest(hash: &mut Sha256, value: impl Serialize) -> Result<()> {
     let bytes = serde_json::to_vec(&value)?;
     hash.update((bytes.len() as u64).to_be_bytes());
     hash.update(bytes);
     Ok(())
 }
 
-struct Review {
-    hash: Sha256,
-    items: Vec<PreviewItem>,
+pub(super) struct Review {
+    pub(super) hash: Sha256,
+    pub(super) items: Vec<PreviewItem>,
     finder: Option<crate::finder::Choice>,
     unreadable_desktops: HashSet<String>,
 }
 
 impl Review {
-    fn new(db: &Connection, run: &Run) -> Result<Self> {
+    pub(super) fn new(db: &Connection, run: &Run) -> Result<Self> {
         let mut hash = Sha256::new();
         let finder = run.group.finder.clone();
         let device = &run.group.device;
@@ -101,7 +101,7 @@ impl Review {
         })
     }
 
-    fn add(&mut self, id: &str, inspection: &Inspection) -> Result<()> {
+    pub(super) fn add(&mut self, id: &str, inspection: &Inspection) -> Result<()> {
         if let Some(plan) = &inspection.versions {
             digest(&mut self.hash, (id, plan.hash()))?;
             for v in &plan.versions {
@@ -167,7 +167,11 @@ impl Review {
         Ok(())
     }
 
-    fn complete(mut self, run: &Run, selected: Option<&HashSet<String>>) -> Result<Preview> {
+    pub(super) fn complete(
+        mut self,
+        run: &Run,
+        selected: Option<&HashSet<String>>,
+    ) -> Result<Preview> {
         // Absences are already classified against local tombstones, archives and receipts.
         for row in &run.results {
             self.items.push(PreviewItem {

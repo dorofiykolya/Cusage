@@ -40,7 +40,9 @@ Cusage checks the main local transcripts in the sync results. Active sessions, c
 
 ## The Desktop profile opened from Finder in Cusage 0.8.0
 
-On macOS, **Sync → Accounts and schedule → Claude Desktop from Finder** adds the ordinary Desktop profile as a member of the sync group. One connected Cusage account and that profile form a complete group. **Select all accounts** selects the connected Cusage accounts. The separate Finder checkbox opts the ordinary Desktop profile into two-way sharing of its local Code conversations.
+For a one-time copy, open **Sync → Choose chats and destinations**. Cusage lists local Code chats from the Finder profile and earlier local Desktop histories even when Finder is outside the saved group. Choose the chats and destinations, preview the changes, then confirm. **Claude Desktop from Finder** as a destination refers to the current Finder profile. Earlier histories are sources only.
+
+On macOS, **Sync → Sync group and schedule → Claude Desktop from Finder** adds the ordinary Desktop profile as a member of the sync group. One connected Cusage account and that profile form a complete group. **Select all accounts** selects the connected Cusage accounts. The separate Finder checkbox opts the ordinary Desktop profile into two-way sharing of its local Code conversations.
 
 1. Open Claude Desktop normally from Finder or the Dock. Sign in, select the organization you want to share and visit **Code**.
 2. In Cusage, select the Finder checkbox and the other group members. Save and sync. Enable automatic checks if you also want completed conversations and new replies shared in the background.

@@ -17,6 +17,8 @@ use tempfile::NamedTempFile;
 #[cfg(target_os = "macos")]
 #[path = "desktop_sessions_bound.rs"]
 mod bound;
+#[path = "desktop_sessions_catalog.rs"]
+pub(super) mod catalog;
 #[cfg(target_os = "macos")]
 pub(super) fn bound_inventory(
     location: &crate::finder::Location,
@@ -92,6 +94,19 @@ pub(super) struct SyncSource {
     pub(super) session: Session,
 }
 
+impl SyncSource {
+    pub(super) fn receipt_identity(&self) -> (&Path, &[u8; 32]) {
+        (
+            &self.session.record_path,
+            self.session
+                .descriptor_hash
+                .except_focus
+                .as_ref()
+                .unwrap_or(&self.session.descriptor_hash.full),
+        )
+    }
+}
+
 pub struct Resolved {
     pub transcript_id: String,
     pub project: PathBuf,
@@ -145,33 +160,58 @@ fn origins(account: &str) -> Result<Vec<Origin>> {
     crate::get_account(account)?;
     let base =
         directories::BaseDirs::new().context("Cannot locate the local Claude Code profile")?;
+    let mut roots = vec![profile_origin(account, &base)?];
+    roots.extend(ordinary_origins(&base)?);
+    Ok(roots)
+}
+
+fn origin_anchor(base: &directories::BaseDirs, path: &Path, fallback: &Path) -> PathBuf {
+    if path.starts_with(base.home_dir()) {
+        base.home_dir().to_owned()
+    } else {
+        fallback.to_owned()
+    }
+}
+
+fn profile_origin(account: &str, base: &directories::BaseDirs) -> Result<Origin> {
     let profile = crate::launch::desktop_profile_path(account)?;
-    let anchor = |path: &Path, fallback: &Path| {
-        if path.starts_with(base.home_dir()) {
-            base.home_dir().to_owned()
-        } else {
-            fallback.to_owned()
-        }
-    };
-    let profile_anchor = anchor(&profile, profile.ancestors().nth(3).context(UNSUPPORTED)?);
-    let mut roots = vec![Origin {
-        desktop_anchor: profile_anchor.clone(),
-        config_anchor: profile_anchor,
+    let anchor = origin_anchor(
+        base,
+        &profile,
+        profile.ancestors().nth(3).context(UNSUPPORTED)?,
+    );
+    Ok(Origin {
+        desktop_anchor: anchor.clone(),
+        config_anchor: anchor,
         config: profile.join("code"),
         desktop: profile,
         source: "profile",
-    }];
+    })
+}
+
+fn ordinary_origins(base: &directories::BaseDirs) -> Result<Vec<Origin>> {
+    #[cfg(all(test, windows))]
+    if let Some(home) = super::sync::catalog_fixture_home() {
+        return Ok(vec![Origin {
+            desktop: home.join("AppData/Roaming/Claude"),
+            config: home.join(".claude"),
+            desktop_anchor: home.clone(),
+            config_anchor: home,
+            source: "default",
+        }]);
+    }
+    let mut roots = vec![];
     // The ordinary Desktop app is launched by the OS. A terminal's override
     // belongs to the caller and can point at a different signed-in account.
     let ordinary = base.home_dir().join(".claude");
-    for desktop in ordinary_locations(&base) {
+    for desktop in ordinary_locations(base) {
         let appdata = [base.data_local_dir(), base.config_dir(), base.data_dir()]
             .into_iter()
             .find(|d| desktop.starts_with(d))
             .context(UNSUPPORTED)?;
         roots.push(Origin {
-            desktop_anchor: anchor(&desktop, appdata),
-            config_anchor: anchor(&ordinary, &ordinary),
+            desktop_anchor: origin_anchor(base, &desktop, appdata),
+            config_anchor: origin_anchor(base, &ordinary, &ordinary),
             desktop,
             config: ordinary.clone(),
             source: "default",
@@ -284,7 +324,7 @@ fn deleted(folder: &Path, local: &str, cli: Option<&str>) -> bool {
         })
 }
 
-fn has_sidecars(entry: &Entry) -> Result<bool> {
+pub(super) fn has_sidecars(entry: &Entry) -> Result<bool> {
     let session = entry.root.join(&entry.bucket).join(&entry.id);
     if !directory(&session)? {
         return Ok(false);
@@ -368,7 +408,6 @@ impl DescriptorHash {
     }
 }
 
-#[cfg(any(target_os = "macos", test))]
 fn repeated_native_record(
     selected: &Path,
     selected_hash: &DescriptorHash,
@@ -398,7 +437,6 @@ fn repeated_native_record(
         && row["lifecycleState"] != "running"
 }
 
-#[cfg(any(target_os = "macos", test))]
 fn mirrored_across_people(a: &DescriptorHash, b: &DescriptorHash, row: &Value) -> bool {
     // Cards with explicit identity or an alternative transcript root cannot
     // describe one locally owned history across different people's namespaces.
@@ -699,12 +737,25 @@ fn read_row(
             claim(set, id);
         }
     }
-    if matches!(origin.source, "finder" | "enrolled")
-        && (row["isArchived"] == true || !is_code_record(&row))
+    session_from_record(origin, org, file, files, &row, &descriptor_hash, &meta)
+}
+
+fn session_from_record(
+    origin: &Origin,
+    org: &Path,
+    file: &Path,
+    files: &HashMap<String, Vec<Entry>>,
+    row: &Value,
+    descriptor_hash: &DescriptorHash,
+    meta: &Metadata,
+) -> Result<Option<Session>> {
+    let local = local_stem(file).context(STALE)?;
+    if matches!(origin.source, "finder" | "enrolled" | "catalog")
+        && (row["isArchived"] == true || !is_code_record(row))
     {
         return Ok(None);
     }
-    if row["sessionId"].as_str() != Some(local) || remote(&row) {
+    if row["sessionId"].as_str() != Some(local) || remote(row) {
         return Ok(None);
     }
     let cli = row["cliSessionId"]
@@ -733,7 +784,7 @@ fn read_row(
             project_candidates.push(Path::new(cwd).join(folder));
         }
     }
-    let mut unavailable = if has_other_history(&row) {
+    let mut unavailable = if has_other_history(row) {
         Some("split")
     } else {
         None
@@ -770,7 +821,7 @@ fn read_row(
     let modified_at = transcript
         .as_ref()
         .map(|(_, m)| m)
-        .unwrap_or(&meta)
+        .unwrap_or(meta)
         .modified()?
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -792,7 +843,7 @@ fn read_row(
         unavailable,
         origin: origin.clone(),
         record_path: file.to_owned(),
-        descriptor_hash,
+        descriptor_hash: descriptor_hash.clone(),
         cli_id: cli,
         transcript,
         project_candidates,
@@ -1004,6 +1055,9 @@ fn sync_source(session: Session) -> SyncSource {
 }
 
 pub(super) fn sync_snapshot(account: &str, source: &SyncSource) -> Result<Resolved> {
+    if source.session.origin.source == "catalog" {
+        return catalog::snapshot(account, source);
+    }
     #[cfg(target_os = "macos")]
     if matches!(source.session.origin.source, "finder" | "enrolled") {
         return bound::resolve(account, source);
@@ -1013,6 +1067,10 @@ pub(super) fn sync_snapshot(account: &str, source: &SyncSource) -> Result<Resolv
 
 fn launcher_origin(account: &str, name: &str) -> Result<Origin> {
     crate::get_account(account)?;
+    launcher_root(name)
+}
+
+fn launcher_root(name: &str) -> Result<Origin> {
     let desktop = crate::multi_desktop::profile_for(name)?;
     let base =
         directories::BaseDirs::new().context("Cannot locate the local Claude Code profile")?;

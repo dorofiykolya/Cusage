@@ -12,6 +12,8 @@ pub struct Outcome {
     pub pending_count: usize,
     pub migration: bool,
     pub skipped_count: usize,
+    #[serde(skip)]
+    pub(crate) manual_skipped: Vec<(String, &'static str)>,
     pub sidebar_status: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub receipt: Option<String>,
@@ -26,6 +28,7 @@ impl Outcome {
             pending_count: 0,
             migration: false,
             skipped_count,
+            manual_skipped: vec![],
             sidebar_status: status,
             receipt: None,
         }
@@ -57,7 +60,8 @@ pub(crate) fn index(id: &str, desktop: &std::path::Path) -> Result<Option<std::p
 
 #[cfg(target_os = "macos")]
 fn open_account(id: &str, receipt: Option<&str>, target: OpenTarget) -> Result<Outcome> {
-    if !crate::chats::sync::has_synced_target(id)?
+    if !crate::chats::sync::manual::native::pending(id)?
+        && !crate::chats::sync::has_synced_target(id)?
         && !crate::finder::enabled_in(&crate::database()?)?
     {
         return Ok(Outcome::opened(target.open(id)?, "not_enrolled", 0));
@@ -72,10 +76,27 @@ pub fn open_finder(_receipt: Option<&str>) -> Result<Outcome> {
 #[cfg(target_os = "macos")]
 pub fn open_finder(receipt: Option<&str>) -> Result<Outcome> {
     anyhow::ensure!(
-        crate::finder::enrolled()?.is_some(),
+        crate::chats::sync::manual::native::pending("@finder")?
+            || crate::finder::enrolled()?.is_some(),
         "Include the Finder profile in the sync group first"
     );
     switch(None, Some(OpenTarget::Desktop), receipt, None)
+}
+
+/// The one-off queue is independent of the recurring group. Use the same launch
+/// and idle guards, scoped to a single profile and its reviewed native namespace.
+#[cfg(target_os = "macos")]
+pub(crate) fn manual_target(
+    target: &str,
+    ids: &std::collections::HashSet<String>,
+) -> Result<Outcome> {
+    switch_scoped(
+        (target != "@finder").then_some(target),
+        None,
+        None,
+        None,
+        Some(ids),
+    )
 }
 
 #[cfg(target_os = "macos")]
@@ -91,6 +112,18 @@ fn switch(
     receipt: Option<&str>,
     selection: Option<&Selection<'_>>,
 ) -> Result<Outcome> {
+    switch_scoped(id, open, receipt, selection, None)
+}
+
+#[cfg(target_os = "macos")]
+fn switch_scoped(
+    id: Option<&str>,
+    open: Option<OpenTarget>,
+    receipt: Option<&str>,
+    selection: Option<&Selection<'_>>,
+    manual_ids: Option<&std::collections::HashSet<String>>,
+) -> Result<Outcome> {
+    use crate::chats::sync::manual::native;
     use crate::{desktop_sessions, desktop_sessions::sidebar, finder};
     use anyhow::{ensure, Context};
     use std::{
@@ -99,6 +132,9 @@ fn switch(
     };
 
     const CHANGED: &str = "The Claude Desktop account changed. Open the account from Cusage again";
+    let target = id.unwrap_or("@finder");
+    let manual = manual_ids.is_some() || (open.is_some() && native::pending(target)?);
+    let db = crate::database()?;
     let binding = RefCell::new(identity::Binding::new()?);
     let destination = |desktop: &Path| -> Result<Option<finder::Location>> {
         if let Some(id) = id {
@@ -111,6 +147,13 @@ fn switch(
                     config: desktop.join("code"),
                 }));
         }
+        if manual {
+            // A saved Finder membership can belong to a previous login.
+            return Ok(finder::choose()
+                .and_then(|choice| choice.location())
+                .ok()
+                .filter(|loc| loc.desktop == desktop));
+        }
         if let Some(scope) = selection {
             ensure!(
                 finder::selection(&crate::database()?)?.as_ref() == Some(scope.finder),
@@ -122,10 +165,15 @@ fn switch(
         ensure!(chosen.desktop == desktop, finder::CHANGED);
         Ok(Some(chosen))
     };
-    let included = match id {
-        Some(account) => crate::chats::sync::has_synced_target(account)?,
-        None => true,
-    };
+    let scheduled = manual_ids.is_none()
+        && match id {
+            Some(account) => crate::chats::sync::has_synced_target(account)?,
+            None if manual => finder::enrolled().is_ok_and(|loc| loc.is_some()),
+            None => true,
+        };
+    let included = manual || scheduled;
+    let manual_changes = Cell::new(0);
+    let manual_skipped = RefCell::new(std::collections::BTreeMap::new());
     let status = Cell::new(if included {
         "needs_identity"
     } else {
@@ -135,18 +183,29 @@ fn switch(
     let counts = Cell::new((0, 0));
     let skipped_chats = RefCell::new(Vec::new());
     let reconcile = |location: &finder::Location, apply, verify: &mut dyn FnMut() -> Result<()>| {
-        let report = if let Some(id) = id {
+        let mut report = if !scheduled {
+            sidebar::Report::default()
+        } else if let Some(id) = id {
             sidebar::reconcile(
                 id,
                 &location.desktop,
                 &location.index,
                 apply,
                 selection.map(|s| &s.chats),
-                verify,
-            )
+                &mut *verify,
+            )?
         } else {
-            sidebar::reconcile_finder(location, apply, selection.map(|s| &s.chats), verify)
-        }?;
+            sidebar::reconcile_finder(location, apply, selection.map(|s| &s.chats), &mut *verify)?
+        };
+        if manual {
+            let part = native::reconcile(target, location, manual_ids, apply, verify)?;
+            manual_changes.set(part.changed);
+            let mut skipped = manual_skipped.borrow_mut();
+            for row in part.skipped {
+                skipped.insert(row.id, row.reason);
+            }
+            report.changed += part.changed;
+        }
         if selection.is_some() {
             *skipped_chats.borrow_mut() = report
                 .skipped
@@ -218,7 +277,8 @@ fn switch(
         },
     )?;
     let (count, skipped) = counts.get();
-    let result = match change {
+    let skipped = skipped + manual_skipped.borrow().len();
+    let mut result = match change {
         launch::SidebarOpen::Opened(opened) => {
             let state = if opened.target == "desktop" {
                 status.get()
@@ -237,12 +297,23 @@ fn switch(
             pending_count: count,
             migration,
             skipped_count: skipped,
+            manual_skipped: vec![],
             sidebar_status: status.get(),
             receipt: Some(confirmation),
         },
     };
-    let db = crate::database()?;
-    let target = id.unwrap_or("@finder");
+    result.manual_skipped = manual_skipped.into_inner().into_iter().collect();
+    if manual {
+        if result.mode == "restart_required" {
+            native::restart_action(&db, target, manual_changes.get(), result.migration)?;
+        } else if manual_ids.is_none() {
+            native::restart_action(&db, target, 0, false)?;
+        }
+        // The selected transfer must leave outstanding scheduled proposals intact.
+        if manual_ids.is_some() {
+            return Ok(result);
+        }
+    }
     if selection.is_some() {
         let mut issues = skipped_chats.into_inner();
         if result.sidebar_status == "needs_identity" {

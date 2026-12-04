@@ -181,19 +181,17 @@ cusage chats code continue work personal SESSION_ID
 
 ### Sync local Code chats between subscriptions
 
-Open **Sync → Accounts and schedule**. Choose the Code accounts that should share chats, or use **Select all accounts**. A group needs two profiles and at least one connected Cusage account. On macOS you can pair a single Cusage account with **Claude Desktop from Finder**. Under **Import and schedule**, you can include other local terminal, VS Code and Desktop sessions or turn on automatic sync.
+Open **Sync** and click **Choose chats and destinations**. Search for a conversation and check its sources. A conversation found in several places appears once with its sources listed together. The catalog includes connected Code profiles, locally saved Desktop histories and the shared Claude Code history used by the terminal and VS Code. On Mac it also includes the Desktop you open from Finder. A conversation whose transcript is unavailable has a reason beside it.
 
-![Select all connected accounts and set the schedule](ui/guide-images/en/sync-setup.webp)
-
-**To sync particular chats**, open **Sync** and click **Preview sync**, even if your group is empty. If prompted, choose at least two profiles and click **Preview sync** again. Tick the conversations you want and preview their routes. Previewing leaves your settings and chats untouched. You can also start from an account’s **Chats → Claude Code** tab by checking conversations there and clicking **Preview sync**.
-
-Read each route from source to destination. A chat can be new in one profile and already present in another. **Check Desktop sidebar** means Cusage will check whether Finder can display the chat when the sync runs. Conflicting histories are flagged for review. You can go back to change the selection or cancel. If a chat changes after the preview, refresh it and check the new routes.
-
-If you changed the profiles, click **Save settings** in the preview. This saves the group and schedule and refreshes the preview for the same chats. Review it, then click **Sync selected chats** to copy the changes. If you only edited the schedule, you can preview and sync immediately. Save the schedule separately to use it for future runs.
+Select the chats, then select one or more destination accounts. On Mac you can also choose your usual Finder profile as a destination. Preview the changes for each chat and destination, then choose **Sync selected chats**. If a transcript changes before you confirm, review the new preview. You can also start from checked conversations on an account’s **Chats → Claude Code** tab.
 
 ![Preview of the selected chats and their destinations](ui/guide-images/en/sync-preview.webp)
 
-The selection applies to this manual run. If automatic sync is enabled, its regular checks still cover the whole group. To sync only hand-picked chats, turn off automatic sync and save the schedule.
+In the CLI, list the chat IDs and source labels with `cusage chats code sync catalog`. Use `cusage chats code sync transfer CHAT_ID --to ACCOUNT_ID` to preview a transfer. Repeat `--to` for additional destinations. Run the same command with `--confirm RECEIPT` from the preview to apply it.
+
+**For automatic sharing**, expand **Sync group and schedule**. Choose at least two profiles, including a connected Cusage account. On macOS, one account and **Claude Desktop from Finder** can form a group. Save the schedule to share new chats and replies across the group. Your one-time choice of chats and destinations is independent of this schedule.
+
+![Select accounts and set the schedule](ui/guide-images/en/sync-setup.webp)
 
 1. Before switching subscriptions, close the active Code session and click **Sync all chats now**. This picks up new sessions and new messages.
 2. Open a run in **Sync history** to see its time, whether it ran automatically, and which chat changed in which account. A check with no changes still appears. Cusage distinguishes an archive, a deletion confirmed in Cusage, and a copy missing during a successful scan. Removing a chat in one profile preserves the other profiles’ copies. The journal is stored locally. It starts with the first check after upgrading to 0.6 and remains available when you change the selected accounts.
@@ -205,7 +203,7 @@ The selection applies to this manual run. If automatic sync is enabled, its regu
 
 **Open synced chats in Claude Desktop on Mac.** Select the destination account in Cusage and click **Open Claude**. In a signed-in Desktop profile, open the **Code** tab and click a conversation in the left sidebar. Cusage publishes eligible synced conversations before opening that profile. If it is already running and has changes to load, Cusage offers to restart just that profile. Cancel to keep working. After finishing a conversation, close its session and sync again to share its new messages. [macOS sidebar behavior and supported chats](docs/desktop-code-sidebar.md)
 
-**Use the Desktop app you open from Finder (Cusage 0.8.0).** Open Claude Desktop from Finder or the Dock, sign in and visit **Code**. In Cusage, tick **Claude Desktop from Finder** under **Sync → Accounts and schedule**, choose the Cusage accounts to share with, then save and sync. The Finder checkbox is a separate opt-in from **Select all accounts**. New local Code chats and new replies flow both ways after you finish the session. Enable automatic checks to keep them in sync.
+**Use the Desktop app you open from Finder (Cusage 0.8.0).** Open Claude Desktop from Finder or the Dock, sign in and visit **Code**. In Cusage, tick **Claude Desktop from Finder** under **Sync → Sync group and schedule**, choose the Cusage accounts to share with, then save and sync. The Finder checkbox is a separate opt-in from **Select all accounts**. New local Code chats and new replies flow both ways after you finish the session. Enable automatic checks to keep them in sync.
 
 When upgrading from an earlier Cusage version, a managed profile that is still running may need a one-time restart so Finder opens the ordinary Desktop app. The Sync page identifies the profile even if it has no new chats.
 

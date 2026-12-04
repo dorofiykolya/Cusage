@@ -14,8 +14,21 @@ mod preview;
 pub use preview::{
     apply_preview, preview, preview_group, Preview, PreviewGroup, PreviewItem, StalePreview,
 };
+#[path = "chat_sync/catalog.rs"]
+mod catalog;
+pub use catalog::{catalog, Catalog, CatalogChat};
+#[path = "chat_sync/manual.rs"]
+pub(crate) mod manual;
+pub use manual::{apply_catalog, preview_catalog, Transfer};
 #[path = "chat_sync/store.rs"]
 mod store;
+
+// Known Folder APIs ignore HOME, USERPROFILE and APPDATA on Windows. Only a
+// library test child may substitute its private fixture for OS-owned roots.
+#[cfg(all(test, windows))]
+pub(crate) fn catalog_fixture_home() -> Option<PathBuf> {
+    std::env::var_os("CUSAGE_CATALOG_FIXTURE_ROOT").map(|root| PathBuf::from(root).join("user"))
+}
 
 const INTERVAL: i64 = 300;
 const DEVICE: &str = "@device";
@@ -41,7 +54,7 @@ pub struct PendingRestart {
     pub pending_count: usize,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Item {
     pub id: String,
     pub title: String,
@@ -262,6 +275,7 @@ struct Candidate {
 }
 #[derive(Default)]
 struct SessionFiles {
+    catalog: catalog::Details,
     copies: Vec<Candidate>,
     blocked: Option<&'static str>,
     blocked_source: Option<String>,
@@ -750,6 +764,8 @@ fn stage_version(best: &Version, bucket: &Path) -> Result<NamedTempFile> {
 }
 
 struct Inspection<'a> {
+    #[cfg(target_os = "macos")]
+    blocked: Option<&'static str>,
     versions: Option<Plan<'a>>,
     title: String,
     source: String,
@@ -934,6 +950,8 @@ impl Run<'_> {
             .collect::<Result<_>>()?;
         self.errors.extend(path_errors);
         Ok(Inspection {
+            #[cfg(target_os = "macos")]
+            blocked,
             source: source.to_owned(),
             title,
             routes,
@@ -1040,6 +1058,9 @@ impl Run<'_> {
                 }
             } else {
                 let profile = v.copy.entry.root.parent().context(UNSAFE)?;
+                if !v.copy.source.starts_with('@') {
+                    ensure!(verified(&v.copy.source)? == profile, CHANGED);
+                }
                 directory(profile)?;
                 code::require_inactive_session(profile, id)?;
             }

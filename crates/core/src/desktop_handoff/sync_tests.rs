@@ -1,7 +1,5 @@
 use super::*;
-use crate as core_api;
-#[path = "../../tests/support/chat_accounts.rs"]
-mod chat_accounts;
+use crate::chat_accounts;
 use chat_accounts::{account, setup_cli};
 use serde_json::json;
 use std::{env, fs, process::Command};

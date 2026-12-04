@@ -2,6 +2,13 @@
 pub mod browser;
 pub mod chat_exports;
 pub mod chat_schedule;
+#[cfg(test)]
+use crate as core_api;
+#[cfg(test)]
+mod catalog_transfer_tests;
+#[cfg(test)]
+#[path = "../tests/support/chat_accounts.rs"]
+mod chat_accounts;
 pub mod chats;
 pub use chats::desktop_sessions;
 pub mod code;
