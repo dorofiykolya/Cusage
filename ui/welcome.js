@@ -1,6 +1,7 @@
 // Each version is the first stable release with this user-facing capability.
 (() => {
   const releases = [
+    {version:'0.14.4', detail:'welcomeReleaseAccountReset', destination:'dashboard'},
     {version:'0.14.3', detail:'welcomeReleaseAccountList', destination:'dashboard', focus:'search'},
     {version:'0.14.1', detail:'welcomeReleaseZoom', destination:'menu', focus:'zoom-choice'},
     {version:'0.14.0', detail:'welcomeReleaseDashboard', destination:'dashboard'},

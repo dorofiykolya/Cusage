@@ -26,6 +26,8 @@
 .dash-row:hover { background:var(--hover); }
 .dash-row:focus-visible { outline-offset:-2px; }
 .dash-who, .dash-reading { display:grid; gap:.25rem; min-width:0; overflow-wrap:anywhere; }
+.dash-reading { align-self:start; }
+.dash-reading-reset, .dash-extra-reset { color:var(--muted); font-size:var(--text-compact); line-height:1.4; font-variant-numeric:tabular-nums; }
 .dash-who strong { font-size:.96rem; font-weight:620; }
 .dash-row small, .dash-unknown { font-size:var(--text-caption); line-height:1.4; }
 .dash-value { font-size:1rem; font-weight:650; font-variant-numeric:tabular-nums; }

@@ -268,6 +268,7 @@ test("Dashboard shows all account readings and the nearest reported reset, inclu
   await evaluate(`const fixed = Math.floor(Date.now()/1000); Date.now = () => fixed*1000;
     const target = fixture.records.find(a => a.id==="partial");
     target.name = "North <Lab>"; target.windows.push({key:"seven_day_sonnet",reset_at:fixed+1800});
+    fixture.records.find(a => a.id==="low").windows.push({key:"seven_day_sonnet",reset_at:fixed+14400});
     fixture.records.find(a => a.id==="missing").windows = [{key:"five_hour",reset_at:"unreported"}];
     fixture.poll()`);
   const reset = 'document.querySelector(".dash-reset")';
@@ -275,10 +276,72 @@ test("Dashboard shows all account readings and the nearest reported reset, inclu
   assert.ok(await evaluate(`${reset}.innerText.includes("Sonnet") && ${reset}.innerText.includes("30 min")`));
   assert.equal(await evaluate(`${reset}.querySelector("time").dateTime`), await evaluate('new Date((fixed+1800)*1000).toISOString()'));
   assert.ok(!await evaluate(`${reset}.querySelector("lab")`));
+  const extra = `document.querySelector('[data-dashboard-account="partial"] .dash-extra-reset')`;
+  assert.ok(await evaluate(`${extra}?.innerText.includes("Sonnet") && ${extra}.innerText.includes("30 min")`));
+  assert.equal(await evaluate(`${extra}.querySelector("time[datetime]").dateTime`), await evaluate('new Date((fixed+1800)*1000).toISOString()'));
+  assert.equal(await evaluate(`!!document.querySelector('[data-dashboard-account="low"] .dash-extra-reset')`), false);
+  await evaluate("Date.now = () => (fixed + 1800) * 1000; fixture.poll()");
+  await waitFor(`!${extra}`);
   await evaluate(`fixture.records.forEach(a => a.windows.forEach(w => w.reset_at = fixed));
     target.windows.at(-1).reset_at = 1e15; fixture.poll()`);
   await waitFor(`${reset}?.innerText.includes("No upcoming reset time reported") && !${reset}.querySelector("time")`);
+  assert.equal(await evaluate('!!document.querySelector(".dash-extra-reset")'),false);
   assert.ok(await evaluate('document.querySelector("#error").hidden'));
+});
+
+test("each Dashboard quota counts down independently, also when its percentage is unavailable", async t => {
+  const {send,evaluate,waitFor} = await openDashboard(t,false,false,undefined,() => {
+    fixture.clock = fixture.records[0].sources.code;
+    Date.now = () => fixture.clock * 1000;
+    const [first,second] = fixture.records;
+    first.windows[0].reset_at = fixture.clock + 300;
+    first.windows[1].reset_at = fixture.clock + 2*86400 + 4*3600;
+    second.windows[0].reset_at = fixture.clock + 5400;
+    second.windows[0].used_percent = null;
+    second.windows[1].reset_at = null;
+    fixture.records.find(a => a.id === "missing").windows = [{key:"seven_day",reset_text:"later <local>"}];
+  });
+  const base = await evaluate("fixture.clock");
+  const iso = seconds => new Date((base+seconds)*1000).toISOString();
+  const row = id => `[data-dashboard-account="${id}"]`;
+  const read = id => evaluate(`[...document.querySelector('${row(id)}').querySelectorAll(".dash-reading")].map(cell => {
+    const value = cell.querySelector(".dash-value,.dash-unknown");
+    const reset = cell.querySelector(".dash-reading-reset");
+    const time = cell.querySelector("time[datetime]");
+    return {value:value.innerText, text:reset?.innerText || "", date:time?.dateTime || null,
+      visible:!time || (time.closest(".dash-reading-reset") === reset && time.checkVisibility() &&
+        time.getBoundingClientRect().top >= value.getBoundingClientRect().bottom - 1)};
+  })`);
+  const first = await read("long"), second = await read("medium");
+  assert.deepEqual(first.map(cell => cell.date),[iso(300),iso(2*86400 + 4*3600)]);
+  assert.deepEqual(second.map(cell => cell.date),[iso(5400),null]);
+  assert.match(first[0].text,/5 min/);
+  assert.match(first[1].text,/2 days? 4 hr/);
+  assert.match(second[0].text,/1 hr[^0-9]*30 min/);
+  assert.equal(second[0].value,"Waiting for data");
+  assert.equal(second[1].value,"30%");
+  assert.equal(second[1].text,"Reset time unknown");
+  const sourceOnly = (await read("missing"))[1];
+  assert.equal(sourceOnly.date,null);
+  assert.equal(sourceOnly.text,"At last check · later <local>");
+  assert.ok([...first,...second].every(cell => cell.visible),"each countdown appears below its own reading");
+
+  await send("Emulation.setDeviceMetricsOverride",{width:390,height:750,deviceScaleFactor:1,mobile:false});
+  assert.ok((await read("long")).every(cell => cell.visible),"countdowns stay below their readings on a narrow window");
+  await evaluate(`document.querySelector('${row("medium")}').focus(); fixture.clock += 60; fixture.poll()`);
+  await waitFor(`document.querySelector('${row("long")} .dash-reading-reset').innerText.includes("4 min")`);
+  assert.match((await read("medium"))[0].text,/1 hr[^0-9]*29 min/);
+  assert.equal(await evaluate("document.activeElement.dataset.dashboardAccount"),"medium");
+
+  await evaluate("fixture.clock += 240; fixture.poll()");
+  const [ended,weekly] = await read("long");
+  assert.equal(ended.date,null,"the countdown ends at its deadline");
+  assert.equal(ended.value,"Period ended");
+  assert.doesNotMatch(ended.text,/[-−]\d|\b\d+\s*(min|hr|day)/,"no stale or negative countdown");
+  assert.equal(weekly.date,first[1].date);
+  assert.match((await read("medium"))[0].text,/1 hr[^0-9]*25 min/);
+  assert.equal(await evaluate("document.activeElement.dataset.dashboardAccount"),"medium");
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
 });
 
 test("Dashboard preserves keyboard focus across polls and opens the selected account after a menu return", async t => {

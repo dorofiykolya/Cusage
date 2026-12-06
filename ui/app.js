@@ -4,12 +4,16 @@ const $ = (selector) => document.querySelector(selector);
 const { t } = window.CusageI18n;
 const lang = () => window.CusageI18n.language;
 const dateFormats = new Map();
+const unitFormats = new Map();
 function dateFormat() {
   if (!dateFormats.has(lang())) dateFormats.set(lang(), new Intl.DateTimeFormat(lang(), {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit', year:'numeric'}));
   return dateFormats.get(lang());
 }
 function unit(value, name, display = 'short') {
-  return new Intl.NumberFormat(lang(), {style:'unit', unit:name, unitDisplay:display}).format(value);
+  const language = lang();
+  const key = `${language}/${name}/${display}`;
+  if (!unitFormats.has(key)) unitFormats.set(key, new Intl.NumberFormat(language, {style:'unit', unit:name, unitDisplay:display}));
+  return unitFormats.get(key).format(value);
 }
 function percent(value) {
   return new Intl.NumberFormat(lang(), {style:'percent', maximumFractionDigits:1}).format(value / 100);
@@ -64,8 +68,8 @@ function visibleWindows(a) {
   return [...(a.windows || [])].sort((x, y) => (rank[x.key] ?? 2) - (rank[y.key] ?? 2));
 }
 
-function usable(w) {
-  return Number.isFinite(w?.used_percent) && !(validTime(w.reset_at) && w.reset_at <= now());
+function usable(w, current = now()) {
+  return Number.isFinite(w?.used_percent) && !(validTime(w.reset_at) && w.reset_at <= current);
 }
 
 function remaining(w) {
@@ -76,13 +80,20 @@ function quotaLevel(left) {
   return left <= 15 ? 'low' : left <= 45 ? 'medium' : 'high';
 }
 
-function quotaReading(window) {
-  if (usable(window)) {
+function quotaReading(window, current = now()) {
+  if (usable(window, current)) {
     const left = Math.max(0, Math.min(100, 100 - window.used_percent));
     return {left, status:percent(left)};
   }
-  const expired = validTime(window?.reset_at) && window.reset_at <= now();
+  const expired = validTime(window?.reset_at) && window.reset_at <= current;
   return {left:null, status:t(expired ? 'ended' : 'waiting')};
+}
+
+function resetDescription(limit, current = now()) {
+  if (validTime(limit?.reset_at)) {
+    return limit.reset_at > current ? t('resetIn',{time:relative(limit.reset_at - current)}) : t('nextData');
+  }
+  return limit?.reset_text ? t('atCheck',{value:limit.reset_text}) : t('unknownReset');
 }
 
 function sidebarName(name) {
@@ -188,10 +199,7 @@ function meter(w) {
   const left = current ? Math.max(0, Math.min(100, 100 - w.used_percent)) : 0;
   const checked = validTime(w.observed_at) ? `<p class="timestamp">${html(t('checked',{time:age(w.observed_at)}))}</p>` : '';
   const counter = current ? `<p class="percent">${remaining(w)}<small>${t('left')}</small></p><progress data-level="${quotaLevel(left)}" max="100" value="${left}" aria-label="${html(t('meterLabel',{title}))}">${remaining(w)}</progress>` : `<p class="empty-meter">${expired ? t('ended') : t('waiting')}</p>`;
-  let reset = t('unknownReset');
-  if (expired) reset = t('nextData');
-  else if (validTime(w.reset_at)) reset = t('resetIn',{time:relative(w.reset_at - now())});
-  else if (w.reset_text) reset = t('atCheck',{value:w.reset_text});
+  const reset = resetDescription(w);
   const alert = current && ['warning','critical'].includes(w.severity)
     ? `<p class="limit-alert">${html(t('severity'))} · ${html(severityLabel(w.severity))}</p>` : '';
   const resetStamp = validTime(w.reset_at) ? `<p class="timestamp">${html(stamp(w.reset_at))}</p>` : '';

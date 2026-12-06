@@ -4,7 +4,7 @@ A local dashboard and CLI for people who use several Claude subscriptions. See w
 
 **[Download Cusage](https://github.com/dorofiykolya/Cusage/releases/latest)** · [Український посібник](docs/uk.md) · [Report an issue](https://github.com/dorofiykolya/Cusage/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 
-![Cusage Dashboard showing the next quota reset and remaining quotas for five sample accounts](docs/images/dashboard.png)
+![Cusage Dashboard showing five sample accounts with separate reset times for their five-hour and weekly quotas](docs/images/dashboard.png)
 
 ## Install
 
@@ -49,7 +49,7 @@ Cusage uses the official Claude Code client for this sign-in and checks for the 
 
 ### Compare accounts
 
-When you start Cusage with saved accounts, **Dashboard** opens on the right. Use it to compare remaining five-hour and weekly quotas and see which quota is due to reset next. Select an account in the left sidebar to inspect its limits, chats and settings. Click **Dashboard** above the account list to return to the comparison.
+When you start Cusage with saved accounts, **Dashboard** opens on the right. Each five-hour and weekly quota has its own countdown beneath the bar when Claude reports a reset time. If a model limit resets first for an account, its countdown appears under the account name. The card at the top shows the earliest known reset across all accounts. Select an account in the left sidebar to inspect its limits, chats and settings. Click **Dashboard** above the account list to return to the comparison.
 
 With a long list, enter part of an account name or email in the sidebar search. The count shows how many accounts match out of the total. Hover over a shortened name to read it in full.
 
