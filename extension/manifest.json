@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Cusage",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "description": "__MSG_description__",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsXzRENPaw7Er/LmwPpC2FO7R0YiA9YCKkZ2ttVTZFO3guaZfDvrFSO+bH/2ZqvFu/4mejp1a6tiR1bjnvRM1w2LzQvBtwrxtS+8/UVRsAi3jc9weVnWStweuS5gSTbh9A0rhSN7srsr7zrSW4cCsy+KB40Gp0BqdlvNZEzVG2MAbpZ1+zIAX2pA3ANzLanEOyQblX5zoKocwMFil0TsPYY2iimO5bEHbJReO40EuXKtI/uYJmrSk2TyAAII9lBFlH0Qv0dXmkG1Pdhgrx+SPKB1KxzHEbzpGWIvH4+lDI2TyEckDdKDMYocMfrom7xwAjnNVTbCwfSPBoBlnWiHzvwIDAQAB",
   "minimum_chrome_version": "109",

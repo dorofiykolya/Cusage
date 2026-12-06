@@ -1,5 +1,6 @@
 (() => {
   const en = {
+    welcomeReleaseRefreshAll:"Click the refresh arrow beside + to update limits for all connected accounts.",
     welcomeReleaseAccountReset:"See when each account’s five-hour and weekly quotas reset in {dashboard}.",
     welcomeReleaseAccountList:"In the account list, each account shows two bars for its remaining five-hour and weekly quotas.",
     welcomeReleaseZoom:'Change the zoom for all accounts in Menu → Appearance.',
@@ -39,6 +40,7 @@
     welcomeReleaseLibrary:'Choose individual local Code chats to take to another account.'
   };
   const es = {
+    welcomeReleaseRefreshAll:"Pulsa la flecha de actualización junto a + para actualizar los límites de todas las cuentas conectadas.",
     welcomeReleaseAccountReset:"En {dashboard} puedes ver cuándo se restablecen las cuotas de cinco horas y semanales de cada cuenta.",
     welcomeReleaseAccountList:"En la lista de cuentas, dos barras muestran la cuota restante de cada cuenta para cinco horas y para la semana.",
     welcomeReleaseZoom:'Cambia el zoom de todas las cuentas en Menú → Apariencia.',
@@ -78,6 +80,7 @@
     welcomeReleaseLibrary:'Elige los chats locales de Code que quieres llevar a otra cuenta.'
   };
   const pt = {
+    welcomeReleaseRefreshAll:"Clique na seta de atualização ao lado de + para atualizar os limites de todas as contas conectadas.",
     welcomeReleaseAccountReset:"Em {dashboard}, veja quando as cotas de cinco horas e semanais de cada conta serão renovadas.",
     welcomeReleaseAccountList:"Na lista de contas, duas barras mostram a cota restante de cada conta para cinco horas e para a semana.",
     welcomeReleaseZoom:'Altere o zoom de todas as contas em Menu → Aparência.',
@@ -117,6 +120,7 @@
     welcomeReleaseLibrary:'Escolha quais conversas locais de Code levar para outra conta.'
   };
   const it = {
+    welcomeReleaseRefreshAll:"Usa la freccia di aggiornamento accanto a + per aggiornare i limiti di tutti gli account collegati.",
     welcomeReleaseAccountReset:"In {dashboard} puoi vedere quando si rinnovano le quote di cinque ore e settimanali di ciascun account.",
     welcomeReleaseAccountList:"Nell’elenco degli account, due barre mostrano la quota residua per le cinque ore e per la settimana.",
     welcomeReleaseZoom:'Cambia lo zoom per tutti gli account in Menu → Aspetto.',
@@ -156,6 +160,7 @@
     welcomeReleaseLibrary:'Scegli quali chat locali di Code portare in un altro account.'
   };
   const de = {
+    welcomeReleaseRefreshAll:"Klicke auf den Aktualisierungspfeil neben +, um die Limits aller verbundenen Konten zu aktualisieren.",
     welcomeReleaseAccountReset:"Im {dashboard} siehst du, wann das Fünf-Stunden- und das Wochenkontingent jedes Kontos zurückgesetzt werden.",
     welcomeReleaseAccountList:"Zwei Balken in der Kontoliste zeigen für jedes Konto das verbleibende Fünf-Stunden- und Wochenkontingent.",
     welcomeReleaseZoom:'Unter Menü → Darstellung kannst du den Zoom für alle Konten ändern.',
@@ -195,6 +200,7 @@
     welcomeReleaseLibrary:'Wähle einzelne lokale Code-Chats für die Übernahme in ein anderes Konto aus.'
   };
   const uk = {
+    welcomeReleaseRefreshAll:"Натисніть стрілку оновлення поруч із +, щоб отримати свіжі ліміти всіх підключених акаунтів.",
     welcomeReleaseAccountReset:"У розділі «{dashboard}» під кожною шкалою видно, скільки часу залишилося до скидання ліміту.",
     welcomeReleaseAccountList:"У списку акаунтів дві шкали показують, скільки квоти залишилося на п’ять годин і на тиждень.",
     welcomeReleaseZoom:'Змінюйте масштаб для всіх акаунтів у розділі «Меню → Оформлення».',
@@ -234,6 +240,7 @@
     welcomeReleaseLibrary:'Виберіть, які локальні чати Code перенести в інший акаунт.'
   };
   const fr = {
+    welcomeReleaseRefreshAll:"Cliquez sur la flèche d’actualisation à côté de + pour actualiser les limites de tous les comptes connectés.",
     welcomeReleaseAccountReset:"Dans « {dashboard} », consultez le temps restant avant la réinitialisation des quotas de cinq heures et hebdomadaires de chaque compte.",
     welcomeReleaseAccountList:"Dans la liste des comptes, deux barres indiquent pour chacun les quotas restants sur cinq heures et sur une semaine.",
     welcomeReleaseZoom:'Réglez le zoom de tous les comptes dans Menu → Apparence.',

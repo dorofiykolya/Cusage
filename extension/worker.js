@@ -1,6 +1,7 @@
 const HOST = "org.claudeuse.monitor";
 const TAG = "#claudeuse-monitor";
 const ALARM = "read-settings";
+const REQUEST_ALARM = "check-refresh-request";
 const intervalMinutes = 5;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const settingsUrl = page => "https://claude.ai/settings/" + page + TAG;
@@ -24,7 +25,7 @@ const native = async message => {
 async function disconnect(removed = false) {
   if (removed) await chrome.storage.local.set({binding:null, accountRemoved:true});
   else await chrome.storage.local.remove(["binding","accountRemoved"]);
-  await chrome.alarms.clear(ALARM);
+  await schedule(null);
   await chrome.storage.session.remove(["managed_usage","managed_billing"]);
 }
 
@@ -113,8 +114,29 @@ async function inspect(page, {create = false, reload = false, recover = false} =
   return last;
 }
 
-async function sync(binding, reload, recover = false) {
-  if (!await canSync(binding)) return false;
+async function claimRequest(binding) {
+  // Older native hosts keep collecting on the usual schedule.
+  try {
+    return (await native({op:"claim_refresh",id:binding.id,email:binding.email}))?.request_id || null;
+  } catch { return null; }
+}
+
+async function failRequest(binding, requestId) {
+  // The host also expires a claim if the browser closes before it can report back.
+  await native({op:"fail_refresh",id:binding.id,email:binding.email,request_id:requestId}).catch(() => {});
+}
+
+async function sync(binding, reload, recover = false, requestId = null) {
+  if (!await canSync(binding)) {
+    if (requestId) await failRequest(binding, requestId);
+    return false;
+  }
+  if (!requestId) requestId = await claimRequest(binding);
+  if (requestId) {
+    reload = true;
+    recover = true;
+    binding.lastRequestedAt = Date.now();
+  }
   const reports = {};
   const pages = binding.billing ? ["usage","billing"] : ["usage"];
   const reads = await Promise.all(pages.map(async page => {
@@ -123,14 +145,16 @@ async function sync(binding, reload, recover = false) {
   if (reads.some(read => read.problem === "workspace" || (read.email && read.email !== binding.email))) {
     binding.paused = true;
     binding.status = issue(reads.some(read => read.problem === "workspace") ? "workspace" : "switched");
-    await chrome.alarms.clear(ALARM);
+    await schedule(null);
   } else {
     for (const [i,page] of pages.entries()) {
       const read = reads[i];
       if (read.problem || !read.email || !read.data) reports[page] = read.error ? issue("tab_error", read.error) : issue(read.problem || "identity");
       else {
         try {
-          await native({op:"ingest",id:binding.id,email:read.email,data:read.data});
+          const snapshot = {op:"ingest",id:binding.id,email:read.email,data:read.data};
+          if (page === "usage" && requestId) snapshot.request_id = requestId;
+          await native(snapshot);
           reports[page] = {key:"updated", at:Date.now()};
         } catch (e) {
           // A deletion can commit while a settings page is loading.
@@ -141,13 +165,16 @@ async function sync(binding, reload, recover = false) {
     }
     binding.status = {reports};
   }
+  if (requestId && reports.usage?.key !== "updated") await failRequest(binding, requestId);
   await save(binding);
   return true;
 }
 
 async function schedule(binding) {
-  if (!binding || binding.paused) await chrome.alarms.clear(ALARM);
-  else if (!await chrome.alarms.get(ALARM)) chrome.alarms.create(ALARM,{periodInMinutes:intervalMinutes});
+  for (const [name, periodInMinutes] of [[ALARM,intervalMinutes],[REQUEST_ALARM,1]]) {
+    if (!binding || binding.paused) await chrome.alarms.clear(name);
+    else if (!await chrome.alarms.get(name)) await chrome.alarms.create(name,{periodInMinutes});
+  }
 }
 
 // Keep pause/disconnect and background refresh ordered, including during a native write.
@@ -232,9 +259,18 @@ chrome.runtime.onMessage.addListener((message,sender,respond) => {
   return true;
 });
 chrome.alarms.onAlarm.addListener(alarm => {
-  if (alarm.name === ALARM) serial(async () => {
+  if (alarm.name !== ALARM && alarm.name !== REQUEST_ALARM) return;
+  return serial(async () => {
     const binding = await state();
-    if (binding && !binding.paused) await sync(binding,true);
+    if (!binding || binding.paused) return;
+    const sinceRequested = Date.now() - (binding.lastRequestedAt || 0);
+    if (alarm.name === REQUEST_ALARM) {
+      const requestId = await claimRequest(binding);
+      if (requestId) await sync(binding,true,false,requestId);
+    } else if (sinceRequested < 0 || sinceRequested >= 60_000) {
+      // A request and the regular alarm can wake the worker at the same time.
+      await sync(binding,true);
+    }
   });
 });
 chrome.runtime.onStartup.addListener(() => serial(async () => {

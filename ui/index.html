@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="./account-view.css">
   <link rel="stylesheet" href="./dashboard.css">
   <script defer src="./dashboard.js"></script>
+  <script defer src="./bulk-usage.js"></script>
   <script defer src="./workspaces.js"></script>
   <script defer src="./sign-in.js"></script>
   <script defer src="./account-details.js"></script>
@@ -51,8 +52,14 @@
       <button id="open-dashboard" type="button" class="rail-help dashboard-nav" aria-controls="dashboard"><svg class="preference-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="8" rx="1.75"/><rect x="14" y="3" width="7" height="5" rx="1.75"/><rect x="3" y="15" width="7" height="6" rx="1.75"/><rect x="14" y="12" width="7" height="9" rx="1.75"/></svg><span data-i18n="dashboardHome">Огляд</span></button>
       <header class="rail-header">
         <h2 id="account-list-heading"><span data-i18n="accounts">Акаунти</span><span id="account-count" aria-live="polite" aria-atomic="true"></span></h2>
-        <button id="add" data-tr-title="add" data-tr-aria-label="add" class="square plus" type="button" title="Додати акаунт" aria-label="Додати акаунт"><span class="plus-mark" aria-hidden="true"></span></button>
+        <div class="rail-account-actions">
+          <button id="refresh-all-usage" class="square" type="button" data-tr-title="refreshAllUsage" data-tr-aria-label="refreshAllUsage" title="Оновити ліміти всіх акаунтів" aria-label="Оновити ліміти всіх акаунтів" aria-describedby="usage-refresh-status" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 10a8 8 0 1 0-1.6 7.1M20 4.5V10h-5.5"/></svg>
+          </button>
+          <button id="add" data-tr-title="add" data-tr-aria-label="add" class="square plus" type="button" title="Додати акаунт" aria-label="Додати акаунт"><span class="plus-mark" aria-hidden="true"></span></button>
+        </div>
       </header>
+      <p id="usage-refresh-status" role="status" aria-atomic="true"></p>
       <label class="search"><span class="magnify" aria-hidden="true"></span><input id="search" data-tr-aria-label="search" data-tr-placeholder="search" type="search" placeholder="Пошук акаунта" aria-label="Пошук акаунта" autocomplete="off"></label>
       <nav id="accounts" aria-labelledby="account-list-heading"></nav>
       <div class="rail-footer">

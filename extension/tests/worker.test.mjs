@@ -218,3 +218,78 @@ test("reads the first snapshot after navigation and recovers a repurposed tab on
   assert.equal(writes,3);
   assert.equal((await session.get("managed_usage")).managed_usage,3);
 });
+
+test("dashboard requests refresh only the active bound profile and acknowledge the exact usage ticket", async () => {
+  const local = storage(), session = storage(), events = {}, alarms = new Map(), messages = [];
+  const listen = key => ({addListener:fn => {events[key] = fn;}});
+  const email = "lab@example.test";
+  const binding = {id:"lab",email,paused:false,billing:false};
+  await local.set({binding});
+  const popup = {id:"ext",url:"chrome-extension://ext/popup.html"};
+  const url = "https://claude.ai/settings/usage#claudeuse-monitor";
+  let ticket = null, visibleEmail = email, reads = 0, reloads = 0;
+  const tabs = new Map([[1,{id:1,url:"https://example.test/other",status:"complete"}]]);
+  await session.set({managed_usage:1});
+  const chrome = {
+    storage:{local,session}, alarms:{onAlarm:listen("alarm"),get:async name => alarms.get(name),
+      create:async (name, options) => alarms.set(name,options),clear:async name => alarms.delete(name)},
+    runtime:{id:popup.id,getURL:()=>popup.url,onMessage:listen("message"),onStartup:listen("startup"),
+      onInstalled:listen("installed"),sendNativeMessage:async (_,message) => {
+        messages.push({...message});
+        if (message.op === "claim_refresh") {
+          assert.equal(message.id,binding.id);
+          assert.equal(message.email,email);
+          const request_id=ticket;
+          ticket=null;
+          return {ok:true,result:{request_id}};
+        }
+        if (message.op === "list") return {ok:true,result:{accounts:[binding]}};
+        return {ok:true,result:{}};
+      }},
+    tabs:{get:async id=>tabs.get(id),query:async()=>[...tabs.values()],
+      create:async options=>{
+        assert.equal(options.url,url);
+        assert.equal(options.active,false);
+        const tab={id:2,url,status:"complete"};
+        tabs.set(2,tab);
+        return tab;
+      },
+      reload:async id=>{assert.equal(id,2);reloads++;}},
+    scripting:{executeScript:async ({files,target})=>{
+      assert.equal(target.tabId,2);
+      if (files) return [];
+      reads++;
+      return [{result:{email:visibleEmail,data:{windows:[{key:"five_hour",label:"Session",used_percent:5}]}}}];
+    }}
+  };
+  runInNewContext(await readFile(new URL("../worker.js",import.meta.url),"utf8"),{chrome,Date,setTimeout:fn=>fn()});
+  const poll=()=>events.alarm({name:"check-refresh-request"});
+  await events.installed();
+  assert.equal(alarms.get("read-settings").periodInMinutes,5);
+  assert.equal(alarms.get("check-refresh-request").periodInMinutes,1);
+  await poll();
+  assert.equal(reads,0);
+  assert.equal(tabs.size,1);
+  ticket="first";
+  await Promise.all([poll(),poll(),events.alarm({name:"read-settings"})]);
+  assert.equal(reads,1);
+  assert.equal(reloads,1);
+  assert.equal(tabs.get(1).url,"https://example.test/other");
+  assert.deepEqual(messages.filter(m=>m.op==="ingest").map(m=>m.request_id),["first"]);
+  assert.equal(messages.filter(m=>m.op==="bind").length,0);
+
+  visibleEmail="someone-else@example.test";
+  ticket="second";
+  await poll();
+  assert.equal((await local.get("binding")).binding.paused,true);
+  assert.equal(alarms.size,0);
+  const failure = messages.filter(m=>m.op==="fail_refresh");
+  assert.equal(failure.length,1);
+  assert.equal(failure[0].request_id,"second");
+  assert.equal(messages.filter(m=>m.op==="ingest").length,1);
+  const count=messages.length;
+  await poll();
+  await events.alarm({name:"read-settings"});
+  assert.equal(messages.length,count);
+  assert.equal(reads,2);
+});

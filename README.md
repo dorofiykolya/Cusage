@@ -51,6 +51,8 @@ Cusage uses the official Claude Code client for this sign-in and checks for the 
 
 When you start Cusage with saved accounts, **Dashboard** opens on the right. Each five-hour and weekly quota has its own countdown beneath the bar when Claude reports a reset time. If a model limit resets first for an account, its countdown appears under the account name. The card at the top shows the earliest known reset across all accounts. Select an account in the left sidebar to inspect its limits, chats and settings. Click **Dashboard** above the account list to return to the comparison.
 
+Click the **refresh arrow beside +** to fetch fresh limits for all connected accounts, including accounts hidden by search. The status under **Accounts** shows progress, failures and which profiles still need a connection. For browser-only accounts, keep the linked Chrome or Edge profile open with Cusage collection enabled. The extension checks for refresh requests once a minute. If you already use the unpacked extension, reload it once on the browser’s extensions page after updating Cusage.
+
 With a long list, enter part of an account name or email in the sidebar search. The count shows how many accounts match out of the total. Hover over a shortened name to read it in full.
 
 ### Account details

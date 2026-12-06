@@ -131,6 +131,7 @@ function sidebarAccount(account, selected) {
 }
 
 function renderAccounts() {
+  CusageBulkUsage.render();
   const list = $('#accounts');
   const term = $('#search').value.trim().toLocaleLowerCase(lang());
   const rows = accounts.filter(a => a.name.toLocaleLowerCase(lang()).includes(term));
@@ -215,10 +216,16 @@ function observed(x) {
   return validTime(x?.observed_at) ? `<p class="timestamp">${html(sourceLabel(x.source))}, ${html(stamp(x.observed_at))}</p>` : '';
 }
 
-async function readUsage(id) {
-  if (usageChecks.get(id)?.pending) return;
+function readUsage(id) {
+  const existing = usageChecks.get(id);
+  if (existing?.pending) return existing.task;
   const check = {started:now(), pending:true};
   usageChecks.set(id, check);
+  check.task = refreshAccountUsage(id, check);
+  return check.task;
+}
+
+async function refreshAccountUsage(id, check) {
   try {
     const account = await dispatch('usage_refresh', {id});
     if (account?.id !== id || !Array.isArray(account.windows)) throw new Error(t('badResponse'));
@@ -230,10 +237,11 @@ async function readUsage(id) {
   await refresh();
   check.pending = false;
   if (getAccount()?.id === id && page === 'overview') render();
+  return !check.error;
 }
 
 function checkUsageIfDue(a) {
-  if (document.hidden || !a.code_paired) return;
+  if (document.hidden || !a.code_paired || CusageBulkUsage.pending(a.id)) return;
   const check = usageChecks.get(a.id);
   const since = now() - usageInterval;
   if (check?.pending || check?.started > since) return;
@@ -242,7 +250,8 @@ function checkUsageIfDue(a) {
 }
 
 function usageButton(check, primary = false) {
-  return `<button type="button" class="btn${primary ? ' primary' : ''}" data-action="read-usage" aria-busy="${!!check?.pending}" aria-disabled="${!!check?.pending}">${t(check?.pending ? 'checkingUsage' : 'refreshUsage')}</button>`;
+  const busy = !!check?.pending || CusageBulkUsage.pending(selectedId);
+  return `<button type="button" class="btn${primary ? ' primary' : ''}" data-action="read-usage" aria-busy="${busy}" aria-disabled="${busy}">${t(busy ? 'checkingUsage' : 'refreshUsage')}</button>`;
 }
 
 function browserSteps(a) {
@@ -396,7 +405,7 @@ function render(force = false) {
   if (!needsSignIn && page === 'overview') checkUsageIfDue(a);
   $('#trail').innerHTML = `${t('accounts')} <span>/</span> ${isAdd ? t('adding') : html(a?.name)}`;
   // Polls must leave a partially edited name and the user's keyboard focus in place.
-  const signature = needsSignIn ? `auth:${isAdd ? '' : a.id}:${isAdd ? '' : a.name}:${accounts.length > 0}:${signIn.signature}` : page === 'chats' ? CusageChats.signature(a, accounts) : page === 'settings' ? `settings:${a.id}:${a.name}:${a.workspace_dir || ''}` : `overview:${JSON.stringify(a)}:${Math.floor(now()/60)}:${visibleWindows(a).map(usable)}:${JSON.stringify(usageChecks.get(a.id))}:${browserSetupId === a.id}`;
+  const signature = needsSignIn ? `auth:${isAdd ? '' : a.id}:${isAdd ? '' : a.name}:${accounts.length > 0}:${signIn.signature}` : page === 'chats' ? CusageChats.signature(a, accounts) : page === 'settings' ? `settings:${a.id}:${a.name}:${a.workspace_dir || ''}` : `overview:${JSON.stringify(a)}:${Math.floor(now()/60)}:${visibleWindows(a).map(w => usable(w))}:${JSON.stringify(usageChecks.get(a.id))}:${CusageBulkUsage.pending(a.id)}:${browserSetupId === a.id}`;
   if (!force && signature === panelSignature) {
     if (a && !isAdd) {
       const time = $('#last-seen');
@@ -555,6 +564,7 @@ async function refresh() {
   if (refreshRunning) return refreshRunning;
   refreshRunning = (async () => {
     try {
+      await CusageBulkUsage.pollBrowser();
       const data = await dispatch('list');
       if (!Array.isArray(data)) throw new Error(t('badResponse'));
       const followLogin = !loaded || page === 'add' || !signIn.confirmed(getAccount());

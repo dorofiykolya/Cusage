@@ -260,6 +260,24 @@
     "Некоректний розмір повідомлення локального модуля",
     "Taille de message non valide pour le module local"
   ],
+  "Browser profile is not connected": [
+    "Browser profile is not connected",
+    "El perfil del navegador no está conectado",
+    "O perfil do navegador não está ligado",
+    "Il profilo del browser non è collegato",
+    "Das Browserprofil ist nicht verbunden",
+    "Профіль браузера не підключено",
+    "Le profil du navigateur n’est pas connecté"
+  ],
+  "Browser refresh request is no longer active": [
+    "Browser refresh request is no longer active",
+    "La solicitud de actualización del navegador ya no está activa",
+    "O pedido de atualização do navegador já não está ativo",
+    "La richiesta di aggiornamento del browser non è più attiva",
+    "Die Aktualisierungsanfrage für den Browser ist nicht mehr aktiv",
+    "Запит на оновлення через браузер більше не активний",
+    "La demande d’actualisation du navigateur n’est plus active"
+  ],
   "Native response is too large": [
     "Native response is too large",
     "La respuesta del módulo local es demasiado grande",

@@ -93,7 +93,14 @@ function installFixture(empty, launcherSupport, welcomeVisit) {
     }
     if (action === "workspace_open_web") return {target:"web", first_launch:true};
     if (action === "workspace_open_editor") return {target:"vscode", first_launch:true};
+    if (action === "browser_request_refresh") return {id:params.id,request_id:"request-"+params.id,status:"queued"};
+    if (action === "browser_refresh_status") {
+      const replies = params.requests.map(request => ({...request,status:fixture.browserRefresh?.[request.id] || "queued"}));
+      if (fixture.staleBrowserReply) replies.unshift(fixture.staleBrowserReply);
+      return replies;
+    }
     if (action === "usage_refresh") {
+      if (fixture.beforeUsage) await fixture.beforeUsage(params.id);
       if (fixture.holdUsage) await new Promise(resolve => { fixture.finishUsage = resolve; });
       const account = records.find(a => a.id === params.id);
       if (fixture.detailsReport) account.details = structuredClone(fixture.detailsReport);
@@ -1481,6 +1488,93 @@ test("selected Claude Code profiles check and retry usage without duplicate or c
   await waitFor(`${calls}.length===3 && document.querySelector('${read}').getAttribute('aria-busy')==='false'`);
   assert.deepEqual(await evaluate(`${calls}.map(c=>c.params.id)`),["missing","missing","missing"]);
   assert.deepEqual(await evaluate("window.fixtureErrors"),[]);
+});
+
+test("the sidebar refreshes all paired accounts despite filtering and shares an ongoing individual refresh", async t => {
+  const {evaluate,waitFor,clickVisible,changeLanguageAndReturn} = await openDashboard(t,false,false,undefined,() => {
+    for (const account of fixture.records.slice(0,3)) {
+      account.code_paired = true;
+      account.authenticated = true;
+      account.details = {observed_at:account.sources.code};
+      account.windows.forEach(w => w.observed_at = account.sources.code);
+    }
+    fixture.reportUsage = true;
+    fixture.beforeUsage = async id => {
+      if (id === "long") await new Promise(resolve => { fixture.releaseUsage = resolve; });
+      if (id === "medium") throw new Error("Profile is offline");
+    };
+  });
+  const bulk = 'document.getElementById("refresh-all-usage")';
+  const calls = 'fixture.calls.filter(c => c.action === "usage_refresh").map(c => c.params.id)';
+  const individual = '[data-action="read-usage"]';
+  await changeLanguageAndReturn("uk");
+  assert.match(await evaluate(`${bulk}.title`),/оновити.*ліміти.*акаунтів/i);
+  assert.equal(await evaluate(`${bulk}.getAttribute("aria-label")`),await evaluate(`${bulk}.title`));
+  await changeLanguageAndReturn("en");
+  await clickVisible('[data-select="long"]');
+  assert.deepEqual(await evaluate(calls),[],"fresh cached data does not start a request");
+  await clickVisible(individual);
+  await waitFor('typeof fixture.releaseUsage === "function"');
+  await evaluate(`const search = document.getElementById("search"); search.value = "medium";
+    search.dispatchEvent(new Event("input")); ${bulk}.focus()`);
+  assert.deepEqual(await evaluate('[...document.querySelectorAll("#accounts [data-select]")].map(n=>n.dataset.select)'),["medium"]);
+  await evaluate(`${bulk}.click(); ${bulk}.click(); document.querySelector('${individual}').click()`);
+  await waitFor(`${bulk}.getAttribute("aria-busy") === "true"`);
+  assert.ok(await evaluate(`document.activeElement === ${bulk}`),"progress feedback preserves keyboard focus");
+  await evaluate("fixture.releaseUsage()");
+  await waitFor(`${bulk}.getAttribute("aria-busy") !== "true" && document.getElementById("usage-refresh-status").textContent.trim()`);
+  assert.deepEqual(await evaluate(`${calls}.sort()`),["long","low","medium"]);
+  assert.equal(await evaluate("document.getElementById('content').querySelector('h1').textContent"),await evaluate("fixture.records[0].name"));
+  assert.ok(await evaluate(`document.activeElement === ${bulk}`),"finishing a batch preserves keyboard focus");
+  const result = await evaluate('document.getElementById("usage-refresh-status").textContent');
+  assert.ok(result.includes(await evaluate('CusageI18n.t("refreshAllDone",{count:2})')),"the summary counts successful refreshes");
+  assert.ok(result.includes(await evaluate('CusageI18n.t("refreshAllFailed",{names:"medium"})')),"the summary names the failed account");
+  await clickVisible("#open-dashboard");
+  const values = id => evaluate(`[...document.querySelectorAll('[data-dashboard-account="${id}"] .dash-value')].map(cell=>cell.innerText)`);
+  assert.deepEqual(await values("long"),["68%","88%"]);
+  assert.deepEqual(await values("low"),["68%","88%"]);
+  assert.deepEqual(await values("medium"),["55%","30%"],"the failed account retains its last readings");
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
+test("refresh all prefers Code, falls back to the paired browser, and reports extension acknowledgements", async t => {
+  const {evaluate,waitFor,clickVisible} = await openDashboard(t,false,false,undefined,() => {
+    fixture.records[0].code_paired = fixture.records[1].code_paired = true;
+    for (const account of fixture.records.slice(0,4)) account.browser_paired = true;
+    fixture.reportUsage = true;
+    fixture.beforeUsage = id => { if (id === "medium") throw new Error("Code connection unavailable"); };
+  });
+  const calls = action => `fixture.calls.filter(c=>c.action === "${action}").map(c=>c.params.id).sort()`;
+  const result = 'document.getElementById("usage-refresh-status").textContent';
+  await clickVisible("#refresh-all-usage");
+  await waitFor(`${calls("browser_request_refresh")}.length === 3`);
+  assert.deepEqual(await evaluate(calls("usage_refresh")),["long","medium"]);
+  assert.deepEqual(await evaluate(calls("browser_request_refresh")),["low","medium","missing"]);
+
+  await evaluate(`fixture.browserRefresh = {low:"running",medium:"queued",missing:"queued"};
+    fixture.staleBrowserReply = {id:"medium",request_id:"previous-request",status:"updated"}; fixture.poll()`);
+  await waitFor('fixture.calls.some(c=>c.action==="browser_refresh_status")');
+  const requested = await evaluate(`fixture.calls.filter(c=>c.action==="browser_refresh_status")
+    .flatMap(c=>c.params.requests.map(r=>r.id+":"+r.request_id))`);
+  for (const id of ["low","medium","missing"]) assert.ok(requested.includes(id+":request-"+id));
+  await waitFor(`${result}.includes("medium")`);
+  await evaluate(`fixture.browserRefresh = {low:"updated",medium:"expired",missing:"failed"};
+    fixture.records.find(a=>a.id==="low").windows[0].used_percent = 24; fixture.poll()`);
+  await waitFor(`${result}.includes(CusageI18n.t("refreshAllBrowserExpired",{names:"medium"}))`);
+  const summary = await evaluate(result);
+  assert.ok(summary.includes(await evaluate('CusageI18n.t("refreshAllDone",{count:2})')));
+  assert.ok(summary.includes(await evaluate('CusageI18n.t("refreshAllFailed",{names:"missing"})')));
+  assert.ok(summary.includes("partial"),"unpaired profiles are identified in the summary");
+  assert.equal(await evaluate(`document.querySelector('[data-dashboard-account="low"] .dash-value').innerText`),"76%");
+  assert.deepEqual(await evaluate(calls("browser_request_refresh")),["low","medium","missing"]);
+  assert.deepEqual(await evaluate("fixtureErrors"),[]);
+});
+
+test("the global refresh is disabled before an account is added", async t => {
+  const {evaluate} = await openDashboard(t,true);
+  assert.ok(await evaluate(`document.getElementById("refresh-all-usage").disabled`));
+  await evaluate('document.getElementById("refresh-all-usage").click()');
+  assert.equal(await evaluate('fixture.calls.some(c => c.action === "usage_refresh")'),false);
 });
 
 test("existing empty records sign in in place and retain their display name", {timeout:45000}, async t => {

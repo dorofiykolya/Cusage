@@ -112,6 +112,10 @@ fn database() -> Result<Connection> {
         CREATE TABLE IF NOT EXISTS browser_pairings (
             account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, sequence INTEGER UNIQUE NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS browser_refreshes (
+            account_id TEXT PRIMARY KEY REFERENCES browser_pairings(account_id) ON DELETE CASCADE,
+            request_id TEXT NOT NULL, state TEXT NOT NULL, expires_at INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS account_code_profiles (account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, profile_id TEXT NOT NULL UNIQUE);
         CREATE TABLE IF NOT EXISTS account_desktop_routes (
             account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,

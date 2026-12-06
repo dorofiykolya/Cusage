@@ -111,6 +111,12 @@ fn perform(action: &str, p: &Value) -> Result<Value> {
             open::that_detached(core::integration::export_extension()?)?;
             Ok(Value::Null)
         }
+        "browser_request_refresh" => core::browser::refresh::request(field("id")?),
+        "browser_refresh_status" => {
+            let requests: Vec<core::browser::refresh::Ticket> =
+                serde_json::from_value(p["requests"].clone())?;
+            core::browser::refresh::statuses(&requests)
+        }
         "browser_pairing" => Ok(json!(core::browser::latest_pairing(p["id"].as_str())?)),
         "open_usage" => {
             open::that_detached("https://claude.ai/settings/usage#claudeuse-monitor")?;

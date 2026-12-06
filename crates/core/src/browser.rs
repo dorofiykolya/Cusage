@@ -1,4 +1,6 @@
 //! Chromium native messaging transport for the optional browser usage collector.
+pub mod refresh;
+
 use anyhow::{ensure, Context, Result};
 use rusqlite::{params, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -20,7 +22,19 @@ enum Message {
         email: String,
         removal_sequence: Option<i64>,
     },
+    #[serde(rename = "claim_refresh")]
+    ClaimRefresh {
+        id: String,
+        email: String,
+    },
+    #[serde(rename = "fail_refresh")]
+    FailRefresh {
+        id: String,
+        email: String,
+        request_id: String,
+    },
     Ingest {
+        request_id: Option<String>,
         id: String,
         email: String,
         data: Snapshot,
@@ -176,7 +190,24 @@ fn handle(value: &[u8]) -> Result<Value> {
             email,
             removal_sequence,
         } => pair_profile(id.as_deref(), &email, removal_sequence),
-        Message::Ingest { id, email, data } => {
+        Message::ClaimRefresh { id, email } => refresh::claim(&id, &email),
+        Message::FailRefresh {
+            id,
+            email,
+            request_id,
+        } => {
+            let mut db = crate::database()?;
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            refresh::finish(&tx, &id, &email, &request_id, "failed", crate::now())?;
+            tx.commit()?;
+            Ok(json!({}))
+        }
+        Message::Ingest {
+            id,
+            email,
+            data,
+            request_id,
+        } => {
             validate_identity(Some(&id), &email)?;
             ensure!(data.windows.len() <= 24, "Too many usage windows");
             ensure!(
@@ -226,8 +257,18 @@ fn handle(value: &[u8]) -> Result<Value> {
                     ensure!(valid_text(item, 500), "Invalid billing summary");
                 }
             }
-            crate::bind_email(&id, &email)?;
-            crate::ingest(&id, "browser", serde_json::to_value(data)?)?;
+            let email = crate::normalized_email(&email)?;
+            let mut db = crate::database()?;
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let at = crate::now();
+            if let Some(request_id) = request_id {
+                ensure!(!data.windows.is_empty(), "Empty browser snapshot");
+                refresh::finish(&tx, &id, &email, &request_id, "updated", at)?;
+            }
+            crate::store_email(&tx, &id, &email)?;
+            let snapshot = serde_json::from_value(serde_json::to_value(data)?)?;
+            crate::write_snapshot(&tx, &id, "browser", &snapshot, at)?;
+            tx.commit()?;
             Ok(json!({}))
         }
     }
@@ -364,3 +405,6 @@ mod tests {
         assert!(handle(br#"{"op":"ingest","id":"a","email":"owner@example.test","data":{"windows":[{"key":"five_hour","label":"Session","used_percent":101}]}}"#).is_err());
     }
 }
+
+#[cfg(test)]
+mod refresh_tests;
